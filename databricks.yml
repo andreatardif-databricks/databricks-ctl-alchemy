@@ -1,7 +1,7 @@
-# This is a Databricks asset bundle definition for hermes.
+# This is a Databricks asset bundle definition for alchemy.
 # See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
 bundle:
-  name: hermes
+  name: alchemy
   uuid: 63b7feeb-49d7-4139-8975-2ea761d9e9b3
 
 artifacts:

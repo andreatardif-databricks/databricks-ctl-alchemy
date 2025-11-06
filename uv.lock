@@ -283,7 +283,7 @@ wheels = [
 ]
 
 [[package]]
-name = "hermes"
+name = "alchemy"
 version = "0.0.1"
 source = { editable = "." }
 

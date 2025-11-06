@@ -1,8 +1,8 @@
-# The main job for hermes.
+# The main job for alchemy.
 resources:
   jobs:
-    hermes_job:
-      name: hermes_job
+    alchemy_job:
+      name: alchemy_job
 
       trigger:
         # Run this job every day, exactly one day from the last run; see https://docs.databricks.com/api/workspace/jobs/create#trigger
@@ -24,20 +24,20 @@ resources:
           depends_on:
             - task_key: notebook_task
           pipeline_task:
-            pipeline_id: ${resources.pipelines.hermes_pipeline.id}
+            pipeline_id: ${resources.pipelines.alchemy_pipeline.id}
 
         - task_key: main_task
           depends_on:
             - task_key: refresh_pipeline
           job_cluster_key: job_cluster
           python_wheel_task:
-            package_name: hermes
+            package_name: alchemy
             entry_point: main
           libraries:
-            # By default we just include the .whl file generated for the hermes package.
+            # By default we just include the .whl file generated for the alchemy package.
             # See https://docs.databricks.com/dev-tools/bundles/library-dependencies.html
             # for more information on how to add other libraries.
-            - whl: ../dist/hermes*.whl
+            - whl: ../dist/alchemy*.whl
 
       job_clusters:
         - job_cluster_key: job_cluster
