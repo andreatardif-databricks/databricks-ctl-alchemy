@@ -1,0 +1,16 @@
+# A pipeline with AUTO CDC flow
+resources:
+  pipelines:
+    users_cdc_consolidation_silver:
+      name: users_cdc_consolidation_silver
+      catalog: ctl_dev_transformation # FIXME: uncomment when SP can access UC
+      schema: alchemy_${bundle.target}
+      libraries:
+        - notebook:
+            path: ../src/cdc_consolidation_silver_etl.ipynb
+
+      # TODO: specify compute configuration
+      serverless: true
+
+      configuration:
+        bundle.sourcePath: ${workspace.file_path}/src
