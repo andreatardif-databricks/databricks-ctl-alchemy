@@ -66,9 +66,6 @@ jobs:
             export DATABRICKS_HOST=$HOST
             export DATABRICKS_TOKEN=$TOKEN
             
-            # Unset profile to force CLI to use environment variables
-            unset DATABRICKS_CONFIG_PROFILE
-            
             # Test with a simpler API call first
             if databricks current-user me --output json > /dev/null 2>&1; then
               echo "✓ Databricks API authentication successful for ${{ env.TARGET_ENV }}"
