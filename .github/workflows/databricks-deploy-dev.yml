@@ -68,11 +68,19 @@ jobs:
             # Unset profile to force CLI to use environment variables
             unset DATABRICKS_CONFIG_PROFILE
             
-            if databricks workspace list / --output json > /dev/null 2>&1; then
+            # Test with a simpler API call first
+            if databricks current-user me --output json > /dev/null 2>&1; then
               echo "✓ Databricks API authentication successful for ${{ env.TARGET_ENV }}"
             else
-              echo "✗ Databricks API authentication failed"
-              exit 1
+              echo "⚠ Current user check failed, trying workspace list..."
+              if databricks workspace list / --output json > /dev/null 2>&1; then
+                echo "✓ Databricks workspace list successful for ${{ env.TARGET_ENV }}"
+              else
+                echo "✗ Databricks API authentication failed"
+                echo "Attempting to get more details..."
+                databricks current-user me 2>&1 || true
+                exit 1
+              fi
             fi
           else
             echo "✗ Failed to retrieve secret: ${SECRET_NAME}"
