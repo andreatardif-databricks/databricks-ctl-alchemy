@@ -1,0 +1,64 @@
+# This is a Databricks asset bundle definition for hermes.
+# See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
+bundle:
+  name: hermes
+  uuid: 63b7feeb-49d7-4139-8975-2ea761d9e9b3
+
+artifacts:
+  python_artifact:
+    type: whl
+    build: uv build --wheel
+
+include:
+  - resources/*.yml
+  - resources/*/*.yml
+
+targets:
+  dev:
+    # The default target uses 'mode: development' to create a development copy.
+    # - Deployed resources get prefixed with '[dev my_user_name]'
+    # - Any job schedules and triggers are paused by default.
+    # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
+    mode: development
+    default: true
+    workspace:
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      # root_path: /Workspace/Shared/DABs/${bundle.name}
+    permissions:
+      - group_name: databricks-ctl-dev-us-east-1-data-eng
+        level: CAN_MANAGE
+    run_as:
+      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    presets:
+      # Set dynamic_version: true on all artifacts of type "whl".
+      # This makes "bundle deploy" add a timestamp to wheel's version before uploading,
+      # new wheel takes over the previous installation even if actual wheel version is unchanged.
+      # See https://docs.databricks.com/aws/en/dev-tools/bundles/settings
+      artifacts_dynamic_version: true
+
+
+  stg:
+    mode: production
+    workspace:
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      root_path: /Workspace/Shared/DABs/${bundle.name}
+    run_as:
+      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    permissions:
+      - group_name: users
+        level: CAN_MANAGE
+    presets:
+      artifacts_dynamic_version: true
+      name_prefix: '[stg]'
+
+  prod:
+    mode: production
+    workspace:
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
+      root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
+    permissions:
+      - user_name: aschnorr@crisistextline.org
+        level: CAN_MANAGE
+    git:
+      branch: main
