@@ -1,0 +1,14 @@
+# The main pipeline for hermes
+resources:
+  pipelines:
+    hermes_pipeline:
+      name: hermes_pipeline
+      ## Specify the 'catalog' field to configure this pipeline to make use of Unity Catalog:
+      # catalog: catalog_name
+      schema: hermes_${bundle.target}
+      libraries:
+        - notebook:
+            path: ../src/pipeline.ipynb
+
+      configuration:
+        bundle.sourcePath: ${workspace.file_path}/src
