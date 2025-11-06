@@ -1,0 +1,143 @@
+name: Deploy Databricks Bundle to Dev
+
+on:
+  push:
+    branches:
+      - dev                      # Auto-deploy to ctl-dev
+  pull_request:
+    branches:
+      - dev                      # Validate only for dev branch PRs
+  workflow_dispatch:             # Allow manual deployment
+
+env:
+  AWS_REGION: us-east-1
+  TARGET_ENV: ctl-dev
+  DAB_TARGET: dev
+
+jobs:
+  validate:
+    name: Validate ctl-dev Credentials
+    runs-on: ubuntu-latest
+    environment: ctl-dev
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Debug variables
+        run: |
+          echo "GH_AWS_ROLE_ARN: ${{ vars.GH_AWS_ROLE_ARN }}"
+          echo "AWS_REGION: ${{ env.AWS_REGION }}"
+          echo "Event: ${{ github.event_name }}"
+          echo "Target Environment: ${{ env.TARGET_ENV }}"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-DatabricksValidate-Dev
+
+      - name: Test access to ctl-dev environment
+        run: |
+          echo "Testing access to Secrets Manager for ${{ env.TARGET_ENV }}..."
+          SECRET_NAME="${{ env.TARGET_ENV }}-us-east-1/${{ env.TARGET_ENV }}-us-east-1-github-actions/credentials"
+          
+          if SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "${SECRET_NAME}" \
+            --query SecretString \
+            --output text 2>&1); then
+            
+            echo "✓ Successfully retrieved secret: ${SECRET_NAME}"
+            
+            HOST=$(echo $SECRET_VALUE | jq -r '.host')
+            TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
+            
+            echo "Host: ${HOST}"
+            echo "Testing Databricks API..."
+            
+            export DATABRICKS_HOST=$HOST
+            export DATABRICKS_TOKEN=$TOKEN
+            
+            if databricks workspace list / --output json > /dev/null 2>&1; then
+              echo "✓ Databricks API authentication successful for ${{ env.TARGET_ENV }}"
+            else
+              echo "✗ Databricks API authentication failed"
+              exit 1
+            fi
+          else
+            echo "✗ Failed to retrieve secret: ${SECRET_NAME}"
+            echo "Error: ${SECRET_VALUE}"
+            exit 1
+          fi
+
+  deploy:
+    name: Deploy to ctl-dev
+    runs-on: ubuntu-latest
+    needs: validate
+    # Deploy on push or manual workflow_dispatch, but not on pull_request
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
+    environment: ctl-dev
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Debug variables
+        run: |
+          echo "GH_AWS_ROLE_ARN: ${{ vars.GH_AWS_ROLE_ARN }}"
+          echo "AWS_REGION: ${{ env.AWS_REGION }}"
+          echo "Target Environment: ${{ env.TARGET_ENV }}"
+          echo "DAB Target: ${{ env.DAB_TARGET }}"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-Databricks-Dev
+
+      - name: Get Databricks credentials from Secrets Manager
+        id: get-databricks-creds
+        run: |
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "${{ env.TARGET_ENV }}-us-east-1/${{ env.TARGET_ENV }}-us-east-1-github-actions/credentials" \
+            --query SecretString \
+            --output text)
+          
+          echo "DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')" >> $GITHUB_OUTPUT
+          echo "DATABRICKS_TOKEN=$(echo $SECRET_VALUE | jq -r '.token')" >> $GITHUB_OUTPUT
+
+      - name: Deploy Databricks bundle
+        env:
+          DATABRICKS_HOST: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ steps.get-databricks-creds.outputs.DATABRICKS_TOKEN }}
+        run: |
+          databricks bundle deploy -t ${{ env.DAB_TARGET }}
+          
+      - name: Summary
+        run: |
+          echo "### 🚀 Deployment Successful" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment**: ${{ env.TARGET_ENV }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Target**: ${{ env.DAB_TARGET }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Host**: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
