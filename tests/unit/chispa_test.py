@@ -1,4 +1,4 @@
-from hermes.main import remove_non_word_characters
+from alchemy.main import remove_non_word_characters
 
 from chispa.column_comparer import assert_column_equality
 import pyspark.sql.functions as F
