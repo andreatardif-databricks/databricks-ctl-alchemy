@@ -18,7 +18,7 @@ jobs:
   validate:
     name: Validate ctl-external-contractors Credentials
     runs-on: ubuntu-latest
-    environment: ctl-external-contractors
+    environment: ctl-databricks/ctl-external-contractors
     permissions:
       id-token: write
       contents: read
@@ -83,7 +83,7 @@ jobs:
     needs: validate
     # Deploy on push or manual workflow_dispatch, but not on pull_request
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled()
-    environment: ctl-external-contractors
+    environment: ctl-databricks/ctl-external-contractors
     permissions:
       id-token: write
       contents: read
