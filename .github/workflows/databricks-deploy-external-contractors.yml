@@ -61,12 +61,21 @@ jobs:
             
             echo "Host: ${HOST}"
             echo "Token (last 5 chars): ...${TOKEN: -5}"
+            echo "Target: ${{ env.DAB_TARGET }}"
             echo "Testing Databricks API..."
             
             export DATABRICKS_HOST=$HOST
             export DATABRICKS_TOKEN=$TOKEN
-
-            # Test with a simpler API call first
+            
+            # Validate bundle configuration with the target
+            echo "Validating bundle for target: ${{ env.DAB_TARGET }}"
+            if databricks bundle validate -t ${{ env.DAB_TARGET }} > /dev/null 2>&1; then
+              echo "✓ Bundle validation successful for ${{ env.DAB_TARGET }}"
+            else
+              echo "⚠ Bundle validation failed, trying direct API test..."
+            fi
+            
+            # Test API connection
             if databricks current-user me --output json > /dev/null 2>&1; then
               echo "✓ Databricks API authentication successful for ${{ env.TARGET_ENV }}"
             else
