@@ -60,6 +60,7 @@ jobs:
             TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
             
             echo "Host: ${HOST}"
+            echo "Token (last 5 chars): ...${TOKEN: -5}"
             echo "Testing Databricks API..."
             
             export DATABRICKS_HOST=$HOST
