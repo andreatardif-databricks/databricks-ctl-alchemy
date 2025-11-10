@@ -1,0 +1,3 @@
+workspace:
+      host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'

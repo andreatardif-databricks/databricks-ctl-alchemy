@@ -22,13 +22,13 @@ targets:
     mode: development
     default: true
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      # root_path: /Workspace/Shared/DABs/${bundle.name}
+      host: ${workspace.host}
+      # root_path: ${workspace.root_path}
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
     run_as:
-      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+      service_principal_name: ${service_principal_name}
     presets:
       # Set dynamic_version: true on all artifacts of type "whl".
       # This makes "bundle deploy" add a timestamp to wheel's version before uploading,
@@ -39,24 +39,24 @@ targets:
   external-contractors:
     mode: development
     workspace:
-      host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+      host: ${workspace.host}
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
-      - group_name: databricks-ctl-dev-us-east-1-data-eng
-        level: CAN_MANAGE
+      # - group_name: databricks-ctl-dev-us-east-1-data-eng
+      #   level: CAN_MANAGE
     run_as:
-      service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+      service_principal_name: ${service_principal_name}
     presets:
       artifacts_dynamic_version: true
 
   stg:
     mode: production
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      root_path: /Workspace/Shared/DABs/${bundle.name}
+      host: ${workspace.host}
+      root_path: ${workspace.root_path}
     run_as:
-      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+      service_principal_name: ${service_principal_name}
     permissions:
       - group_name: users
         level: CAN_MANAGE
@@ -67,9 +67,9 @@ targets:
   prod:
     mode: production
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      host: ${workspace.host}
       # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
-      root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
+      root_path: ${workspace.root_path}
     permissions:
       - user_name: aschnorr@crisistextline.org
         level: CAN_MANAGE

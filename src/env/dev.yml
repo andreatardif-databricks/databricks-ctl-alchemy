@@ -1,0 +1,7 @@
+bundle:
+  name: alchemy-dev 
+
+workspace:
+  host: https://dbc-e9387fef-8cf9.cloud.databricks.com 
+  root_path: /Workspace/Shared/DABs/alchemy/dev
+service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'

@@ -1,0 +1,8 @@
+
+# resources:
+#   model_serving_endpoints:
+#     example_endpoint:
+#       name: example-ml-endpoint
+#       served_models:
+#         - model_name: my_model
+#           workload_type: CPU

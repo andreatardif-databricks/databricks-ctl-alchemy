@@ -1,0 +1,13 @@
+# Variblaes that Are common across all environments can be stored here
+# Represent constants or reusable parameters
+# Help avoid duplication
+
+
+cluster_defaults:
+  spark_version: 15.4.x-scala2.12
+  node_type_id: i3.xlarge
+  data_security_mode: SINGLE_USER
+  autoscale:
+    min_workers: 1
+    max_workers: 4
+#notification_email: "your_email@example.com"
