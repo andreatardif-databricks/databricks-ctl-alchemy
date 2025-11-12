@@ -24,6 +24,9 @@ jobs:
       - name: Install Databricks CLI
         run: pip install databricks-cli
 
+      - name: version
+        run: databricks --version
+
       - name: Deploy Databricks Bundle
         # The DATABRICKS_HOST variable is automatically picked up
         # by the Databricks CLI, overriding any profile settings 
