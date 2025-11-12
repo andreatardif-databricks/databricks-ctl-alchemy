@@ -22,8 +22,8 @@ targets:
     mode: development
     default: true
     workspace:
-      host: ${workspace.host}
-      # root_path: ${workspace.root_path}
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+    #   # root_path: ${workspace.root_path}
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
@@ -38,8 +38,8 @@ targets:
 
   external-contractors:
     mode: development
-    workspace:
-      host: ${workspace.host}
+    # workspace:
+    #   host: ${DATABRICKS_HOST}
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
@@ -53,7 +53,7 @@ targets:
   stg:
     mode: production
     workspace:
-      host: ${workspace.host}
+      host: ${DATABRICKS_HOST}
       root_path: ${workspace.root_path}
     run_as:
       service_principal_name: ${service_principal_name}
@@ -67,7 +67,7 @@ targets:
   prod:
     mode: production
     workspace:
-      host: ${workspace.host}
+      host: ${DATABRICKS_HOST}
       # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
       root_path: ${workspace.root_path}
     permissions:

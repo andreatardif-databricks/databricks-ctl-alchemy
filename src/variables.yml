@@ -1,8 +1,6 @@
 # Variblaes that Are common across all environments can be stored here
 # Represent constants or reusable parameters
 # Help avoid duplication
-
-
 cluster_defaults:
   spark_version: 15.4.x-scala2.12
   node_type_id: i3.xlarge

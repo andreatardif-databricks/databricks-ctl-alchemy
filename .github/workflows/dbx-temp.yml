@@ -1,0 +1,34 @@
+name: Databricks Bundle Deployment via Secret
+
+on:
+  push:
+    branches:
+      - DATA-1415/DAB-template
+
+jobs:
+  deploy_bundle:
+    runs-on: ubuntu-latest
+    
+    # 💡 KEY STEP: Set the environment variable for this job
+    env:
+      # Map your GitHub Secret (DEV_HOST) to the
+      # variable the Databricks CLI expects (DATABRICKS_HOST).
+      DATABRICKS_HOST: ${{ secrets.DEV_HOST }}
+      
+      # # (Highly Recommended) Also pass your Token Secret
+      # DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }} 
+      
+    steps:
+      - uses: actions/checkout@v4
+
+      # - name: Install Databricks CLI
+      #   run: pip install databricks-cli
+
+      - name: databricks bundle validate
+        run: databricks bundle validate
+
+      - name: Deploy Databricks Bundle
+        # The DATABRICKS_HOST variable is automatically picked up
+        # by the Databricks CLI, overriding any profile settings 
+        # for this specific command execution.
+        run: databricks bundle deploy -t external-contractors
