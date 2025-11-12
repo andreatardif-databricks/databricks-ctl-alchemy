@@ -50,7 +50,7 @@ targets:
     presets:
       artifacts_dynamic_version: true
 
-  stg:
+  dev-canonical:
     mode: production
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
@@ -62,16 +62,23 @@ targets:
         level: CAN_MANAGE
     presets:
       artifacts_dynamic_version: true
-      name_prefix: '[stg]'
+      name_prefix: ''
 
   prod:
     mode: production
     workspace:
+      # TODO: set the correct host for clt-prod
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
-      root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Shared/DABs/${bundle.name}
     permissions:
-      - user_name: aschnorr@crisistextline.org
+      - group_name: users
         level: CAN_MANAGE
     git:
       branch: main
+    presets:
+      artifacts_dynamic_version: true
+      name_prefix: '' # empty as prod has its own workspace
+      pipelines_development: false
+      tags:
+        environment: PROD
+        project: ${bundle.name}

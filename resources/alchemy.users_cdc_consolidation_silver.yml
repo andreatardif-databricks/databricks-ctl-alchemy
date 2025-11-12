@@ -3,8 +3,8 @@ resources:
   pipelines:
     users_cdc_consolidation_silver:
       name: users_cdc_consolidation_silver
-      catalog: ctl_dev_transformation # FIXME: uncomment when SP can access UC
-      schema: alchemy_${bundle.target}
+      catalog: ctl_${bundle.target}_transformation
+      schema: alchemy
       libraries:
         - notebook:
             path: ../src/cdc_consolidation_silver_etl.ipynb
