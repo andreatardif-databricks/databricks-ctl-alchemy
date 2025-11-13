@@ -7,7 +7,7 @@ Follow these instruction to setup Databricks CLI and VS Code to work on Databric
     Then use `ctl-dev` as a profile name.
     For next authentications: `databricks auth login -p ctl-dev`
 3. [Install uv](https://docs.astral.sh/uv/getting-started/installation/).
-4. On the root directory of hermes (the folder containing pyproject.toml), run: `uv sync --dev`
+4. On the root directory of alchemy (the folder containing pyproject.toml), run: `uv sync --dev`
 5. Activate the virtual environment: `source .venv/bin/activate`
 6. Then install pre-commit hooks by running: `pre-commit install`
 7. Install [Databricks extension for VS Code](https://marketplace.visualstudio.com/items?itemName=databricks.databricks).

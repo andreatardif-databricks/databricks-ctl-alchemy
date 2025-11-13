@@ -1,7 +1,7 @@
-# This is a Databricks asset bundle definition for hermes.
+# This is a Databricks asset bundle definition for alchemy.
 # See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
 bundle:
-  name: hermes
+  name: alchemy
   uuid: 63b7feeb-49d7-4139-8975-2ea761d9e9b3
 
 artifacts:
@@ -36,6 +36,19 @@ targets:
       # See https://docs.databricks.com/aws/en/dev-tools/bundles/settings
       artifacts_dynamic_version: true
 
+  external-contractors:
+    mode: development
+    workspace:
+      host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+    permissions:
+      - group_name: databricks-ctl-external-contractors-us-east-1-v4c
+        level: CAN_MANAGE
+      - group_name: databricks-ctl-external-contractors-us-east-1-data-eng
+        level: CAN_MANAGE
+    run_as:
+      service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+    presets:
+      artifacts_dynamic_version: true
 
   stg:
     mode: production

@@ -1,11 +1,11 @@
-# The main pipeline for hermes
+# The main pipeline for alchemy
 resources:
   pipelines:
-    hermes_pipeline:
-      name: hermes_pipeline
+    alchemy_pipeline:
+      name: alchemy_pipeline
       ## Specify the 'catalog' field to configure this pipeline to make use of Unity Catalog:
       # catalog: catalog_name
-      schema: hermes_${bundle.target}
+      schema: alchemy_${bundle.target}
       libraries:
         - notebook:
             path: ../src/pipeline.ipynb

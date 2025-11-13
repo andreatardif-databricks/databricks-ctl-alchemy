@@ -5,7 +5,7 @@
             "name": "Python: Launch POC Test",
             "type": "debugpy",
             "request": "launch",
-            "program": "${workspaceFolder}/src/hermes/main.py",
+            "program": "${workspaceFolder}/src/alchemy/main.py",
             "cwd": "${workspaceFolder}",  // Set working directory to project root
             "justMyCode": false,
             "env": {

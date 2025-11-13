@@ -25,7 +25,5 @@
     ],
     "python.analysis.autoSearchPaths": true,
     "python.analysis.useImportHeuristic": true,
-    // "python.analysis.nodeExecutable": "/Users/augustoschnorr/.nvm/versions/node/v25.0.0/bin/node",
-    // "python.analysis.logLevel": "Trace",
     "python.analysis.indexing": false,
 }
