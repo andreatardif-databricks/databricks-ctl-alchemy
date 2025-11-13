@@ -12,5 +12,16 @@ resources:
       # TODO: specify compute configuration
       serverless: true
 
+      notifications:
+        - alerts:
+            - on-flow-failure
+          email_recipients:
+            - aschnorr@crisistextline.org
+          # webhook_notifications:
+          # Slack notifications would be set here, but webhook notifications are not
+          # supported for pipelines yet: https://crisistextline.slack.com/archives/C064D8NBDV3/p1763067034018409?thread_ts=1763062860.834229&cid=C064D8NBDV3
+
+
       configuration:
+        # https://docs.databricks.com/aws/en/ldp/properties#lakeflow-declarative-pipelines-configurations
         bundle.sourcePath: ${workspace.file_path}/src
