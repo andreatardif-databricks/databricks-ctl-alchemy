@@ -1,0 +1,94 @@
+name: Deploy to Dev Environments
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  deploy-to-ctl-dev:
+    name: Deploy to ctl-dev
+    runs-on: ubuntu-latest
+    environment: development
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Databricks CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+
+      - name: Build wheel
+        run: uv build --wheel
+
+      - name: Deploy to ctl-dev workspace
+        env:
+          DATABRICKS_HOST: ${{ secrets.DEV_DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DEV_DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DEV_DATABRICKS_CLIENT_SECRET }}
+        run: |
+          databricks bundle deploy --target dev
+
+      - name: Deployment summary
+        run: |
+          echo "## ✅ Deployment to ctl-dev successful" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment**: ctl-dev" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Triggered by**: ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
+
+  deploy-to-ctl-external-contractors:
+    name: Deploy to ctl-external-contractors
+    runs-on: ubuntu-latest
+    environment: development
+    needs: deploy-to-ctl-dev  # Run after ctl-dev deployment succeeds
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Databricks CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+
+      - name: Build wheel
+        run: uv build --wheel
+
+      - name: Deploy to ctl-external-contractors workspace
+        env:
+          DATABRICKS_HOST: ${{ secrets.DEV_EXTERNAL_DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DEV_EXTERNAL_DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DEV_EXTERNAL_DATABRICKS_CLIENT_SECRET }}
+        run: |
+          databricks bundle deploy --target dev
+
+      - name: Deployment summary
+        run: |
+          echo "## ✅ Deployment to ctl-external-contractors successful" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment**: ctl-external-contractors" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Triggered by**: ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
