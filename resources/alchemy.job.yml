@@ -41,5 +41,5 @@ resources:
 
       job_clusters:
         - job_cluster_key: job_cluster
-          new_cluster: ${variables.cluster_defaults}
+          new_cluster: ${var.cluster_defaults}
       # run_as: ctl-dev-us-east-1-github-actions # To be created...

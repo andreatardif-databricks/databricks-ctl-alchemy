@@ -10,6 +10,8 @@ artifacts:
     build: uv build --wheel
 
 include:
+  - src/variables.yml
+  # - src/env/external-contractors.yml
   - resources/*.yml
   - resources/*/*.yml
 
@@ -22,13 +24,13 @@ targets:
     mode: development
     default: true
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      host: ""
     #   # root_path: ${workspace.root_path}
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
     run_as:
-      service_principal_name: ${service_principal_name}
+      service_principal_name: ${var.service_principal_name}
     presets:
       # Set dynamic_version: true on all artifacts of type "whl".
       # This makes "bundle deploy" add a timestamp to wheel's version before uploading,
@@ -38,25 +40,26 @@ targets:
 
   external-contractors:
     mode: development
-    # workspace:
-    #   host: ${DATABRICKS_HOST}
+    workspace:
+      host: ""
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
       # - group_name: databricks-ctl-dev-us-east-1-data-eng
       #   level: CAN_MANAGE
     run_as:
-      service_principal_name: ${service_principal_name}
+      service_principal_name: ${var.service_principal_name}
     presets:
       artifacts_dynamic_version: true
+      name_prefix: ""
 
   stg:
     mode: production
     workspace:
-      host: ${DATABRICKS_HOST}
+      host: ""
       root_path: ${workspace.root_path}
     run_as:
-      service_principal_name: ${service_principal_name}
+      service_principal_name: ${var.service_principal_name}
     permissions:
       - group_name: users
         level: CAN_MANAGE
@@ -67,11 +70,11 @@ targets:
   prod:
     mode: production
     workspace:
-      host: ${DATABRICKS_HOST}
+      host: ""
       # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
       root_path: ${workspace.root_path}
     permissions:
-      - user_name: aschnorr@crisistextline.org
+      - user_name: ${var.user_name}
         level: CAN_MANAGE
     git:
       branch: main
