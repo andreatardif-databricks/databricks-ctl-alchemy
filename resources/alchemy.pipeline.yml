@@ -12,3 +12,19 @@ resources:
 
       configuration:
         bundle.sourcePath: ${workspace.file_path}/src
+    pipeline_dlt_raw_bronze_pipeline:
+      name: dlt_raw_bronze_pipeline
+      clusters:
+        - label: default
+          autoscale:
+            min_workers: 1
+            max_workers: 5
+            mode: ENHANCED
+      libraries:
+        - notebook:
+            path: ..\src\dlt_raw_bronze_pipeline.ipynb
+      schema: raw_data
+      development: true
+      catalog: ctl_external_contractors_v4c_raw
+      run_as:
+        service_principal_name: 492e838a-370b-475f-938a-a177eb6cdd9f

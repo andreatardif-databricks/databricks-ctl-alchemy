@@ -11,7 +11,7 @@ artifacts:
 
 include:
   - src/variables.yml
-  # - src/env/external-contractors.yml
+  - src/env/external-contractors.yml
   - resources/*.yml
   - resources/*/*.yml
 
