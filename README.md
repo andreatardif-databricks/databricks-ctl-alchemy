@@ -2,7 +2,7 @@
 
 Databricks project that uses [Databricks Asset Bundles (DABs)](https://docs.databricks.com/aws/en/dev-tools/bundles).
 
-To setup your local development environment, follow the [setup instructions](docs/setup-databricks-developer.md).
+To setup your local development environment, follow the [setup instructions](docs/setup-databricks-developer.md). 
 
 # Databricks Asset Bundles
 
@@ -41,6 +41,7 @@ For more information on bundles, please see the following pages in Databricks do
 3. To deploy a development copy of this project, type:
     ```
     $ databricks bundle deploy --target dev --p <profile-name> --include src/env/<target>.yml
+
     ```
     (Note that "dev" is the default target, so the `--target` parameter
     is optional here.)
