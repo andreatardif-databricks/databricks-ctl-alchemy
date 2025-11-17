@@ -9,6 +9,15 @@ workspace:
 variables:
   service_principal_name:
     default: "97658637-38e6-4dd8-a891-af56d1c3c91c"
+  catalog: 
+    default: "dev"
+  raw_schema: 
+    default: "raw_data"
+  raw_table_callers_cdc: 
+    default: "callers_cdc"
+  bronze_table_callers_cdc:
+    default:  "bronze_callers"
+  
 
 
 #${{ secrets.dev_host }} 

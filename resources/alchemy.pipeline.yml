@@ -23,8 +23,13 @@ resources:
       libraries:
         - notebook:
             path: ..\src\dlt_raw_bronze_pipeline.ipynb
+      
       schema: raw_data
       development: true
       catalog: ctl_external_contractors_v4c_raw
       run_as:
         service_principal_name: 492e838a-370b-475f-938a-a177eb6cdd9f
+      configuration:
+        env: "${bundle.target}"
+        bronze_table: "${var.bronze_table_callers_cdc}"
+        raw_table: "${var.raw_table_callers_cdc}"
