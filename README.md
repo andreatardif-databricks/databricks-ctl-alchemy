@@ -25,34 +25,4 @@ For more information on bundles, please see the following pages in Databricks do
 * [bundle settings reference](https://docs.databricks.com/dev-tools/bundles/settings.html)
 * [bundle command group reference](https://docs.databricks.com/dev-tools/cli/bundle-commands.html)
 
-#### Steps to Setup 
 
-
-1. Install the Databricks CLI from https://docs.databricks.com/dev-tools/cli/databricks-cli.html
-
-2. Authenticate to your Databricks workspace, if you have not done so already:
-    ```
-    $ databricks auth login --host <workspace-url> (if it is first time authentication)
-
-    (from next time on)
-    $ databricks auth login -p <profile-name>
-    ```
-
-3. To deploy a development copy of this project, type:
-    ```
-    $ databricks bundle deploy --target dev --p <profile-name> --include src/env/<target>.yml
-
-    ```
-    (Note that "dev" is the default target, so the `--target` parameter
-    is optional here.)
-
-    This deploys everything that's defined for this project.
-    For example, the default template would deploy a job called
-    `[${bundle.target}] Awesome Spark Job` to your workspace.
-    You can find that job by opening your workpace and clicking on **Workflows**.
-
-
-4 . To run a job or pipeline, use the "run" command:
-   ```
-   $ databricks bundle run
-   ```

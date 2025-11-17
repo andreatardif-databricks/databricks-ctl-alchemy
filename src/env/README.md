@@ -1,1 +1,0 @@
-This folder contains environment-specific configurations and setup files required to deploy and run the Data Asset Bundle (DAB) in different stages (e.g., dev, staging, prod).

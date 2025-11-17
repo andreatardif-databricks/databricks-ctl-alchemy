@@ -11,21 +11,9 @@ artifacts:
 
 include:
   - src/variables.yml
-  - src/env/${bundle.target}.yml
+  - src/env/external-contractors.yml
   - resources/*.yml
   - resources/*/*.yml
-
-
-variables:
-  dev:
-    default: "dev"
-  stg:
-    default: "stg"
-  prod:
-    default: "prod"
-  external-contractors:
-    default: "external_contractors_v4c"
-
 
 targets:
   dev:
