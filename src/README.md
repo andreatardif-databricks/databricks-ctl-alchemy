@@ -1,1 +1,0 @@
-This folder contains the source code for the data pipeline or job logic. It includes Python modules, helper functions, and reusable components that define the core behavior of your data asset.
