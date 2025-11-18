@@ -3,10 +3,10 @@ name: Ruff Linting Report
 on:
   push:
     branches:
-      - DATA-1461-CICD-Integrate-GitHub-Actions-with-Datadog-v4c-suramya
+      - DATA-1404-cicd-integrate-a-linting-tool-ruff-with-github-actions
   pull_request:
     branches:
-      - DATA-1461-CICD-Integrate-GitHub-Actions-with-Datadog-v4c-suramya
+      - DATA-1404-cicd-integrate-a-linting-tool-ruff-with-github-actions
 
 jobs:
   lint:
