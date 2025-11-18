@@ -2,15 +2,6 @@
 # Represent constants or reusable parameters
 # Help avoid duplication
 
-# variables:
-#   cluster_defaults:
-#     spark_version: "15.4.x-scala2.12"
-#     node_type_id: "i3.xlarge"
-#     data_security_mode: "SINGLE_USER"
-#     autoscale:
-#       min_workers: 1
-#       max_workers: 4
-
 
 variables:
   user_name:
@@ -24,5 +15,22 @@ variables:
       autoscale:
         min_workers: 1
         max_workers: 4
+
+  # -- UNIQUE PER TARGET 
+  service_principal_name:
+    description: "The UUID of the Service Principal for the environment"
+  
+  catalog:
+    description: "The target Unity Catalog name"
+
+  raw_schema:
+    description: "Schema for raw data"
+
+  raw_table_callers_cdc:
+    description: "Table name for callers CDC"
+  
+  bronze_table_callers_cdc:
+    description: "Table name for bronze callers"
+
 
 #notification_email: "your_email@example.com"

@@ -1,7 +1,15 @@
+targets:
+  external-contractors:
+    workspace:
+      host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+      root_path: ~/.bundle/${bundle.name}/${bundle.target}
+  
+    variables:
+      service_principal_name: "492e838a-370b-475f-938a-a177eb6cdd9f"
+      catalog: "external_contractors_v4c"
+      raw_schema: "raw_data"
+      raw_table_callers_cdc: "callers_cdc"
+      bronze_table_callers_cdc: "bronze_callers"
 
-variables:
-  service_principal_name:
-    default: "492e838a-370b-475f-938a-a177eb6cdd9f"
 
-workspace:
-  host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+

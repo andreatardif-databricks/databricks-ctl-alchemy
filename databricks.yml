@@ -11,7 +11,7 @@ artifacts:
 
 include:
   - src/variables.yml
-  # - src/env/external-contractors.yml
+  - src/env/*.yml
   - resources/*.yml
   - resources/*/*.yml
 
@@ -23,9 +23,6 @@ targets:
     # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
     mode: development
     default: true
-    workspace:
-      host: ""
-    #   # root_path: ${workspace.root_path}
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
@@ -40,8 +37,6 @@ targets:
 
   external-contractors:
     mode: development
-    workspace:
-      host: ""
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
@@ -55,9 +50,6 @@ targets:
 
   stg:
     mode: production
-    workspace:
-      host: ""
-      root_path: ${workspace.root_path}
     run_as:
       service_principal_name: ${var.service_principal_name}
     permissions:
@@ -69,10 +61,6 @@ targets:
 
   prod:
     mode: production
-    workspace:
-      host: ""
-      # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
-      root_path: ${workspace.root_path}
     permissions:
       - user_name: ${var.user_name}
         level: CAN_MANAGE
