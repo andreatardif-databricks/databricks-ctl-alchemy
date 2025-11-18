@@ -8,10 +8,11 @@ We use a **reusable workflow** approach to minimize code duplication. All deploy
 
 | Workflow | File | Trigger | Target Environment |
 |----------|------|---------|-------------------|
-| Deploy to Dev | `ctl-dev-deploy.yml` | PR to `main` | ctl-dev |
-| Deploy to External Contractors | `ctl-external-contractors-deploy.yml` | PR to `main` | ctl-external-contractors |
-| Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release created | ctl-stage |
-| Deploy to Production | `ctl-prod-deploy.yml` | Manual trigger (with approval) | ctl-prod + tai-prod |
+| Deploy to Dev | `ctl-dev-deploy.yml` | Push to `dev` or PR to `dev` | ctl-dev |
+| Deploy to External Contractors | `ctl-external-contractors-deploy.yml` | Push to `dev` or PR to `dev` | ctl-external-contractors |
+| Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release published (from `dev`) | ctl-stage |
+| Deploy to Production (Ireland) | `tai-prod-deploy.yml` | GitHub Release published (with approval) | tai-prod |
+| Deploy to Production (US) | `ctl-prod-deploy.yml` | GitHub Release published (with approval) | ctl-prod |
 | **Reusable Workflow** | `reusable-deploy.yml` | Called by other workflows | Any environment |
 
 ## Prerequisites

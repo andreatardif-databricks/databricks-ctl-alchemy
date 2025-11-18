@@ -3,10 +3,10 @@ name: Deploy Databricks Bundle to External Contractors
 on:
   push:
     branches:
-      - dev                       # Auto-deploy to ctl-external-contractors from dev
+      - dev                       # Auto-deploy to ctl-external-contractors when code is pushed to dev
   pull_request:
     branches:
-      - main                      # Validate and deploy for PRs to main
+      - dev                       # Validate for PRs to dev
   workflow_dispatch:              # Allow manual deployment
 
 jobs:

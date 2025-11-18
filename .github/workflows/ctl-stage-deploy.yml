@@ -2,7 +2,7 @@ name: Deploy Databricks Bundle to Stage
 
 on:
   release:
-    types: [published]          # Trigger when a GitHub Release is published
+    types: [published]          # Trigger when a GitHub Release is published from dev
   workflow_dispatch:             # Allow manual deployment
 
 jobs:

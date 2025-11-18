@@ -50,19 +50,19 @@ targets:
     presets:
       artifacts_dynamic_version: true
 
-  stg:
+  stage:
     mode: production
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      host: https://placeholder-ctl-stage.cloud.databricks.com  # TODO: Replace with actual ctl-stage workspace URL
       root_path: /Workspace/Shared/DABs/${bundle.name}
     run_as:
-      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+      service_principal_name: 'placeholder-service-principal-id'  # TODO: Replace with actual service principal
     permissions:
       - group_name: users
         level: CAN_MANAGE
     presets:
       artifacts_dynamic_version: true
-      name_prefix: '[stg]'
+      name_prefix: '[stage]'
 
   prod:
     mode: production
@@ -72,6 +72,19 @@ targets:
       root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
     permissions:
       - user_name: aschnorr@crisistextline.org
+        level: CAN_MANAGE
+    git:
+      branch: main
+
+  tai-prod:
+    mode: production
+    workspace:
+      host: https://dbc-66e2d462-3c74.cloud.databricks.com
+      root_path: /Workspace/Shared/DABs/${bundle.name}
+    run_as:
+      service_principal_name: 'placeholder-tai-prod-service-principal-id'  # TODO: Replace with actual tai-prod service principal
+    permissions:
+      - group_name: users
         level: CAN_MANAGE
     git:
       branch: main

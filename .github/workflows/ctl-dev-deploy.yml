@@ -3,10 +3,10 @@ name: Deploy Databricks Bundle to Dev
 on:
   push:
     branches:
-      - dev                      # Auto-deploy to ctl-dev
+      - dev                      # Auto-deploy to ctl-dev when code is pushed to dev
   pull_request:
     branches:
-      - main                     # Validate and deploy for PRs to main
+      - dev                      # Validate for PRs to dev
   workflow_dispatch:             # Allow manual deployment
 
 jobs:
