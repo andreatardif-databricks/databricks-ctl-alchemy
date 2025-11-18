@@ -4,121 +4,137 @@ This guide walks you through setting up GitHub Actions workflows for automated D
 
 ## Overview
 
-We have 3 deployment workflows:
+We use a **reusable workflow** approach to minimize code duplication. All deployment workflows call a shared reusable workflow (`reusable-deploy.yml`) with environment-specific parameters.
 
 | Workflow | File | Trigger | Target Environment |
 |----------|------|---------|-------------------|
-| Deploy to Dev | `deploy-dev.yml` | Push to `dev` branch | ctl-dev + ctl-external-contractors |
-| Deploy to Staging | `deploy-stage.yml` | GitHub Release created from `dev` | ctl-stage |
-| Deploy to Production | `deploy-prod.yml` | Manual trigger (with approval) | ctl-prod |
+| Deploy to Dev | `ctl-dev-deploy.yml` | PR to `main` | ctl-dev |
+| Deploy to External Contractors | `ctl-external-contractors-deploy.yml` | PR to `main` | ctl-external-contractors |
+| Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release created | ctl-stage |
+| Deploy to Production | `ctl-prod-deploy.yml` | Manual trigger (with approval) | ctl-prod + tai-prod |
+| **Reusable Workflow** | `reusable-deploy.yml` | Called by other workflows | Any environment |
 
 ## Prerequisites
 
-You need **3 Service Principals** (one per workspace):
+You need **Service Principals** for each workspace:
 1. Service Principal for ctl-dev workspace
-2. Service Principal for ctl-stage workspace
-3. Service Principal for ctl-prod workspace
+2. Service Principal for ctl-external-contractors workspace
+3. Service Principal for ctl-stage workspace
+4. Service Principal for ctl-prod workspace (US)
+5. Service Principal for tai-prod workspace (Ireland)
 
 Each Service Principal needs:
 - `CAN_MANAGE` permissions on the Databricks workspace
 - Ability to create and manage bundles
 - Access to necessary catalogs, schemas, and compute resources
 
-## Step 1: Configure GitHub Secrets
+**Note**: We use AWS OIDC authentication with Secrets Manager instead of direct service principal credentials in GitHub Secrets.
 
-Navigate to: **GitHub Repository → Settings → Secrets and variables → Actions**
+## Step 1: Configure AWS OIDC and Secrets Manager
 
-### Required Secrets
+We use **AWS OIDC authentication** instead of storing credentials directly in GitHub Secrets. This is more secure and follows AWS best practices.
 
-#### For ctl-dev Deployment
-```
-DEV_DATABRICKS_HOST
-  Value: https://dbc-e9387fef-8cf9.cloud.databricks.com
+### Architecture
+1. GitHub Actions uses OIDC to assume an AWS IAM role
+2. The IAM role has permissions to read from AWS Secrets Manager
+3. Databricks credentials are stored in Secrets Manager for each environment
+4. Workflows retrieve credentials at runtime
 
-DEV_DATABRICKS_CLIENT_ID
-  Value: <Service Principal Application ID for ctl-dev>
+### Required AWS Resources
 
-DEV_DATABRICKS_CLIENT_SECRET
-  Value: <Service Principal Secret for ctl-dev>
-```
+#### 1. GitHub OIDC Provider (already configured)
+The AWS account should have an OIDC provider configured for GitHub Actions.
 
-#### For ctl-external-contractors Deployment
-```
-DEV_EXTERNAL_DATABRICKS_HOST
-  Value: <Databricks workspace URL for ctl-external-contractors>
+#### 2. IAM Role for GitHub Actions
+- **Role Name**: Should be stored in GitHub variable `GH_AWS_ROLE_ARN`
+- **Trust Policy**: Allows GitHub Actions from your repository to assume the role
+- **Permissions**: `secretsmanager:GetSecretValue` for the environment-specific secrets
 
-DEV_EXTERNAL_DATABRICKS_CLIENT_ID
-  Value: <Service Principal Application ID for ctl-external-contractors>
+#### 3. Secrets in AWS Secrets Manager
 
-DEV_EXTERNAL_DATABRICKS_CLIENT_SECRET
-  Value: <Service Principal Secret for ctl-external-contractors>
-```
+Each environment needs a secret in AWS Secrets Manager with the following format:
 
-#### For ctl-stage Deployment
-```
-STAGING_DATABRICKS_HOST
-  Value: <Databricks workspace URL for ctl-stage>
+**Secret Name Pattern**: `{environment}-us-east-1/{environment}-us-east-1-github-actions/credentials`
 
-STAGING_DATABRICKS_CLIENT_ID
-  Value: <Service Principal Application ID for ctl-stage>
-
-STAGING_DATABRICKS_CLIENT_SECRET
-  Value: <Service Principal Secret for ctl-stage>
+**Secret Value (JSON)**:
+```json
+{
+  "host": "https://dbc-xxxxx.cloud.databricks.com",
+  "token": "dapi..."
+}
 ```
 
-#### For ctl-prod Deployment
-```
-PROD_DATABRICKS_HOST
-  Value: <Databricks workspace URL for ctl-prod>
+**Required Secrets**:
+- `ctl-dev-us-east-1/ctl-dev-us-east-1-github-actions/credentials`
+- `ctl-external-contractors-us-east-1/ctl-external-contractors-us-east-1-github-actions/credentials`
+- `ctl-stage-us-east-1/ctl-stage-us-east-1-github-actions/credentials`
+- `ctl-prod-us-east-1/ctl-prod-us-east-1-github-actions/credentials`
+- `tai-prod-eu-west-1/tai-prod-eu-west-1-github-actions/credentials` (for Ireland)
 
-PROD_DATABRICKS_CLIENT_ID
-  Value: <Service Principal Application ID for ctl-prod>
-
-PROD_DATABRICKS_CLIENT_SECRET
-  Value: <Service Principal Secret for ctl-prod>
-```
-
-### How to Create Service Principal Secrets
-
-If you need to create a new secret for a Service Principal:
+### How to Get Databricks Token
 
 1. Go to Databricks workspace → **Settings** → **Identity and access** → **Service principals**
-2. Find or create your Service Principal
+2. Find or create your Service Principal for the environment
 3. Click on the Service Principal name
-4. Go to **OAuth secrets** tab
-5. Click **Generate secret**
-6. Copy the `Client ID` and `Secret` (secret is only shown once!)
-7. Add these values to GitHub Secrets
+4. Go to **Tokens** tab (or **OAuth secrets**)
+5. Generate a token/secret
+6. Store in AWS Secrets Manager
 
-## Step 2: Configure GitHub Environments
+## Step 2: Configure GitHub Variables and Environments
 
-Navigate to: **GitHub Repository → Settings → Environments**
+Navigate to: **GitHub Repository → Settings**
 
-### Create "development" Environment
+### Configure Repository Variables
+Go to **Secrets and variables → Actions → Variables**
+
+1. Click **New repository variable**
+2. **Name**: `GH_AWS_ROLE_ARN`
+3. **Value**: `arn:aws:iam::{account-id}:role/{role-name}`
+4. Click **Add variable**
+
+### Configure GitHub Environments
+
+Navigate to: **Settings → Environments**
+
+### Create "ctl-databricks/ctl-dev" Environment
 1. Click **New environment**
-2. Name: `development`
-3. No protection rules needed (auto-deploy)
+2. Name: `ctl-databricks/ctl-dev`
+3. No protection rules needed (auto-deploy on PR)
 4. Click **Configure environment**
 
-### Create "staging" Environment
+### Create "ctl-databricks/ctl-external-contractors" Environment
 1. Click **New environment**
-2. Name: `staging`
+2. Name: `ctl-databricks/ctl-external-contractors`
+3. No protection rules needed (auto-deploy on PR)
+4. Click **Configure environment**
+
+### Create "ctl-databricks/ctl-stage" Environment
+1. Click **New environment**
+2. Name: `ctl-databricks/ctl-stage`
 3. (Optional) Add protection rules:
    - Wait timer: 0 minutes
    - Required reviewers: None (or add if you want approval for staging)
 4. Click **Configure environment**
 
-### Create "production" Environment
+### Create "ctl-databricks/ctl-prod" Environment
 1. Click **New environment**
-2. Name: `production`
+2. Name: `ctl-databricks/ctl-prod`
 3. **Protection rules** (REQUIRED):
    - ✅ **Required reviewers**: Add team members who can approve prod deployments
      - Example: Tech Leads, Engineering Managers
      - Require at least 1-2 reviewers
    - (Optional) **Wait timer**: Add 5-10 minute delay before approval is even allowed
-   - (Optional) **Deployment branches**: Select "Protected branches only" to require main branch
-4. Environment URL (optional): `https://dbc-e9387fef-8cf9.cloud.databricks.com`
-5. Click **Save protection rules**
+   - ✅ **Deployment branches**: Select "Protected branches only" - limit to `main` branch
+4. Click **Save protection rules**
+
+### Create "tai-databricks/tai-prod" Environment (Ireland)
+1. Click **New environment**
+2. Name: `tai-databricks/tai-prod`
+3. **Protection rules** (REQUIRED):
+   - ✅ **Required reviewers**: Same reviewers as ctl-prod
+   - (Optional) **Wait timer**: Add 5-10 minute delay
+   - ✅ **Deployment branches**: Select "Protected branches only" - limit to `main` branch
+4. Click **Save protection rules**
 
 ## Step 3: Configure Branch Protection
 
@@ -131,97 +147,98 @@ Navigate to: **GitHub Repository → Settings → Branches**
    - ✅ Require a pull request before merging
    - ✅ Require approvals: 1 (or more)
    - ✅ Dismiss stale pull request approvals when new commits are pushed
-   - ✅ Require status checks to pass before merging (once you have tests)
+   - ✅ Require status checks to pass before merging
+     - Add status checks for dev deployments (once workflows are set up)
    - ✅ Require conversation resolution before merging
+   - ✅ Require linear history (prevents merge commits)
    - ✅ Do not allow bypassing the above settings
    - ✅ Restrict who can push to matching branches (optional)
 4. Click **Create** or **Save changes**
-
-### Protect `dev` Branch
-1. Click **Add rule**
-2. Branch name pattern: `dev`
-3. Configure:
-   - ✅ Require a pull request before merging
-   - ✅ Require approvals: 1
-   - ✅ Require status checks to pass before merging
-4. Click **Create**
 
 ## Step 4: Test the Workflows
 
 ### Test Dev Deployment
 ```bash
-git checkout dev
-git pull origin dev
+git checkout main
+git pull origin main
+
+# Create feature branch
+git checkout -b feature/test-deployment
 
 # Make a small change
 echo "# Test" >> README.md
 git add README.md
 git commit -m "Test dev deployment"
-git push origin dev
+git push origin feature/test-deployment
+
+# Create PR to main on GitHub
 ```
 
-Watch the workflow in: **Actions** tab → **Deploy to Dev Environments**
+Watch the workflows in: **Actions** tab
 
-Expected: Deploys to both `ctl-dev` and `ctl-external-contractors` workspaces.
+Expected: Both workflows run and deploy to `ctl-dev` and `ctl-external-contractors` workspaces.
 
 ### Test Staging Deployment
 ```bash
-# From GitHub UI
+# After merging the PR to main
+# From GitHub UI:
 # 1. Go to Releases → Draft a new release
 # 2. Tag: v0.1.0
-# 3. Target: dev
+# 3. Target: main
 # 4. Title: Test Release v0.1.0
 # 5. Publish release
 ```
 
-Watch the workflow in: **Actions** tab → **Deploy to Staging**
+Watch the workflow in: **Actions** tab → **Deploy to Staging** (once created)
 
 Expected: Deploys to `ctl-stage` workspace.
 
 ### Test Production Deployment
 ```bash
-# First, merge dev to main
-git checkout main
-git pull origin main
-git merge dev
-git push origin main
-
-# Then, manually trigger production deployment
+# After staging is validated
+# From GitHub UI:
 # 1. Go to Actions tab
-# 2. Select "Deploy to Production" workflow
+# 2. Select "Deploy to Production" workflow (once created)
 # 3. Click "Run workflow"
-# 4. Enter version: v0.1.0
+# 4. Enter version: v0.1.0 (same as staging)
 # 5. Click "Run workflow"
 ```
 
 Expected:
 1. Workflow starts
 2. Validation passes
-3. Pauses at "production" environment (waiting for approval)
+3. Pauses at production environments (waiting for approval)
 4. Designated reviewer approves
-5. Deploys to `ctl-prod` workspace
+5. Deploys to `ctl-prod` (US) and `tai-prod` (Ireland) workspaces
 
 ## Workflow Diagram
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│ Developer creates feature branch from main                      │
-│   ↓                                                              │
-│ Opens PR to dev → Code Review → Merge                          │
+│ 1. Clone repo                                                    │
+│ 2. Create feature branch from main                              │
+│ 3. Make changes and push                                         │
+│ 4. Create PR to main                                            │
 └────────────────────────┬────────────────────────────────────────┘
                          ↓
-           ┌─────────────────────────────┐
-           │   Push to dev branch        │
-           │   Triggers: deploy-dev.yml  │
-           └─────────────┬───────────────┘
+           ┌─────────────────────────────────────────┐
+           │ PR opened/updated triggers workflows    │
+           │ - databricks-deploy-dev.yml             │
+           │ - databricks-deploy-external-...yml     │
+           └─────────────┬───────────────────────────┘
                          ↓
            ┌──────────────────────────────────────┐
-           │ Deploy to ctl-dev + ctl-external... │
+           │ Deploy to ctl-dev + ctl-external...  │
+           │ (Auto-deploy for testing)            │
            └─────────────┬────────────────────────┘
                          ↓
+           ┌─────────────────────────────┐
+           │ Code Review → Merge to main │
+           └─────────────┬───────────────┘
+                         ↓
            ┌─────────────────────────────────────────┐
-           │ Create GitHub Release v1.0.0 from dev  │
-           │ Triggers: deploy-stage.yml              │
+           │ Create GitHub Release v1.0.0 from main │
+           │ Triggers: staging deployment workflow   │
            └─────────────┬───────────────────────────┘
                          ↓
            ┌─────────────────────────────┐
@@ -234,20 +251,10 @@ Expected:
            │ - Check data quality        │
            └─────────────┬───────────────┘
                          ↓
-           ┌────────────────────────────────────┐
-           │ Merge dev → main (PR + approval)   │
-           └─────────────┬──────────────────────┘
-                         ↓
            ┌──────────────────────────────────────────┐
-           │ Manual trigger: deploy-prod.yml          │
-           │ Input: version v1.0.0                    │
+           │ Manual trigger: production deployment    │
+           │ Input: version v1.0.0 (same as staging)  │
            └─────────────┬────────────────────────────┘
-                         ↓
-           ┌────────────────────────────────────────┐
-           │ Validation checks                      │
-           │ - Tag exists?                          │
-           │ - Merged to main?                      │
-           └─────────────┬──────────────────────────┘
                          ↓
            ┌──────────────────────────────────────────┐
            │ ⏸️  PAUSED - Waiting for approval        │
@@ -258,9 +265,10 @@ Expected:
            │ ✅ Reviewer approves          │
            └─────────────┬────────────────┘
                          ↓
-           ┌──────────────────────────────┐
-           │ Deploy to ctl-prod           │
-           └──────────────────────────────┘
+           ┌────────────────────────────────┐
+           │ Deploy to ctl-prod (US)        │
+           │ Deploy to tai-prod (Ireland)   │
+           └────────────────────────────────┘
 ```
 
 ## Troubleshooting

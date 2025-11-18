@@ -1,0 +1,33 @@
+name: Deploy Databricks Bundle to Production
+
+on:
+  workflow_dispatch:             # Manual trigger only
+    inputs:
+      version:
+        description: 'Version tag to deploy (e.g., v1.0.0)'
+        required: true
+        type: string
+
+jobs:
+  # Deploy to ctl-prod (US)
+  deploy-ctl-prod:
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      environment: ctl-prod
+      dab_target: prod
+      aws_region: us-east-1
+      git_ref: ${{ inputs.version }}
+      github_environment: ctl-databricks/ctl-prod
+    secrets: inherit
+
+  # Deploy to tai-prod (Ireland) - waits for US deployment to complete
+  deploy-tai-prod:
+    needs: deploy-ctl-prod
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      environment: tai-prod
+      dab_target: prod
+      aws_region: eu-west-1
+      git_ref: ${{ inputs.version }}
+      github_environment: tai-databricks/tai-prod
+    secrets: inherit

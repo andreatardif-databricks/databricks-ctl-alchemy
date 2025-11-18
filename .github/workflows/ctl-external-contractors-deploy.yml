@@ -1,0 +1,20 @@
+name: Deploy Databricks Bundle to External Contractors
+
+on:
+  push:
+    branches:
+      - dev                       # Auto-deploy to ctl-external-contractors from dev
+  pull_request:
+    branches:
+      - main                      # Validate and deploy for PRs to main
+  workflow_dispatch:              # Allow manual deployment
+
+jobs:
+  deploy-external-contractors:
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      environment: ctl-external-contractors
+      dab_target: external-contractors
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-external-contractors
+    secrets: inherit
