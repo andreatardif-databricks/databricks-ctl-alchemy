@@ -3,7 +3,7 @@ resources:
   pipelines:
     users_cdc_consolidation_silver:
       name: users_cdc_consolidation_silver
-      catalog: ctl_dev_transformation # FIXME: uncomment when SP can access UC
+      # catalog: ctl_dev_transformation # FIXME: uncomment when SP can access UC
       schema: alchemy_${bundle.target}
       libraries:
         - notebook:

@@ -1,0 +1,21 @@
+
+workspace:
+  host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+  
+variables:
+  service_principal_name:
+    default: "492e838a-370b-475f-938a-a177eb6cdd9f"
+  catalog: 
+    default: "external_contractors_v4c"
+  raw_schema: 
+    default: "raw_data"
+  raw_table_callers_cdc: 
+    default: "callers_cdc"
+  bronze_table_callers_cdc:
+    default:  "bronze_callers"
+  private_ai_url:
+    default: "https://private-ai.private.ctl-dev.ctlinternal.org:443"
+
+
+
+
