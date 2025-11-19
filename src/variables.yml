@@ -2,16 +2,6 @@
 # Represent constants or reusable parameters
 # Help avoid duplication
 
-# variables:
-#   cluster_defaults:
-#     spark_version: "15.4.x-scala2.12"
-#     node_type_id: "i3.xlarge"
-#     data_security_mode: "SINGLE_USER"
-#     autoscale:
-#       min_workers: 1
-#       max_workers: 4
-
-
 variables:
   user_name:
     default: "aschnorr@crisistextline.org"
@@ -24,5 +14,11 @@ variables:
       autoscale:
         min_workers: 1
         max_workers: 4
-
-#notification_email: "your_email@example.com"
+  catalog: 
+    description: "Catalog to be used"
+  raw_schema: 
+    description: "Schema for raw tables"
+  raw_table_callers_cdc: 
+    description: "Raw table for callers cdc"
+  bronze_table_callers_cdc:
+    description: "Bronze table for callers cdc"

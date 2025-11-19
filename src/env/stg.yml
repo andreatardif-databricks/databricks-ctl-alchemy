@@ -1,15 +1,21 @@
-workspace:
+# stg environment specific configuration
+targets:
+  stg:
+    mode: production
+    workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       root_path: /Workspace/Shared/DABs/${bundle.name}
-
-variables:
-      service_principal_name: 
-            default: '97658637-38e6-4dd8-a891-af56d1c3c91c'
-      catalog: 
-            default: "stg"
-      raw_schema: 
-            default: "raw_data"
-      raw_table_callers_cdc: 
-            default: "callers_cdc"
-      bronze_table_callers_cdc:
-            default:  "bronze_callers"
+    run_as:
+      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    permissions:
+      - group_name: users
+        level: CAN_MANAGE
+    presets:
+      artifacts_dynamic_version: true
+      name_prefix: '[stg]'
+    
+    variables:
+      catalog: "stg"
+      raw_schema: "raw_data"
+      raw_table_callers_cdc: "callers_cdc"
+      bronze_table_callers_cdc: "bronze_callers"
