@@ -22,3 +22,5 @@ variables:
     description: "Raw table for callers cdc"
   bronze_table_callers_cdc:
     description: "Bronze table for callers cdc"
+  privateai_url: 
+    description: "Private AI URL"
