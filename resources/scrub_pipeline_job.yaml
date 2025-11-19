@@ -1,0 +1,8 @@
+resources:
+  jobs:
+    pii_scrub_job:
+      name: "PII Scrubbing Job"
+      tasks:
+        - task_key: run_job
+          notebook_task:
+            notebook_path: ../src/notebook/run_scrubbing.ipynb
