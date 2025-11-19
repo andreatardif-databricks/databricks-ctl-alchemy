@@ -44,6 +44,6 @@ resources:
         enabled: true
       parameters:
         - name: privateai_url
-          default: ""
+          default: '${var.privateai_url}'
       run_as:
         service_principal_name: 492e838a-370b-475f-938a-a177eb6cdd9f

@@ -20,6 +20,7 @@ targets:
       raw_schema: "raw_data"
       raw_table_callers_cdc: "callers_cdc"
       bronze_table_callers_cdc: "bronze_callers"
+      privateai_url: "https://private-ai.private.ctl-dev.ctlinternal.org:443"
 
 
 
