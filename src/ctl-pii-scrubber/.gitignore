@@ -1,0 +1,7 @@
+.venv
+.pytest_cache
+.pdm.toml
+build/
+__pycache__
+*.egg-info
+.idea

@@ -1,0 +1,40 @@
+[tool.pdm]
+[tool.pdm.dev-dependencies]
+test = [
+    "pytest>=7.2.0",
+]
+dev = [
+    "pylint>=2.15.10",
+]
+
+[tool.pdm.build]
+package-dir = "src"
+includes = [
+    "src/pii_scrubber",
+    "src/pii_scrubber/scrub_files"
+]
+excludes = [
+    "tests",
+    "**/.pytest_cache"
+]
+
+[project]
+name = "ctl_pii_scrubber"
+version = "0.0.1"
+description = "Scrubs PII from message content."
+authors = [
+    {name = "__AUTHOR__", email = "__EMAIL__"},
+]
+dependencies = [
+    "nltk>=3.8.1",
+    "scrubadub==1.2.2",
+    "textblob==0.15.3",
+    "pathlib2>=2.3.7.post1",
+    "privateai-client>=3.9.0",
+]
+requires-python = ">=3.9"
+license = {text = "None"}
+
+[build-system]
+requires = ["pdm-pep517"]
+build-backend = "pdm.pep517.api"
