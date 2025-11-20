@@ -10,7 +10,7 @@ jobs:
     uses: ./.github/workflows/reusable-deploy.yml
     with:
       environment: ctl-stage
-      dab_target: stg
+      dab_target: stage
       aws_region: us-east-1
       git_ref: ${{ github.event.release.tag_name || github.ref }}
       github_environment: ctl-databricks/ctl-stage
