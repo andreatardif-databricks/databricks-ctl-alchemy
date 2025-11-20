@@ -65,6 +65,7 @@ pipeline:
       other_properties:
         kafka:
            topic: abc
+      *table_template
 ```
 
 ### Core Components
