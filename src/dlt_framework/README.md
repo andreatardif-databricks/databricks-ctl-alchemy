@@ -172,7 +172,7 @@ The Interpreter wraps these into structured spec objects that downstream compone
 ## Usage
 
 1. Define your pipeline configuration in a YAML file
-2. Run `python main.py --config path/to/pipeline.yml`
+2. In DAB, just specify the main.py and the yaml file such as chimera.yaml
 3. The framework will parse the YAML, instantiate the appropriate factories, and execute the pipeline
 
 This design provides maximum flexibility while maintaining clean separation of concerns and easy extensibility for new data sources, transformations, and loading patterns.
