@@ -65,7 +65,7 @@ pipeline:
       other_properties:
         kafka:
            topic: abc
-      *table_template
+      <<: *table_template
 ```
 
 ### Core Components
@@ -266,26 +266,16 @@ for table in pipeline.get("tables", []):
     specs = interpreter.interpret()  # Returns: kafka_spec, dataspec_, etc.
     
     # 4. Create reader (extracts data from source)
-    reader_config = {
-        "type": table.get("reader"),      # e.g., "kafka"
-        "spec": specs.kafka_spec           # Interpreter-produced spec
-    }
-    reader = create_reader(reader_config)
+    reader = create_reader(specs)
     df = reader.read()                     # Returns: Spark DataFrame
     
     # 5. Create and apply transformers (data pipeline)
-    transformer_configs = specs.transformer_configs
-    transformers = create_transformers(transformer_configs)
+    transformers = create_transformers(specs)
     for transformer in transformers:
         df = transformer.transform(df)     # Sequential transformation
     
     # 6. Create loader and persist (write to target)
-    loader_config = {
-        "type": table.get("loader"),       # e.g., "dlt_merge"
-        "merge_keys": table.get("pk"),     # Primary key columns
-        "sort_key": table.get("sort_key")  # Optional sort column
-    }
-    loader = create_loader(loader_config)
+    loader = create_loader(specs)
     loader.load(df)                        # Writes to Delta/DLT table
 ```
 
