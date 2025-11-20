@@ -169,6 +169,126 @@ The Interpreter wraps these into structured spec objects that downstream compone
 
 
 
+## Execution Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    YAML-Driven DLT Ingestion Framework                       │
+│                                                                              │
+│  ┌────────────────┐      ┌──────────────────┐      ┌────────────────┐     │
+│  │  Pipeline YAML │      │   Interpreter    │      │   Framework    │     │
+│  │   Configuration│─────▶│   Produces Specs │◀─────│   Factories    │     │
+│  └────────────────┘      └──────────────────┘      └────────────────┘     │
+│                                    │                                         │
+│  ┌─────────────────────────────────┼────────────────────────────────────┐  │
+│  │                                  ▼                                     │  │
+│  │  ┌──────────────────────────────────────────────────────────────┐    │  │
+│  │  │              main.py (Pipeline Orchestrator)                 │    │  │
+│  │  │  - Loads YAML configuration                                  │    │  │
+│  │  │  - Iterates through pipeline.tables                          │    │  │
+│  │  └──────────────────────────────────────────────────────────────┘    │  │
+│  │                                  │                                     │  │
+│  │    ┌─────────────────────────────┼─────────────────────────────┐     │  │
+│  │    │                             ▼                              │     │  │
+│  │    │  For each table in pipeline.tables:                       │     │  │
+│  │    │                                                            │     │  │
+│  │    │  ┌────────────────────────────────────────────────┐       │     │  │
+│  │    │  │  1. Create Interpreter                         │       │     │  │
+│  │    │  │     create_interpreter(config)                 │       │     │  │
+│  │    │  │     ├─ Returns: BaseInterpreter                │       │     │  │
+│  │    │  │     └─ Produces: kafka_spec, dataspec_, etc.   │       │     │  │
+│  │    │  └────────────────────────────────────────────────┘       │     │  │
+│  │    │                       │                                    │     │  │
+│  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
+│  │    │  │  2. Create Reader (Data Source Connector)       │      │     │  │
+│  │    │  │     create_reader(config)                       │      │     │  │
+│  │    │  │     ├─ Input: config with type + kafka_spec     │      │     │  │
+│  │    │  │     ├─ Factory maps type → Reader class         │      │     │  │
+│  │    │  │     └─ Returns: KafkaReader / ParquetReader /   │      │     │  │
+│  │    │  │                 DeltaReader                     │      │     │  │
+│  │    │  │                                                  │      │     │  │
+│  │    │  │     reader.read()                               │      │     │  │
+│  │    │  │     └─ Returns: DataFrame (Spark)               │      │     │  │
+│  │    │  └─────────────────────────────────────────────────┘      │     │  │
+│  │    │                       │                                    │     │  │
+│  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
+│  │    │  │  3. Create Transformers (Pipeline)              │      │     │  │
+│  │    │  │     create_transformers(configs)                │      │     │  │
+│  │    │  │     ├─ Input: configs dict with transformer     │      │     │  │
+│  │    │  │     │   definitions from Interpreter            │      │     │  │
+│  │    │  │     └─ Returns: List[BaseTransformer]           │      │     │  │
+│  │    │  │         • PrivateAITransformer                  │      │     │  │
+│  │    │  │         • DataQualityTransformer                │      │     │  │
+│  │    │  │         • [Custom transformers...]              │      │     │  │
+│  │    │  │                                                  │      │     │  │
+│  │    │  │     For each transformer:                       │      │     │  │
+│  │    │  │       df = transformer.transform(df)            │      │     │  │
+│  │    │  │       └─ Returns: Transformed DataFrame         │      │     │  │
+│  │    │  └─────────────────────────────────────────────────┘      │     │  │
+│  │    │                       │                                    │     │  │
+│  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
+│  │    │  │  4. Create Loader (Persistence Layer)           │      │     │  │
+│  │    │  │     create_loader(config)                       │      │     │  │
+│  │    │  │     ├─ Input: config with type + merge_keys +   │      │     │  │
+│  │    │  │     │   sort_key + expectations                 │      │     │  │
+│  │    │  │     └─ Returns: DLTLoader / DeltaLoader         │      │     │  │
+│  │    │  │                                                  │      │     │  │
+│  │    │  │     loader.load(df)                             │      │     │  │
+│  │    │  │     ├─ Merge on pk (primary keys)               │      │     │  │
+│  │    │  │     ├─ Apply sort_key for ordering              │      │     │  │
+│  │    │  │     └─ Write to Delta/DLT table                 │      │     │  │
+│  │    │  └─────────────────────────────────────────────────┘      │     │  │
+│  │    │                                                            │     │  │
+│  │    └────────────────────────────────────────────────────────────┘     │  │
+│  │                                                                        │  │
+│  │  Key Design Principles:                                               │  │
+│  │  • Single config dict per factory (no separate type params)           │  │
+│  │  • Interpreter produces spec objects (kafka_spec, dataspec_)          │  │
+│  │  • Factory pattern for extensibility                                  │  │
+│  │  • Sequential transformer pipeline                                    │  │
+│  │  • YAML as single source of truth                                     │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Method Call Sequence
+
+```python
+# 1. Load configuration
+config = load_config("pipeline.yml")
+pipeline = config.get("pipeline", {})
+
+# 2. Process each table
+for table in pipeline.get("tables", []):
+    
+    # 3. Create interpreter (produces specs from YAML)
+    interpreter = create_interpreter(table.get("interpreter_config"))
+    specs = interpreter.interpret()  # Returns: kafka_spec, dataspec_, etc.
+    
+    # 4. Create reader (extracts data from source)
+    reader_config = {
+        "type": table.get("reader"),      # e.g., "kafka"
+        "spec": specs.kafka_spec           # Interpreter-produced spec
+    }
+    reader = create_reader(reader_config)
+    df = reader.read()                     # Returns: Spark DataFrame
+    
+    # 5. Create and apply transformers (data pipeline)
+    transformer_configs = specs.transformer_configs
+    transformers = create_transformers(transformer_configs)
+    for transformer in transformers:
+        df = transformer.transform(df)     # Sequential transformation
+    
+    # 6. Create loader and persist (write to target)
+    loader_config = {
+        "type": table.get("loader"),       # e.g., "dlt_merge"
+        "merge_keys": table.get("pk"),     # Primary key columns
+        "sort_key": table.get("sort_key")  # Optional sort column
+    }
+    loader = create_loader(loader_config)
+    loader.load(df)                        # Writes to Delta/DLT table
+```
+
 ## Usage
 
 1. Define your pipeline configuration in a YAML file
