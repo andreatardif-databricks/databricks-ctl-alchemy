@@ -71,7 +71,6 @@ pipeline:
 ### Core Components
 
 #### Interpreter Factory
-#### Interpreter Factory
 The Interpreter package exposes an abstract `BaseInterpreter` and a factory function `create_interpreter(config)` which returns an interpreter instance based on the provided config. Interpreters normalize and enrich the YAML configuration for downstream components.
 
 - **Private AI Interpreter**: Parses private AI transformer configurations including filter settings, privacy thresholds, and masking rules defined in the YAML
@@ -87,7 +86,6 @@ Factory contract:
 
 The Interpreter is responsible for creating structured specification objects (e.g., `kafka_spec` with topic/broker details) from the YAML configuration, which are then consumed by downstream factories.
 
-#### Reader Factory
 #### Reader Factory
 The Reader package exposes an abstract `BaseReader` and a factory `create_reader(reader_type, config)` which returns a concrete reader instance.
 
@@ -108,14 +106,7 @@ Canonical names / synonyms (examples):
 Readers should return data in a uniform form (for production this will typically be a Spark DataFrame; the minimal stubs return placeholder values).
 
 #### Transformer Factory
-#### Transformer Factory
   
-  # Note: in this design the Interpreter (see Interpreter Factory) is responsible for
-  # producing data specifications (dataspec_) and source-specific specs (for example
-  # a `kafka_spec` that contains topic/servers/schema). That means you don't need a
-  # separate `pipeline.configs` block in simple cases; the table can reference the
-  # canonical reader/loader types and the Interpreter will provide the detailed
-  # configuration.
 The Transformer package exposes an abstract `BaseTransformer` and a factory `create_transformers(configs)` which returns an ordered list of transformer instances. Each transformer must subclass `BaseTransformer` and implement `transform(df)`.
 
 Factory contract:
@@ -129,7 +120,6 @@ Canonical names / synonyms (examples):
 
 Transformers are applied sequentially: the output of one `transform()` is passed to the next.
 
-#### Loader Factory
 #### Loader Factory
 The Loader package exposes an abstract `BaseLoader` and a factory `create_loader(loader_type, config)` which returns a concrete loader instance. All loader implementations inherit from `BaseLoader` and implement `load(df)`.
 
