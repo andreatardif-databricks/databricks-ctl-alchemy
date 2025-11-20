@@ -61,7 +61,7 @@ pipeline:
   tables:
     - table: my_table
       pk: [id]                 # primary key(s) to be passed to the loader
-      sort_key: id             # optional sort key
+      sort_key: abv             # optional sort key
       other_properties:
         kafka:
            topic: abc
