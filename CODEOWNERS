@@ -1,0 +1,7 @@
+# CODEOWNERS file for Alchemy repository
+# This file defines who owns the code in this repository
+# GitHub will automatically request reviews from the code owners when a PR is created
+
+# Default owners for everything in the repo
+# All files require review from the data-eng team
+* @CrisisTextLine/data-eng
