@@ -43,7 +43,11 @@ dlt-framework/
 │   ├── delta_loader.py
 │   └── dlt_loader.py
 ├── config/                          # Configuration examples
-│   └── example_pipeline.yml
+│   └── chimera
+│       ├── bronze_layer.yaml
+│       └── silver_layer.yaml
+│
+│
 └── README.md
 ```
 
