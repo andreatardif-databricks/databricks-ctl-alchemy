@@ -3,10 +3,11 @@ name: Ruff Linting Report
 on:
   push:
     branches:
-      - DATA-1404-cicd-integrate-a-linting-tool-ruff-with-github-actions
+      - '**'  # Run on push to any branch
   pull_request:
     branches:
-      - DATA-1404-cicd-integrate-a-linting-tool-ruff-with-github-actions
+      - dev
+      - main
 
 jobs:
   lint:
