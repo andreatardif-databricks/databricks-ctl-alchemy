@@ -176,33 +176,33 @@ The Interpreter wraps these into structured spec objects that downstream compone
 ## Execution Flow
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                    YAML-Driven DLT Ingestion Framework                       │
-│                                                                              │
-│  ┌────────────────┐      ┌──────────────────┐      ┌────────────────┐     │
-│  │  Pipeline YAML │      │   Interpreter    │      │   Framework    │     │
-│  │   Configuration│─────▶│   Produces Specs │◀─────│   Factories    │     │
-│  └────────────────┘      └──────────────────┘      └────────────────┘     │
-│                                    │                                         │
+┌────────────────────────────────────────────────────────────────────────────┐
+│                    YAML-Driven DLT Ingestion Framework                     │
+│                                                                            │
+│  ┌────────────────┐      ┌──────────────────┐      ┌────────────────┐      │
+│  │  Pipeline YAML │      │   Interpreter    │      │   Framework    │      │
+│  │   Configuration│─────▶│   Produces Specs │◀─────│   Factories    │      │
+│  └────────────────┘      └──────────────────┘      └────────────────┘      │
+│                                    │                                       │
 │  ┌─────────────────────────────────┼────────────────────────────────────┐  │
-│  │                                  ▼                                     │  │
+│  │                                  ▼                                   │  │
 │  │  ┌──────────────────────────────────────────────────────────────┐    │  │
 │  │  │              main.py (Pipeline Orchestrator)                 │    │  │
 │  │  │  - Loads YAML configuration                                  │    │  │
 │  │  │  - Iterates through pipeline.tables                          │    │  │
 │  │  └──────────────────────────────────────────────────────────────┘    │  │
-│  │                                  │                                     │  │
+│  │                                  │                                   │  │
 │  │    ┌─────────────────────────────┼─────────────────────────────┐     │  │
-│  │    │                             ▼                              │     │  │
+│  │    │                             ▼                             │     │  │
 │  │    │  For each table in pipeline.tables:                       │     │  │
-│  │    │                                                            │     │  │
+│  │    │                                                           │     │  │
 │  │    │  ┌────────────────────────────────────────────────┐       │     │  │
 │  │    │  │  1. Create Interpreter                         │       │     │  │
 │  │    │  │     create_interpreter(config)                 │       │     │  │
 │  │    │  │     ├─ Returns: BaseInterpreter                │       │     │  │
 │  │    │  │     └─ Produces: kafka_spec, dataspec_, etc.   │       │     │  │
 │  │    │  └────────────────────────────────────────────────┘       │     │  │
-│  │    │                       │                                    │     │  │
+│  │    │                       │                                   │     │  │
 │  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
 │  │    │  │  2. Create Reader (Data Source Connector)       │      │     │  │
 │  │    │  │     create_reader(config)                       │      │     │  │
@@ -210,11 +210,11 @@ The Interpreter wraps these into structured spec objects that downstream compone
 │  │    │  │     ├─ Factory maps type → Reader class         │      │     │  │
 │  │    │  │     └─ Returns: KafkaReader / ParquetReader /   │      │     │  │
 │  │    │  │                 DeltaReader                     │      │     │  │
-│  │    │  │                                                  │      │     │  │
+│  │    │  │                                                 │      │     │  │
 │  │    │  │     reader.read()                               │      │     │  │
 │  │    │  │     └─ Returns: DataFrame (Spark)               │      │     │  │
 │  │    │  └─────────────────────────────────────────────────┘      │     │  │
-│  │    │                       │                                    │     │  │
+│  │    │                       │                                   │     │  │
 │  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
 │  │    │  │  3. Create Transformers (Pipeline)              │      │     │  │
 │  │    │  │     create_transformers(configs)                │      │     │  │
@@ -224,37 +224,36 @@ The Interpreter wraps these into structured spec objects that downstream compone
 │  │    │  │         • PrivateAITransformer                  │      │     │  │
 │  │    │  │         • DataQualityTransformer                │      │     │  │
 │  │    │  │         • [Custom transformers...]              │      │     │  │
-│  │    │  │                                                  │      │     │  │
+│  │    │  │                                                 │      │     │  │
 │  │    │  │     For each transformer:                       │      │     │  │
 │  │    │  │       df = transformer.transform(df)            │      │     │  │
 │  │    │  │       └─ Returns: Transformed DataFrame         │      │     │  │
 │  │    │  └─────────────────────────────────────────────────┘      │     │  │
-│  │    │                       │                                    │     │  │
+│  │    │                       │                                   │     │  │
 │  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
 │  │    │  │  4. Create Loader (Orchestrator)                │      │     │  │
 │  │    │  │     create_loader(config, reader, transformers) │      │     │  │
 │  │    │  │     ├─ Input: config (from Interpreter) +       │      │     │  │
-│  │    │  │     │   reader + transformers                    │      │     │  │
+│  │    │  │     │   reader + transformers                   │      │     │  │
 │  │    │  │     └─ Returns: DLTLoader / DeltaLoader         │      │     │  │
-│  │    │  │                                                  │      │     │  │
+│  │    │  │                                                 │      │     │  │
 │  │    │  │     loader.load()                               │      │     │  │
 │  │    │  │     └─ Executes @dlt.append def view_table():   │      │     │  │
 │  │    │  │         df = reader.read()                      │      │     │  │
-│  │    │  │         for t in transformers:                  │      │     │  │
-│  │    │  │             df = t.transform(df)                │      │     │  │
+│  │    │  │         df = df.transform(transformer.trans(df))│      │     │  │
 │  │    │  │         return df                               │      │     │  │
 │  │    │  └─────────────────────────────────────────────────┘      │     │  │
-│  │    │                                                            │     │  │
-│  │    └────────────────────────────────────────────────────────────┘     │  │
-│  │                                                                        │  │
-│  │  Key Design Principles:                                               │  │
-│  │  • Single config dict per factory (no separate type params)           │  │
-│  │  • Interpreter produces spec objects (kafka_spec, dataspec_)          │  │
-│  │  • Factory pattern for extensibility                                  │  │
-│  │  • Loader orchestrates the entire pipeline                            │  │
-│  │  • YAML as single source of truth                                     │  │
-│  └───────────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────────────┘
+│  │    │                                                           │     │  │
+│  │    └───────────────────────────────────────────────────────────┘     │  │
+│  │                                                                      │  │
+│  │  Key Design Principles:                                              │  │
+│  │  • Single config dict per factory (no separate type params)          │  │
+│  │  • Interpreter produces spec objects (kafka_spec, dataspec_)         │  │
+│  │  • Factory pattern for extensibility                                 │  │
+│  │  • Loader orchestrates the entire pipeline                           │  │
+│  │  • YAML as single source of truth                                    │  │
+│  └──────────────────────────────────────────────────────────────────────┘  │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Method Call Sequence
