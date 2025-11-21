@@ -231,16 +231,18 @@ The Interpreter wraps these into structured spec objects that downstream compone
 │  │    │  └─────────────────────────────────────────────────┘      │     │  │
 │  │    │                       │                                    │     │  │
 │  │    │  ┌────────────────────▼────────────────────────────┐      │     │  │
-│  │    │  │  4. Create Loader (Persistence Layer)           │      │     │  │
-│  │    │  │     create_loader(config)                       │      │     │  │
-│  │    │  │     ├─ Input: config with type + merge_keys +   │      │     │  │
-│  │    │  │     │   sort_key + expectations                 │      │     │  │
+│  │    │  │  4. Create Loader (Orchestrator)                │      │     │  │
+│  │    │  │     create_loader(config, reader, transformers) │      │     │  │
+│  │    │  │     ├─ Input: config (from Interpreter) +       │      │     │  │
+│  │    │  │     │   reader + transformers                    │      │     │  │
 │  │    │  │     └─ Returns: DLTLoader / DeltaLoader         │      │     │  │
 │  │    │  │                                                  │      │     │  │
-│  │    │  │     loader.load(df)                             │      │     │  │
-│  │    │  │     ├─ Merge on pk (primary keys)               │      │     │  │
-│  │    │  │     ├─ Apply sort_key for ordering              │      │     │  │
-│  │    │  │     └─ Write to Delta/DLT table                 │      │     │  │
+│  │    │  │     loader.load()                               │      │     │  │
+│  │    │  │     └─ Executes @dlt.append def view_table():   │      │     │  │
+│  │    │  │         df = reader.read()                      │      │     │  │
+│  │    │  │         for t in transformers:                  │      │     │  │
+│  │    │  │             df = t.transform(df)                │      │     │  │
+│  │    │  │         return df                               │      │     │  │
 │  │    │  └─────────────────────────────────────────────────┘      │     │  │
 │  │    │                                                            │     │  │
 │  │    └────────────────────────────────────────────────────────────┘     │  │
@@ -249,7 +251,7 @@ The Interpreter wraps these into structured spec objects that downstream compone
 │  │  • Single config dict per factory (no separate type params)           │  │
 │  │  • Interpreter produces spec objects (kafka_spec, dataspec_)          │  │
 │  │  • Factory pattern for extensibility                                  │  │
-│  │  • Sequential transformer pipeline                                    │  │
+│  │  • Loader orchestrates the entire pipeline                            │  │
 │  │  • YAML as single source of truth                                     │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -271,16 +273,19 @@ for table in pipeline.get("tables", []):
     
     # 4. Create reader (extracts data from source)
     reader = create_reader(specs)
-    df = reader.read()                     # Returns: Spark DataFrame
     
-    # 5. Create and apply transformers (data pipeline)
+    # 5. Create transformers (data pipeline)
     transformers = create_transformers(specs)
-    for transformer in transformers:
-        df = transformer.transform(df)     # Sequential transformation
     
-    # 6. Create loader and persist (write to target)
-    loader = create_loader(specs)
-    loader.load(df)                        # Writes to Delta/DLT table
+    # 6. Create loader with config, reader, and transformers
+    loader = create_loader(specs, reader, transformers)
+    
+    # 7. Execute the entire pipeline
+    loader.load()  # Executes @dlt.append def view_table():
+                   #     df = reader.read()
+                   #     for t in transformers:
+                   #         df = t.transform(df)
+                   #     return df
 ```
 
 ## Usage
