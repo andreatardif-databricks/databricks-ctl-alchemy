@@ -11,12 +11,12 @@ from config.specs.json_spec import JSONSpec
 class PipelineConfig:
     """Structured configuration for DLT pipeline execution"""
 
+    # Table configuration
+    table: str
+
     # Pipeline-level configuration
     catalog: Optional[str] = ""
     schema: Optional[str] = ""
-
-    # Table configuration
-    table: str
     table_properties: Dict[str, Any] = field(default_factory=dict)
     table_schema: Optional[str] = None
 
