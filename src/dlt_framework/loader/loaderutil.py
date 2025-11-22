@@ -48,7 +48,7 @@ class DLTLoader:
             target_table = config.table
         
         @dlt.append_flow(
-            name=f"{target_table}_append_flow",
+            name=f"{target_table}_append_flow".replace(".", "_"),
             target=target_table
         )
         def append_flow():
