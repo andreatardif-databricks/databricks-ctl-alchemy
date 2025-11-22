@@ -49,7 +49,7 @@ class DLTLoader:
         
         @dlt.append_flow(
             name=f"{target_table}_append_flow",
-            target_table=target_table
+            target=target_table
         )
         def append_flow():
             # Read data
