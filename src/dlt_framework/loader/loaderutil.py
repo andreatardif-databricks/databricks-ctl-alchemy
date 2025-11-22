@@ -40,8 +40,7 @@ class DLTLoader:
         table_properties = config.table_properties
         
         @dlt.append_flow(
-            name=target_table,
-            table_properties=table_properties
+            name=target_table
         )
         def append_flow():
             # Read data
