@@ -18,7 +18,12 @@ class DLTLoader:
         Args:
             config: PipelineConfig object containing table settings
         """
-        name = config.table
+        # Construct full table name if catalog/schema are provided
+        if config.catalog and config.schema:
+            name = f"{config.catalog}.{config.schema}.{config.table}"
+        else:
+            name = config.table
+            
         table_properties = config.table_properties
         
         dlt.create_streaming_table(
@@ -36,11 +41,15 @@ class DLTLoader:
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
-        target_table = config.table
-        table_properties = config.table_properties
+        # Construct full table name if catalog/schema are provided
+        if config.catalog and config.schema:
+            target_table = f"{config.catalog}.{config.schema}.{config.table}"
+        else:
+            target_table = config.table
         
         @dlt.append_flow(
-            name=target_table
+            name=f"{target_table}_append_flow",
+            target_table=target_table
         )
         def append_flow():
             # Read data

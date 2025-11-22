@@ -11,6 +11,10 @@ from config.specs.json_spec import JSONSpec
 class PipelineConfig:
     """Structured configuration for DLT pipeline execution"""
 
+    # Pipeline-level configuration
+    catalog: Optional[str] = ""
+    schema: Optional[str] = ""
+
     # Table configuration
     table: str
     table_properties: Dict[str, Any] = field(default_factory=dict)
@@ -46,7 +50,7 @@ class PipelineConfig:
     metadata: Dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, config: dict) -> 'PipelineConfig':
+    def from_dict(cls, config: dict, catalog: str = "", schema: str = "") -> 'PipelineConfig':
         """Create PipelineConfig from dictionary"""
         reader = config.get('reader', '')
         otherproperties = config.get('otherproperties', {})
@@ -78,6 +82,8 @@ class PipelineConfig:
             )
         
         return cls(
+            catalog=catalog,
+            schema=schema,
             table=config.get('table', ''),
             table_properties=config.get('table_properties', {}),
             table_schema=config.get('table_schema'),

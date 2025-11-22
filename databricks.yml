@@ -10,8 +10,9 @@ artifacts:
     build: uv build --wheel
 
 include:
-  - resources/*.yml
-  - resources/*/*.yml
+  # - resources/*.yml
+  # - resources/*/*.yml
+  - resources/hermes_dlt_pipeline.yml
 
 targets:
   dev:

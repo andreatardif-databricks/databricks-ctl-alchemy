@@ -24,8 +24,8 @@ class DLTFramework:
         
         # Step 1: Interpret configuration
         print("Step 1: Interpreting configuration...")
-        interpreter = create_interpreter(self.table_config)
-        config = interpreter.interpret(self.table_config)
+        interpreter = create_interpreter(self.config)
+        config = interpreter.interpret(self.config)
         print(f"Interpreted config: ")
         print(json.dumps(config.__dict__, indent=2))
         

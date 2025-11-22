@@ -13,9 +13,15 @@ class DefaultInterpreter(BaseInterpreter):
         Interpret configuration - create PipelineConfig object
         
         Args:
-            config: Raw configuration dict
+            config: Full configuration dict including pipeline and table config
             
         Returns:
             PipelineConfig object with structured configuration
         """
-        return PipelineConfig.from_dict(config)
+        pipeline_config = config.get('pipeline', {})
+        table_config = pipeline_config.get('table', {})
+        
+        catalog = pipeline_config.get('catalog', '')
+        schema = pipeline_config.get('schema', '')
+        
+        return PipelineConfig.from_dict(table_config, catalog=catalog, schema=schema)
