@@ -112,14 +112,8 @@ class DLTLoader:
         if view_name is None:
             raise ValueError("view_name cannot be None - a view name must be provided")
         
-        # Construct full view name if catalog/schema are provided
-        if config.catalog and config.schema:
-            full_view_name = f"{config.catalog}.{config.schema}.{view_name}"
-        else:
-            full_view_name = view_name
-        
         @dp.view(
-            name=full_view_name.replace(".", "_"),
+            name=view_name,
         )
         def view():
             # Read data

@@ -29,9 +29,9 @@ class MergeLoader(BaseLoader):
         # Construct view name once
         view_name = f"{self.config.table}_view"
         if self.config.catalog and self.config.schema:
-            full_view_name = f"{self.config.catalog}.{self.config.schema}.{view_name}"
+            full_view_name = f"{self.config.catalog}.{self.config.schema}.{view_name}".replace(".", "_")
         else:
-            full_view_name = view_name
+            full_view_name = view_name.replace(".", "_")
         
         # First create the streaming table
         DLTLoader.create_streaming_table(self.config)
