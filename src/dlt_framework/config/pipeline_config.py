@@ -95,7 +95,7 @@ class PipelineConfig:
             kafka_spec=kafka_spec,
             json_spec=json_spec,
             transformers=config.get('transformers', []),
-            primary_keys=config.get('pk', []),
+            primary_keys=config.get('primary_keys', []),
             sequence_by=config.get('sequence_by', []),
             metadata=config.get('metadata', {})
         )
