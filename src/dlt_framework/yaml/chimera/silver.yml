@@ -14,7 +14,7 @@ pipeline:
   
   tables:
     - table: callers
-      source_path: ctl_dev_bronze.chimeradb.callers_bronze
+      source_path: ctl_dev_bronze.chimeradb.callers
       primary_keys: [id]
       sequence_by: [enqueue_time]
       <<: *table_template
