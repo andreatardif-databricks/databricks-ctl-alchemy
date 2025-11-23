@@ -42,7 +42,7 @@ class MergeLoader(BaseLoader):
         # Finally apply CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
         DLTLoader.create_auto_cdc_flow(
-            target=self.config.table,
+            target=f"{self.config.catalog}.{self.config.schema}.{self.config.table}",
             source=full_view_name,
             keys=self.config.primary_keys,
             sequence_by=self.config.sequence_by
