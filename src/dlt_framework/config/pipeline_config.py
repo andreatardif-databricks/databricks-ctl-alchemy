@@ -48,9 +48,10 @@ class PipelineConfig:
 
     # Additional configuration
     metadata: Dict[str, Any] = field(default_factory=dict)
+    spark: Optional[Any] = None  # SparkSession
 
     @classmethod
-    def from_dict(cls, config: dict, catalog: str = "", schema: str = "") -> 'PipelineConfig':
+    def from_dict(cls, config: dict, catalog: str = "", schema: str = "", spark: Any = None) -> 'PipelineConfig':
         """Create PipelineConfig from dictionary"""
         reader = config.get('reader', '')
         otherproperties = config.get('otherproperties', {})
@@ -97,5 +98,6 @@ class PipelineConfig:
             transformers=config.get('transformers', []),
             primary_keys=config.get('primary_keys', []),
             sequence_by=config.get('sequence_by', []),
-            metadata=config.get('metadata', {})
+            metadata=config.get('metadata', {}),
+            spark=spark
         )

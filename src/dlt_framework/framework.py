@@ -12,8 +12,9 @@ from loader.loader_factory import create_loader
 class DLTFramework:
     """Main orchestrator for DLT pipeline execution"""
     
-    def __init__(self, config: dict):
+    def __init__(self, config: dict, spark):
         self.config = config
+        self.spark = spark
         self.pipeline_config = config.get('pipeline', {})
         self.table_config = self.pipeline_config.get('table', {})
         
@@ -25,7 +26,7 @@ class DLTFramework:
         # Step 1: Interpret configuration
         print("Step 1: Interpreting configuration...")
         interpreter = create_interpreter(self.config)
-        config = interpreter.interpret(self.config)
+        config = interpreter.interpret(self.config, self.spark)
         print(f"Interpreted config: ")
         print(json.dumps(config.__dict__, indent=2))
         

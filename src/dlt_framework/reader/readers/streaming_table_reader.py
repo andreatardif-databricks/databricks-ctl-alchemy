@@ -28,8 +28,8 @@ class StreamingTableReader(BaseReader):
         Returns:
             Streaming DataFrame: The streaming data from the table
         """
-
+        
         # Read from streaming table using streaming read
-        df = spark.readStream.table(self.source_path)
+        df = self.config.spark.readStream.table(self.source_path)
 
         return df

@@ -8,12 +8,13 @@ from config.pipeline_config import PipelineConfig
 class DefaultInterpreter(BaseInterpreter):
     """Default interpreter that creates PipelineConfig from raw config"""
     
-    def interpret(self, config: dict) -> PipelineConfig:
+    def interpret(self, config: dict, spark=None) -> PipelineConfig:
         """
-        Interpret configuration - create PipelineConfig object
+        Interpret configuration using default logic
         
         Args:
             config: Full configuration dict including pipeline and table config
+            spark: SparkSession instance
             
         Returns:
             PipelineConfig object with structured configuration
@@ -24,4 +25,4 @@ class DefaultInterpreter(BaseInterpreter):
         catalog = pipeline_config.get('catalog', '')
         schema = pipeline_config.get('schema', '')
         
-        return PipelineConfig.from_dict(table_config, catalog=catalog, schema=schema)
+        return PipelineConfig.from_dict(table_config, catalog=catalog, schema=schema, spark=spark)

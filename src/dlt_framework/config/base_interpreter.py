@@ -9,12 +9,13 @@ class BaseInterpreter(ABC):
     """Abstract base class for configuration interpreters"""
     
     @abstractmethod
-    def interpret(self, config: dict) -> PipelineConfig:
+    def interpret(self, config: dict, spark=None) -> PipelineConfig:
         """
         Interpret and normalize configuration
         
         Args:
             config: Raw configuration dict from YAML
+            spark: SparkSession instance
             
         Returns:
             Interpreted PipelineConfig object with normalized structure

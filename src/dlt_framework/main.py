@@ -49,7 +49,7 @@ def split_tables(config: dict) -> list:
     return table_configs
 
 
-def main(config_path: str):
+def main(config_path: str, spark: SparkSession = None):
     """Main entry point"""
     print(f"Loading config from {config_path}")
     config = load_yaml_config(config_path)
@@ -61,13 +61,13 @@ def main(config_path: str):
     # Execute each table pipeline
     for idx, table_config in enumerate(table_configs):
         print(f"\n=== Processing table {idx + 1}/{len(table_configs)} ===")
-        framework = DLTFramework(table_config)
+        framework = DLTFramework(table_config, spark)
         framework.run()
 
 
 if __name__ == "__main__":
+    
     # Get config path from Spark config (set by DAB)
-
     config_path = spark.conf.get("config_path")
     print(f"Config path from config: {config_path}")
     
@@ -77,4 +77,4 @@ if __name__ == "__main__":
         )
     
     print(f"Using config path: {config_path}")
-    main(config_path)
+    main(config_path, spark)
