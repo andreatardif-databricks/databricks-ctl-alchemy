@@ -28,7 +28,10 @@ class DLTFramework:
         interpreter = create_interpreter(self.config)
         config = interpreter.interpret(self.config, self.spark)
         print(f"Interpreted config: ")
-        print(json.dumps(config.__dict__, indent=2))
+        # Create a copy of config dict without spark session for JSON serialization
+        config_dict = {k: v for k, v in config.__dict__.items() if k != 'spark'}
+        config_dict['spark'] = f"SparkSession available: {config.spark is not None}"
+        print(json.dumps(config_dict, indent=2))
         
         # Step 2: Create reader
         print("Step 2: Creating reader...")
