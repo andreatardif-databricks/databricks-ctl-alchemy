@@ -78,6 +78,7 @@ class DLTLoader:
             DLT apply_changes result
         """
         dlt.apply_changes(
+            flow_name=f"{target.replace('.', '_')}_cdc_flow",
             target=target,
             source=source,
             keys=keys,
