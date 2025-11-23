@@ -17,3 +17,8 @@ resources:
         - name: environment
           default: dev
       timeout_seconds: 3600
+      permissions:
+        - level: CAN_MANAGE_RUN
+          group_name: databricks-ctl-dev-us-east-1-data-eng
+        - level: CAN_MANAGE_RUN
+          service_principal_name: 97658637-38e6-4dd8-a891-af56d1c3c91c
