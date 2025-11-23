@@ -17,7 +17,7 @@ resources:
             mode: ENHANCED
       libraries:
         - file:
-            path: ../src/dlt_framework/main.py
+            path: ${workspace.file_path}/src/dlt_framework/main.py
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass config path to DLT framework
