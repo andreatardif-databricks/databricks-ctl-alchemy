@@ -16,6 +16,4 @@ resources:
       parameters:
         - name: environment
           default: dev
-      environments:
-        - environment_key: ${var.environment}
       timeout_seconds: 3600

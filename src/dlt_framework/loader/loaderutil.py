@@ -77,7 +77,7 @@ class DLTLoader:
         Returns:
             DLT apply_changes result
         """
-        return dlt.apply_changes(
+        dlt.apply_changes(
             target=target,
             source=source,
             keys=keys,
