@@ -2,6 +2,7 @@
 Loader utilities for DLT - class-based wrapper around dlt module functions
 """
 from pyspark import pipelines as dp
+from pyspark.sql.functions import col, struct
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
 from config.pipeline_config import PipelineConfig
@@ -76,13 +77,20 @@ class DLTLoader:
         Returns:
             DLT apply_changes result
         """
+        if sequence_by:
+                if len(sequence_by) == 1:
+                    sequence_col = col(sequence_by[0])
+                else:
+                    sequence_col = struct(*[col(c) for c in sequence_by])
+        else:
+            sequence_col = None  
 
         dp.create_auto_cdc_flow(
             flow_name=f"{target.replace('.', '_')}_cdc_flow",
             target=target,
             source=source,
             keys=keys,
-            sequence_by=sequence_by,
+            sequence_by=sequence_col,
             # **kwargs
         )
     
