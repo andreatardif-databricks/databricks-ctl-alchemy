@@ -37,7 +37,7 @@ class MergeLoader(BaseLoader):
         DLTLoader.create_streaming_table(self.config)
         
         # Then create a view with the processed data
-        DLTLoader.create_view(self.config, reader, transformer, view_name)
+        DLTLoader.create_view(self.config, reader, transformer, full_view_name)
         
         # Finally apply CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
