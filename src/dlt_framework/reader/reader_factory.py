@@ -3,6 +3,7 @@ Factory for creating reader instances
 """
 from reader.base_reader import BaseReader
 from reader.readers.json_cloudfiles_reader import JSONCloudFilesReader
+from reader.readers.streaming_table_reader import StreamingTableReader
 from config.pipeline_config import PipelineConfig
 
 
@@ -21,6 +22,7 @@ def create_reader(config: PipelineConfig) -> BaseReader:
     # Map reader types to classes
     reader_map = {
         'json': JSONCloudFilesReader,
+        'streaming_table': StreamingTableReader,
     }
     
     if reader_type not in reader_map:

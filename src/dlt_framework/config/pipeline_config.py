@@ -44,7 +44,7 @@ class PipelineConfig:
 
     # CDC/Merge configuration
     primary_keys: List[str] = field(default_factory=list)
-    sequence_by: Optional[str] = None
+    sequence_by: List[str] = field(default_factory=list)
 
     # Additional configuration
     metadata: Dict[str, Any] = field(default_factory=dict)
@@ -96,6 +96,6 @@ class PipelineConfig:
             json_spec=json_spec,
             transformers=config.get('transformers', []),
             primary_keys=config.get('pk', []),
-            sequence_by=config.get('sequence_by'),
+            sequence_by=config.get('sequence_by', []),
             metadata=config.get('metadata', {})
         )

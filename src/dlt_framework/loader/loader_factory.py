@@ -26,7 +26,7 @@ def create_loader(config: PipelineConfig) -> BaseLoader:
         'streaming': MergeLoader,
         'cdc': MergeLoader,
         'append': AppendLoader,
-        'dlt_append': AppendLoader,
+        'dlt_append': AppendLoader
     }
     
     if loader_type not in loader_map:

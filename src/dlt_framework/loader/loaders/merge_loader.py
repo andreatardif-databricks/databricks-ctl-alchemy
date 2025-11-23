@@ -20,11 +20,30 @@ class MergeLoader(BaseLoader):
         
     def load(self, reader, transformer):
         """
-        Load data using DLT streaming table
+        Load data using DLT streaming table, view, and CDC flow for merging
         
         Args:
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
+        # Construct view name once
+        view_name = f"{self.config.table}_view"
+        if self.config.catalog and self.config.schema:
+            full_view_name = f"{self.config.catalog}.{self.config.schema}.{view_name}"
+        else:
+            full_view_name = view_name
+        
+        # First create the streaming table
         DLTLoader.create_streaming_table(self.config)
-        # TODO: implement apply_changes for CDC
+        
+        # Then create a view with the processed data
+        DLTLoader.create_view(self.config, reader, transformer, view_name)
+        
+        # Finally apply CDC flow for merging/updating data
+        # The view serves as the source for the CDC flow
+        DLTLoader.create_auto_cdc_flow(
+            target=self.config.table,
+            source=full_view_name,
+            keys=self.config.primary_keys,
+            sequence_by=self.config.sequence_by
+        )

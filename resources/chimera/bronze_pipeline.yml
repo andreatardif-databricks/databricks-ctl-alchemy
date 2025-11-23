@@ -1,0 +1,25 @@
+# DLT Pipeline for Hermes data processing using the DLT framework
+resources:
+  pipelines:
+    chimeradb_bronze_dlt_pipeline:
+      name: chimeradb-bronze-dlt-pipeline
+      # DLT pipelines can specify catalog/schema at pipeline level
+      catalog: ctl_dev_bronze
+      schema: chimeradb
+      serverless: false
+      edition: ADVANCED
+      clusters:
+        - label: default
+          node_type_id: r5d.xlarge
+          autoscale:
+            min_workers: 1
+            max_workers: 5
+            mode: ENHANCED
+      libraries:
+        - file:
+            path: ../src/dlt_framework/main.py
+      configuration:
+        bundle.sourcePath: ${workspace.file_path}
+        # Pass config path to DLT framework
+        config_path: ${workspace.file_path}/src/dlt_framework/yaml/chimera/bronze.yml
+      
