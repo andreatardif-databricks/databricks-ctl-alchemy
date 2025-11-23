@@ -5,6 +5,7 @@ Loads YAML config and splits tables for pipeline execution
 import sys
 import os
 import inspect
+from pyspark.sql import SparkSession
 
 # Add current directory to path for absolute imports to work
 # Try multiple methods since __file__ might not be available in some environments
