@@ -1,0 +1,21 @@
+# Databricks Job for Chimera ETL Pipeline
+# Runs bronze pipeline first, then silver pipeline
+resources:
+  jobs:
+    chimeradb_etl_job:
+      name: chimeradb-etl-job
+      tasks:
+        - task_key: bronze_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.chimeradb_bronze_dlt_pipeline.id}
+        - task_key: silver_pipeline
+          depends_on:
+            - task_key: bronze_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.chimeradb_silver_dlt_pipeline.id}
+      parameters:
+        - name: environment
+          default: dev
+      environments:
+        - environment_key: ${var.environment}
+      timeout_seconds: 3600

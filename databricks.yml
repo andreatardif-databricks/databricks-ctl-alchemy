@@ -14,6 +14,7 @@ include:
   # - resources/*/*.yml
   - resources/chimera/bronze_pipeline.yml
   - resources/chimera/silver_pipeline.yml
+  - resources/chimera/chimeradb_etl_job.yml
 
 targets:
   dev:
