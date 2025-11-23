@@ -1,8 +1,7 @@
 """
 Loader utilities for DLT - class-based wrapper around dlt module functions
 """
-import dlt
-from pyspark.sql import DataFrame, SparkSession
+from pyspark import pipelines as dp
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
 from config.pipeline_config import PipelineConfig
@@ -27,7 +26,7 @@ class DLTLoader:
             
         table_properties = config.table_properties
         
-        dlt.create_streaming_table(
+        dp.create_streaming_table(
             name=name,
             table_properties=table_properties
         )
@@ -48,7 +47,7 @@ class DLTLoader:
         else:
             target_table = config.table
         
-        @dlt.append_flow(
+        @dp.append_flow(
             name=f"{target_table}_append_flow".replace(".", "_"),
             target=target_table
         )
@@ -72,12 +71,13 @@ class DLTLoader:
             source: Source table name or DataFrame
             keys: List of primary key column names
             sequence_by: List of column names to use for ordering changes (e.g., timestamps)
-            **kwargs: Additional arguments to pass to dlt.apply_changes
+            **kwargs: Additional arguments to pass to dp.apply_changes
         
         Returns:
             DLT apply_changes result
         """
-        dlt.apply_changes(
+
+        dp.create_auto_cdc_flow(
             flow_name=f"{target.replace('.', '_')}_cdc_flow",
             target=target,
             source=source,
@@ -110,7 +110,7 @@ class DLTLoader:
         else:
             full_view_name = view_name
         
-        @dlt.view(
+        @dp.view(
             name=full_view_name.replace(".", "_"),
         )
         def view():
