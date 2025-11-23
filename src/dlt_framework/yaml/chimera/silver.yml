@@ -8,10 +8,11 @@ pipeline:
   
   # Table template for bronze layer tables
   table_template: &table_template
-    reader: streaming_table
-    loader: merge
     interpreter: default
-  
+    reader: streaming_table
+    transformers: [time_append]
+    loader: merge
+    
   tables:
     - table: callers
       source_path: ctl_dev_bronze.chimeradb.callers

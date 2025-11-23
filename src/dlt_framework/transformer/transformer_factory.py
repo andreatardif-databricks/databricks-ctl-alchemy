@@ -3,6 +3,7 @@ Factory for creating transformer instances
 """
 from transformer.base_transformer import BaseTransformer
 from transformer.transformerrunner import TransformerRunner
+from transformer.transformers.time_append_transformer import TimeAppendTransformer
 from config.pipeline_config import PipelineConfig
 from typing import List, Union
 
@@ -23,8 +24,10 @@ def create_transformers(transformer_list: List[str], config: PipelineConfig) -> 
     
     transformers = []
     
-    # Map transformer types to classes (empty for now, can be extended)
-    transformer_map = {}
+    # Map transformer types to classes
+    transformer_map = {
+        "time_append": TimeAppendTransformer,
+    }
     
     for transformer_name in transformer_list:
         transformer_type = transformer_name
