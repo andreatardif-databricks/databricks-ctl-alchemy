@@ -13,7 +13,7 @@ include:
   # - resources/*.yml
   # - resources/*/*.yml
   - resources/chimera/bronze_pipeline.yml
-  - resources/chimera/silver_pipeline.yml
+  # - resources/chimera/silver_pipeline.yml
 
 targets:
   dev:
