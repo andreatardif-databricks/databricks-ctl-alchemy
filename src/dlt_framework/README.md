@@ -700,6 +700,111 @@ Over time, migrate transformation logic to DLT as the framework matures.
 
 ## Proposed Architecture Simplifications (20% Reduction)
 
+### Simplification #0: Improve Naming Conventions for Clarity
+
+**Current Naming Issues:**
+
+Many class, method, and file names are generic or don't clearly convey their purpose. This creates confusion for new developers trying to understand the framework.
+
+**Proposed Naming Improvements:**
+
+| Current Name | Proposed Name | Rationale |
+|--------------|---------------|-----------|
+| **Core Files** | | |
+| `main.py` | `pipeline_executor.py` | Makes it clear this is the DLT pipeline entry point |
+| `framework.py` | `pipeline_orchestrator.py` | Better describes its role as the main coordinator |
+| `loaderutil.py` | `dlt_operations.py` | Clarifies these are DLT-specific operations, not generic utils |
+| | | |
+| **Classes** | | |
+| `DLTFramework` | `PipelineOrchestrator` | More descriptive of orchestration role |
+| `BaseInterpreter` | `BaseConfigParser` | "Parser" is clearer than "Interpreter" |
+| `DefaultInterpreter` | `YAMLConfigParser` | Specifies it parses YAML configs |
+| `TransformerRunner` | `TransformerChain` | Better conveys sequential execution |
+| `DLTLoader` (utility) | `DLTOperations` | Not a loader class, but DLT operation helpers |
+| | | |
+| **Methods** | | |
+| `interpret()` | `parse_config()` | Clearer action - parsing configuration |
+| `split_tables()` | `create_table_pipelines()` | Better describes creating separate pipeline configs |
+| `load()` | `execute_pipeline()` | In Loader classes - clearer that it runs the whole pipeline |
+| `create_append()` | `create_append_flow()` | Explicit that it creates a DLT append flow |
+| `create_streaming_table()` | `define_streaming_table()` | "Define" is more accurate than "create" |
+| | | |
+| **Factory Methods** | | |
+| `create_interpreter()` | `get_config_parser()` | Clearer factory pattern |
+| `create_reader()` | `get_data_reader()` | More explicit about purpose |
+| `create_transformers()` | `get_transformer_chain()` | Clarifies it returns a chain |
+| `create_loader()` | `get_pipeline_executor()` | Loader isn't just loading, it executes the pipeline |
+| | | |
+| **Reader Classes** | | |
+| `JSONCloudFilesReader` | `S3AutoLoaderReader` | More specific about Auto Loader usage |
+| `StreamingTableReader` | `DLTTableReader` | Clarifies it reads from DLT tables |
+| | | |
+| **Loader Classes** | | |
+| `AppendLoader` | `StreamingAppendExecutor` | Clarifies streaming context |
+| `MergeLoader` | `CDCMergeExecutor` | Makes CDC purpose explicit |
+| | | |
+| **Configuration** | | |
+| `PipelineConfig` | `TablePipelineConfig` | Clarifies it's for a single table |
+| `JSONSpec` | `AutoLoaderJSONConfig` | More descriptive of Auto Loader settings |
+| `KafkaSpec` | `KafkaConnectionConfig` | Clearer about connection settings |
+
+**Implementation Priority:**
+
+**High Priority (Core Confusion Points):**
+1. `DLTFramework` → `PipelineOrchestrator`
+2. `BaseInterpreter` → `BaseConfigParser`
+3. `interpret()` → `parse_config()`
+4. `load()` → `execute_pipeline()`
+5. `TransformerRunner` → `TransformerChain`
+
+**Medium Priority (Improves Clarity):**
+6. `main.py` → `pipeline_executor.py`
+7. `framework.py` → `pipeline_orchestrator.py`
+8. `loaderutil.py` → `dlt_operations.py`
+9. Reader class names
+10. Loader class names
+
+**Low Priority (Nice to Have):**
+11. Factory method names
+12. Spec/Config class names
+13. Helper method names
+
+**Migration Notes:**
+- These are **breaking changes** - update all imports and references
+- Consider creating aliases for backward compatibility during transition
+- Update all YAML configs if any reference class names
+- Update documentation and examples
+
+**Example Refactoring:**
+
+**Before:**
+```python
+from framework import DLTFramework
+from config.base_interpreter import BaseInterpreter
+
+class DLTFramework:
+    def run(self):
+        interpreter = create_interpreter(config)
+        config = interpreter.interpret(config, spark)
+        loader = create_loader(config)
+        loader.load(reader, transformer)
+```
+
+**After:**
+```python
+from pipeline_orchestrator import PipelineOrchestrator
+from config.base_config_parser import BaseConfigParser
+
+class PipelineOrchestrator:
+    def run(self):
+        parser = get_config_parser(config)
+        config = parser.parse_config(config, spark)
+        executor = get_pipeline_executor(config)
+        executor.execute_pipeline(reader, transformer)
+```
+
+---
+
 ### Simplification #1: Remove Redundant `create_streaming_table` in MergeLoader
 
 **Current Implementation:**
