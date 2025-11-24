@@ -23,6 +23,6 @@ resources:
         - level: CAN_MANAGE_RUN
           service_principal_name: 97658637-38e6-4dd8-a891-af56d1c3c91c
       schedule:
-        cron_expression: "0 */3 * * *"
+        quartz_cron_expression: "0 */3 * * * ?"
         timezone_id: "America/Chicago"
         pause_status: "UNPAUSED"
