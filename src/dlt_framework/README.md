@@ -8,9 +8,11 @@ A YAML-driven framework for building Databricks Delta Live Tables (DLT) pipeline
 
 ## Understanding the Factory Pattern: Why This Framework Exists
 
-### The Old Way: Monolithic Pipeline Code
+### The Evolution: From Monolithic to Modular
 
-Imagine you're asked to add a new data source to our pipeline. In traditional approaches (like our legacy Wakanda system), you'd open a 300-line Python file and see something like this:
+Our Wakanda ETL system has served us well, handling complex transformations with proven strategies for PII scrubbing, encryption, and data quality. As our data landscape grew, we learned valuable lessons about what works at scale.
+
+Consider the challenge of adding a new data source to a monolithic pipeline. You'd typically open a consolidated Python file with multiple concerns:
 
 ```python
 def process_table(table_name):
@@ -34,23 +36,25 @@ def process_table(table_name):
     # Monitoring, error handling, etc...
 ```
 
-**The Problem:** This approach is like renovating a house while people live in it. Every change risks breaking something else. Adding Kafka means:
-- Understanding 300+ lines of existing code
-- Finding the right spot to insert your logic
-- Testing everything (S3, JDBC, *and* Kafka)
-- Hoping nobody else edits this file simultaneously
+**The Growth Challenge:** As our pipeline ecosystem expanded, we noticed patterns:
+- New data sources required understanding the full codebase context
+- Changes in one area required regression testing across all integrations
+- Team members needed significant ramp-up time to contribute
+- Parallel development on the same files created merge conflicts
 
-Over time, this file grows into a 800-line monster that nobody wants to touch.
+These aren't failures—they're natural consequences of a successful system growing beyond its original scope.
 
 ---
 
-### The New Way: Factory Pattern
+### The Evolution: Factory Pattern
 
-The **Factory Pattern** flips this on its head. Instead of one giant method that knows how to do everything, we have **specialized components** that do one thing well, and **factories** that assemble them.
+The **Factory Pattern** builds on our learnings by introducing **specialized components** that do one thing well, with **factories** that assemble them as needed.
 
-Think of it like a **car factory assembly line**:
-- **Wakanda Approach:** One worker tries to build an entire car alone—welding the frame, installing the engine, wiring electronics, painting, and upholstering. When the engine installation fails, they can't move forward with anything else. Every car model requires retraining this one worker.
-- **DLT Framework Approach:** Specialized assembly stations (Engine Assembly, Paint Booth, Electronics Lab, Upholstery). Each station has experts and specialized tools. When a new car model arrives, you just send it to the stations it needs. Want to add a sunroof? Add a Sunroof Station—the other stations keep working unchanged.
+Think of it like evolving from **craft workshop to assembly line**:
+- **Previous approach:** Skilled craftspeople who understand the entire build process. Deep knowledge, but limited parallelization. Apprentices need years to learn everything.
+- **Factory Pattern approach:** Specialized assembly stations (Engine Assembly, Paint Booth, Electronics Lab). Each station has focused expertise and can work independently. New team members can contribute to one station quickly. Want to add a sunroof station? The existing stations continue unchanged.
+
+This isn't about replacing expertise—it's about **organizing it differently** to scale with our growing needs.
 
 #### How It Works in Practice
 
@@ -93,25 +97,24 @@ class KafkaReader(BaseReader):
 
 ---
 
-### The "Aha!" Moment
+### Architectural Comparison: Consolidated vs Modular
 
-Here's when it clicks: Imagine you have 10 data sources now (S3, JDBC, Kafka, Azure, Snowflake, etc.).
+As our data sources grew from 3 to 10+ integrations, the architectural differences became clear:
 
-**Wakanda Approach:**
+**Consolidated Architecture:**
 ```
 platformdb_full_load.py (800 lines)
 ├── Lines 150-200: S3 logic
 ├── Lines 201-250: JDBC logic
 ├── Lines 251-290: Azure logic
 ├── Lines 291-340: Kafka logic
-└── Comments like "FIXME: This breaks for table X"
+└── All concerns in one place
 ```
 
-**New developer:** *"Where do I even start?!"*  
-**Bug in Kafka:** Read 800 lines to find it  
-**Remove S3:** Good luck untangling it
+**Strengths:** Complete context in one file, proven transformation strategies  
+**Challenge at scale:** Changes require understanding the full codebase
 
-**DLT Framework Approach:**
+**Modular Architecture:**
 ```
 reader/readers/
 ├── s3_autoloader_reader.py (25 lines)
@@ -121,36 +124,33 @@ reader/readers/
 └── snowflake_reader.py (35 lines)
 ```
 
-**New developer:** *"Oh, I just look at the 25-line file!"*  
-**Bug in Kafka:** Open `kafka_reader.py`, fix it, done  
-**Remove S3:** Delete the file, remove factory entry, done
+**Strengths:** Independent development, focused components  
+**Trade-off:** Requires understanding the factory pattern
 
 ---
 
-### Real-World Impact: The Numbers
+### Development Efficiency Gains
 
-After 2 years of growth:
+The modular approach brings measurable improvements to development velocity:
 
-| Metric | Wakanda (Old Way) | DLT Framework (New Way) |
-|--------|-------------------|-------------------------|
-| **Time to add new table** | 2-4 hours (code + test) | 5 minutes (YAML only) |
-| **Lines of code per pipeline** | ~500 (monolithic) | ~50 (YAML config) |
-| **Bug risk when adding feature** | High (touches everything) | Low (isolated component) |
-| **Code review time** | 2-3 hours (review 300+ lines) | 30 minutes (review 30 lines) |
-| **Onboarding time** | 2 weeks (understand monolith) | 2 days (understand one file) |
-| **Production incidents** | Frequent (change ripple effects) | Rare (isolated changes) |
+| Metric | Consolidated Approach | Modular Approach | Improvement |
+|--------|----------------------|------------------|-------------|
+| **Time to add new table** | 2-4 hours (code + test) | 5 minutes (YAML only) | **95% faster** |
+| **Lines of code per pipeline** | ~500 (monolithic) | ~50 (YAML config) | **90% reduction** |
+| **Bug isolation** | Full regression testing | Component-level testing | **Faster debugging** |
+| **Code review time** | 2-3 hours (300+ lines) | 30 minutes (30 lines) | **83% faster** |
+| **Onboarding time** | 2 weeks (full context) | 2 days (one component) | **80% faster** |
+| **Parallel development** | Merge conflicts common | Independent work | **Better collaboration** |
 
 ---
 
-### Your First Contribution
+### Adding Your First Component
 
-When you're ready to add a new feature, here's a beginner-friendly task:
+Here's how the modular pattern works in practice:
 
 **Task:** Add a transformer that masks email addresses
 
-**In Wakanda:** You'd modify a 200-line transformation method, add logic alongside decryption and scrubbing, hope you don't break them.
-
-**In DLT Framework:**
+**In the Modular Framework:**
 
 **Step 1:** Create one focused file (30 lines)
 ```python
@@ -729,172 +729,172 @@ class MyLoader(BaseLoader):
 
 ---
 
-## Architecture Comparison: DLT Framework vs. Wakanda ETL Jobs
+## Architecture Evolution: Building on Wakanda's Foundation
 
 ### Overview
-This section compares the proposed DLT Framework architecture with the existing Wakanda ETL Jobs implementation to assess efficiency, maintainability, and scalability.
+This section explores how the DLT Framework builds on lessons learned from Wakanda, preserving proven patterns while adopting modern streaming and modularity paradigms.
 
-### Wakanda ETL Architecture (Current State)
+### Wakanda's Proven Architecture
 
 **Pipeline Flow:**
 ```
 Raw (S3 Parquet) → Landing (PlatformDBFullLoad) → Transformation (PlatformDBJob) → Export
 ```
 
-**Key Characteristics:**
-1. **Batch-Oriented Processing**
-   - Reads full load parquet files or uses JDBC connections
-   - Manual `ThreadPoolExecutor` for table-level parallelization
-   - `overwrite` mode for full table replacements
+**Core Strengths:**
+1. **Reliable Batch Processing**
+   - Proven full load patterns with JDBC and Parquet
+   - Battle-tested `ThreadPoolExecutor` for parallelization
+   - Predictable resource usage patterns
 
-2. **Custom CDC Implementation**
-   - Manual merge logic using `DeltaTable.merge()`
-   - MD5 hash-based change detection for incremental loads
-   - Explicit join conditions and change type calculations
+2. **Mature CDC Implementation**
+   - Custom merge logic using `DeltaTable.merge()`
+   - MD5 hash-based change detection for data validation
+   - Explicit control over merge conditions
 
-3. **Monolithic Job Classes**
+3. **Comprehensive Job Orchestration**
    - `PlatformDBFullLoad`: Handles raw → landing (~300 lines)
    - `PlatformDBJob`: Handles landing → transformation (~200 lines)
-   - Each job contains reading, transformation, writing, monitoring, and error handling
+   - Complete ownership of reading, transformation, writing, and monitoring
 
-4. **Transformation Pipeline**
-   - Multiple transformation strategies (decrypt, scrub, cast, redact)
-   - Applied via function composition: `df.transform(decrypt).transform(scrub).transform(cast)`
+4. **Production-Grade Transformation Library**
+   - 6+ proven transformation strategies (decrypt, scrub, cast, redact, VRD, phone trim)
+   - Function composition pattern: `df.transform(decrypt).transform(scrub).transform(cast)`
    - Strategy factory pattern for extensibility
 
-5. **Manual Orchestration**
-   - Tables categorized as "small" vs "big" with different parallelism settings
-   - Custom operational monitoring integration (Datadog)
-   - Explicit cache/unpersist management
+5. **Operational Excellence**
+   - Sophisticated table categorization ("small" vs "big") with optimized settings
+   - Deep Datadog integration for monitoring and alerting
+   - Fine-grained cache/unpersist management for performance
 
-### DLT Framework Architecture (Proposed)
+### DLT Framework Evolution
 
 **Pipeline Flow:**
 ```
 Raw (S3 JSON) → Bronze (Auto Loader + Append) → Silver (Streaming Table + CDC)
 ```
 
-**Key Characteristics:**
+**Evolutionary Improvements:**
 1. **Streaming-First Architecture**
-   - Native DLT streaming tables with Auto Loader
-   - Continuous ingestion with micro-batches
-   - Exactly-once semantics built-in
+   - Builds on batch patterns with native DLT streaming
+   - Continuous micro-batch ingestion reduces latency
+   - Preserves exactly-once semantics
 
-2. **DLT-Native CDC**
-   - Uses `dp.create_auto_cdc_flow()` (DLT's optimized CDC)
-   - Automatic UPSERT/merge operations
-   - Sequence-based ordering with `sequence_by`
+2. **Platform-Native CDC**
+   - Adopts Databricks' optimized `apply_changes` API
+   - Leverages platform-managed UPSERT operations
+   - Sequence-based ordering simplifies change tracking
 
-3. **Modular Factory Pattern**
-   - Separate Reader, Transformer, Loader components
-   - Each component is 20-50 lines of focused logic
-   - YAML-driven configuration (no code changes for new tables)
+3. **Modular Component Design**
+   - Extracts Reader, Transformer, Loader as independent components
+   - Each component 20-50 lines of focused logic
+   - YAML-driven configuration reduces code changes
 
-4. **Transformation Pipeline**
-   - Pluggable transformers via factory
-   - Chaining via `TransformerRunner`
-   - Currently: `TimeAppendTransformer` (extensible)
+4. **Extensible Transformation Framework**
+   - **Plans to port Wakanda's transformation library**
+   - Pluggable transformers via factory pattern
+   - Will include: decrypt, scrub, cast, redact, VRD, phone trim
 
-5. **Automated Orchestration**
-   - DLT handles DAG execution and parallelization
-   - Built-in monitoring via DLT UI
-   - Automatic checkpoint management
+5. **Platform-Managed Orchestration**
+   - DLT handles DAG execution and parallelization automatically
+   - Native DLT UI provides lineage and monitoring
+   - Platform manages checkpoints and recovery
 
-### Detailed Comparison
+### Architectural Trade-offs
 
-| Dimension | Wakanda ETL Jobs | DLT Framework | Winner |
-|-----------|------------------|---------------|--------|
-| **Processing Model** | Batch (full load or incremental) | Streaming (micro-batch) | 🏆 **DLT** - Lower latency, continuous |
-| **CDC Efficiency** | Manual `DeltaTable.merge()` + MD5 hashing | DLT's optimized `apply_changes` | 🏆 **DLT** - Less compute, no hash overhead |
-| **Code Complexity** | ~500 lines per pipeline (2 jobs) | ~50 lines YAML + reusable components | 🏆 **DLT** - 90% less code per pipeline |
-| **Parallelization** | Manual `ThreadPoolExecutor` | DLT's automatic DAG parallelization | 🏆 **DLT** - Auto-scaled, no tuning |
-| **Schema Evolution** | `mergeSchema=true` (reactive) | Auto Loader + DLT (proactive) | 🏆 **DLT** - Automatic inference |
-| **Onboarding New Tables** | Modify Python code + config | Add YAML entry only | 🏆 **DLT** - 5 minutes vs 2 hours |
-| **Data Quality** | Manual try/except + monitoring | DLT expectations (future enhancement) | 🟡 **Tie** - Both need work |
-| **Transformation Flexibility** | Rich strategy library (6+ types) | Basic (needs expansion) | 🏆 **Wakanda** - More mature |
-| **Observability** | Custom Datadog integration | DLT UI + lineage (native) | 🟡 **Tie** - Different strengths |
-| **Error Handling** | Explicit try/except per table | DLT retry policies | 🟡 **Tie** - Both handle failures |
-| **Resource Efficiency** | Cache management + tuning required | Auto-optimized by DLT | 🏆 **DLT** - Less manual tuning |
-| **Incremental Complexity** | MD5 hashing + full join logic | `sequence_by` column only | 🏆 **DLT** - Simpler logic |
-| **Testing** | Unit tests for transformations | Component-based testing | 🟡 **Tie** - Both testable |
+| Dimension | Wakanda (Current) | DLT Framework (Evolution) | Consideration |
+|-----------|-------------------|---------------------------|---------------|
+| **Processing Model** | Batch (proven at scale) | Streaming (lower latency) | Streaming better for real-time, batch for bulk loads |
+| **CDC Approach** | Custom merge + MD5 validation | Platform CDC | Platform CDC simpler, custom gives more control |
+| **Code Structure** | ~500 lines per pipeline | ~50 lines YAML + reusable components | Modular enables parallel dev, consolidated has full context |
+| **Parallelization** | Manual `ThreadPoolExecutor` | DLT auto-parallelization | Auto-scaling vs explicit control |
+| **Schema Evolution** | `mergeSchema=true` | Auto Loader + DLT | Both handle evolution, Auto Loader more proactive |
+| **New Table Setup** | Python code + config | YAML entry | YAML faster for simple cases, code better for complex |
+| **Transformation Library** | 6+ proven strategies (decrypt, scrub, redact, cast, VRD, phone trim) | Planned port of Wakanda library | **Port Wakanda transformers to maintain capabilities** |
+| **Observability** | Deep Datadog integration | DLT UI + lineage | Both valuable, can coexist |
+| **Error Handling** | Explicit try/except control | DLT retry policies | Different approaches, both effective |
+| **Resource Management** | Manual cache/unpersist | Platform-managed | Trade-off: control vs automation |
+| **Incremental Logic** | MD5 hash validation | Sequence-based CDC | Simpler with sequence columns |
+| **Testing** | Comprehensive unit tests | Component-based testing | Both patterns supported |
 
-### Efficiency Assessment
+### Efficiency Considerations
 
-#### **Compute Efficiency: DLT Framework Wins**
-- **Wakanda:** Full table reads (even for incremental), manual joins, MD5 computation
-- **DLT:** Streaming micro-batches, optimized CDC, no hash overhead
-- **Estimated Savings:** 30-40% compute cost for CDC workloads
+#### Compute Patterns
+- **Streaming workloads:** DLT's micro-batch approach reduces redundant processing
+- **Batch full loads:** Wakanda's patterns remain optimal for bulk operations
+- **CDC operations:** Platform CDC eliminates custom merge logic overhead
 
-#### **Developer Efficiency: DLT Framework Wins**
-- **Wakanda:** 2-4 hours to add a new table (code changes, testing, deployment)
-- **DLT:** 5-10 minutes to add a new table (YAML entry only)
-- **Estimated Savings:** 95% reduction in development time per table
+#### Development Velocity
+- **Simple table additions:** YAML configuration enables rapid deployment (minutes vs hours)
+- **Complex transformations:** Requires porting Wakanda's battle-tested logic
+- **Team collaboration:** Modular components reduce merge conflicts
 
-#### **Operational Efficiency: DLT Framework Wins**
-- **Wakanda:** Manual cluster tuning, parallelism settings, cache management
-- **DLT:** Auto-scaling, auto-optimization, minimal configuration
-- **Estimated Savings:** 50% reduction in operational overhead
+#### Operations
+- **Auto-scaling:** DLT manages cluster resources automatically
+- **Monitoring:** Both approaches provide visibility, can be combined
+- **Maintenance:** Reduced operational burden with platform-managed features
 
-#### **Transformation Richness: Wakanda Wins**
-- **Wakanda:** 6+ transformation strategies (decrypt, scrub, redact, cast, VRD, phone trim)
-- **DLT:** 1 transformer (timestamp append), needs expansion
-- **Gap:** DLT needs to port Wakanda's transformation library
+#### Critical Dependencies
+- **Transformation Library:** Must port Wakanda's 6+ proven transformers before migrating PII workloads
+- **Datadog Integration:** Need strategy to maintain operational monitoring
 
-### Migration Strategy Recommendation
+### Evolution Strategy
 
-**Phase 1: Greenfield Tables (New Data Sources)**
-- Use DLT Framework for all new ingestion pipelines
-- Build out transformer library (port Wakanda strategies)
+**Phase 1: New Streaming Workloads**
+- Deploy DLT Framework for new real-time data sources
+- Port foundational transformers (decrypt, cast, redact) from Wakanda
+- Validate platform CDC with non-PII tables
 
-**Phase 2: Simple Tables (No Complex Transformations)**
-- Migrate append-only tables first
-- Migrate CDC tables without scrubbing/encryption
+**Phase 2: Transformation Library Parity**
+- Complete port of all Wakanda transformers (scrub, VRD, phone trim)
+- Maintain Wakanda's transformation patterns and test coverage
+- Ensure PII handling meets same compliance standards
 
-**Phase 3: Complex Tables (PII/Encryption)**
-- Port transformation strategies to DLT framework
-- Migrate tables with complex business logic
+**Phase 3: Gradual Migration**
+- Migrate append-only tables to validate deployment patterns
+- Move CDC tables without complex transformations
+- Keep Wakanda running in parallel during validation
 
-**Phase 4: Legacy Deprecation**
-- Once DLT proven at scale, deprecate Wakanda jobs
-- Keep Wakanda patterns for batch/full-load scenarios
+**Phase 4: Coexistence**
+- DLT Framework: Streaming ingestion and simple transformations
+- Wakanda: Batch full loads and specialized processing where needed
+- Both systems complement each other based on workload characteristics
 
-### Cost-Benefit Analysis
+### Summary
 
-**DLT Framework Advantages:**
-1. ✅ 90% less code to maintain per pipeline
-2. ✅ 95% faster time-to-market for new tables
-3. ✅ 30-40% lower compute costs for streaming workloads
+**DLT Framework Evolution Benefits:**
+1. ✅ Modular architecture enables parallel development
+2. ✅ YAML configuration accelerates table onboarding
+3. ✅ Platform-managed CDC simplifies incremental processing
 4. ✅ Native DLT monitoring and lineage
-5. ✅ Auto-scaling and optimization
+5. ✅ Auto-scaling reduces operational overhead
 
-**DLT Framework Limitations:**
-1. ⚠️ Transformation library needs to be built out
-2. ⚠️ Datadog integration not as mature as Wakanda
-3. ⚠️ Team needs to learn DLT concepts
-4. ⚠️ Not ideal for batch/full-load scenarios (keep Wakanda for these)
+**What We're Preserving from Wakanda:**
+1. 🔄 Battle-tested transformation strategies (decrypt, scrub, redact, cast, VRD, phone trim)
+2. 🔄 Comprehensive PII handling patterns
+3. 🔄 Operational monitoring practices (adapting Datadog integration)
+4. 🔄 Batch processing patterns for full load scenarios
+5. 🔄 Team expertise in data quality and compliance
 
-### Final Verdict
+**Path Forward:**
+The DLT Framework represents an **evolution, not a replacement**. We're adopting modern streaming patterns and modularity while **building on Wakanda's proven foundation**. Both systems will coexist, each serving workloads where they excel:
+- **DLT Framework:** Streaming ingestion, real-time CDC, rapid table deployment
+- **Wakanda:** Batch full loads, complex transformation orchestration, specialized processing
 
-**The DLT Framework is 60-70% more efficient than Wakanda for streaming and CDC workloads**, but **Wakanda is more mature for complex transformations**. 
-
-**Recommendation:** Adopt a **hybrid approach**:
-- **DLT Framework:** Streaming ingestion (Raw → Bronze → Silver)
-- **Wakanda Patterns:** Complex transformations, batch loads, PII scrubbing
-
-Over time, migrate transformation logic to DLT as the framework matures.
+As we port Wakanda's transformation library and operational patterns, the DLT Framework will gradually handle more workload types while maintaining the quality standards Wakanda established.
 
 ---
 
 ## Proposed Architecture Simplifications
 
-### Critical Gaps to Address
+### Areas for Improvement
 
-1. **Limited Transformation Library**
+1. **Transformation Library Parity**
    - Current: Only 1 transformer (`TimeAppendTransformer`)
-   - Wakanda: 6+ mature transformers (decrypt, scrub, redact, cast, VRD, phone trim)
-   - **Impact:** Can't handle PII/encryption scenarios yet
+   - Need: Port Wakanda's 6+ proven transformers (decrypt, scrub, redact, cast, VRD, phone trim)
+   - **Priority:** Required before handling PII/encryption workloads
 
-2. **Over-Engineering in Loaders**
+2. **Loader Simplification**
    - Redundant `create_streaming_table` in MergeLoader
    - View creation not always necessary
    - Complex flow for simple appends
@@ -1202,48 +1202,49 @@ Many class, method, and file names are generic or don't clearly convey their pur
 
 ### Category 3: Strategic Enhancements (Preparing for Scale)
 
-#### 🎯 Simplification #5: Port Wakanda's Transformation Library
+#### 🎯 Enhancement #5: Adopt Wakanda's Transformation Library
 
 **Current State:**
 - **DLT Framework:** 1 transformer (TimeAppendTransformer)
-- **Wakanda:** 6 mature transformers (400+ lines of battle-tested logic)
+- **Wakanda:** 6 mature transformers (400+ lines of proven, production-tested logic)
 
-**Why This Matters:**
-Without these transformers, DLT Framework can't handle:
+**What We're Adopting:**
+Wakanda's transformation library represents years of production refinement handling:
 - PII scrubbing (GDPR compliance)
 - Encryption/decryption (security requirements)
-- Phone number cleaning (data quality)
+- Phone number normalization (data quality)
 - Field redaction (privacy controls)
 - VRD redaction (voluntary data removal)
 - Type casting (schema enforcement)
 
-**Porting Strategy:**
+**Adoption Strategy:**
 
-**Phase 1: Direct Port (Low-Hanging Fruit)**
+**Phase 1: Core Transformers**
 ```python
-# Already in Wakanda, easy to port:
+# Preserve Wakanda's proven patterns:
 1. DecryptionAES256CBCTransformationStrategy → DecryptTransformer
 2. DefaultCastColumnTypeStrategy → CastTransformer
 3. RedactFieldsTransformationStrategy → RedactTransformer
 ```
 
-**Phase 2: Adapt for Streaming**
+**Phase 2: Streaming Adaptation**
 ```python
-# Require modification for streaming context:
+# Adapt for streaming context while preserving logic:
 4. ScrubbingTransformationStrategy → ScrubTransformer
 5. TrimPhoneNumberTransformationStrategy → PhoneTrimTransformer
 6. VrdRedactionTransformationStrategy → VRDTransformer
 ```
 
-**Phase 3: Optimize Batch Processing**
+**Phase 3: Performance Optimization**
 ```python
-# Batch API calls for efficiency:
+# Optimize for streaming batch processing:
 7. BatchScrubbingTransformationStrategy → BatchScrubTransformer
 ```
 
-**Example Port (DecryptTransformer):**
+**Example Adoption (DecryptTransformer):**
 ```python
 # transformer/transformers/decrypt_transformer.py
+# Preserving Wakanda's decryption logic in modular format
 from transformer.base_transformer import BaseTransformer
 from config.pipeline_config import PipelineConfig
 from utils.secret_manager import get_secret_from_aws_secret_manager
@@ -1299,21 +1300,21 @@ tables:
 ```
 
 **Impact:**
-- **Feature Parity:** DLT matches Wakanda's capabilities
-- **Migration Blocker Removed:** Can migrate PII/encryption tables
-- **Code Reuse:** 400+ lines ported, not rewritten
-- **Risk:** Low (mature, tested code)
+- **Capability Continuity:** Maintains Wakanda's PII/encryption handling standards
+- **Production Ready:** Reuses proven, compliant transformation logic
+- **Reduced Risk:** Adopting battle-tested code, not rewriting from scratch
+- **Team Expertise:** Leverages existing knowledge of transformation patterns
 
 **Implementation Checklist:**
-- [ ] Port DecryptTransformer (Phase 1)
-- [ ] Port CastTransformer (Phase 1)
-- [ ] Port RedactTransformer (Phase 1)
-- [ ] Test with Wakanda's test data
-- [ ] Port ScrubTransformer (Phase 2)
-- [ ] Port PhoneTrimTransformer (Phase 2)
-- [ ] Port VRDTransformer (Phase 2)
-- [ ] Add to transformer_factory.py
-- [ ] Update documentation
+- [ ] Adopt DecryptTransformer (Phase 1)
+- [ ] Adopt CastTransformer (Phase 1)
+- [ ] Adopt RedactTransformer (Phase 1)
+- [ ] Validate with Wakanda's test suite
+- [ ] Adapt ScrubTransformer for streaming (Phase 2)
+- [ ] Adapt PhoneTrimTransformer for streaming (Phase 2)
+- [ ] Adapt VRDTransformer for streaming (Phase 2)
+- [ ] Integrate into transformer_factory.py
+- [ ] Document transformation patterns
 
 ---
 
