@@ -208,22 +208,22 @@ This means you get the best of both worlds: simple sequential framework code for
 
 ### Entry Points
 
-- **main.py** - Entry point that loads YAML config, splits tables, and orchestrates pipeline execution
-- **framework.py** - Core `DLTFramework` class that coordinates all factories
+- **pipeline_entry.py** - Entry point that loads YAML config, creates table configs, and orchestrates pipeline execution
+- **pipeline_coordinator.py** - Core `StreamingPipelineCoordinator` class that coordinates all factories
 
 ## Folder Structure
 
 ```
 dlt_framework/
-├── main.py                          # Entry point - loads YAML and splits tables
-├── framework.py                     # DLTFramework class - orchestrates pipeline
+├── pipeline_entry.py                # Entry point - loads YAML and creates table configs
+├── pipeline_coordinator.py          # StreamingPipelineCoordinator - orchestrates pipeline
 │
-├── config/                          # Configuration and interpretation
-│   ├── base_interpreter.py          # Abstract BaseInterpreter
-│   ├── interpreter_factory.py       # create_interpreter(config)
+├── config/                          # Configuration and building
+│   ├── base_interpreter.py          # Abstract BaseConfigBuilder
+│   ├── interpreter_factory.py       # create_config_builder(config)
 │   ├── pipeline_config.py           # PipelineConfig dataclass
 │   ├── interpreters/
-│   │   └── default_interpreter.py   # DefaultInterpreter implementation
+│   │   └── default_interpreter.py   # YAMLConfigBuilder implementation
 │   └── specs/
 │       ├── kafka_spec.py            # KafkaSpec dataclass
 │       └── json_spec.py             # JSONSpec dataclass
@@ -233,22 +233,22 @@ dlt_framework/
 │   ├── reader_factory.py            # create_reader(config)
 │   └── readers/
 │       ├── json_cloudfiles_reader.py       # JSON CloudFiles/Auto Loader
-│       └── streaming_table_reader.py       # DLT streaming table reader
+│       └── streaming_table_reader.py       # Streaming table reader
 │
 ├── transformer/                     # Data transformations
 │   ├── base_transformer.py          # Abstract BaseTransformer
-│   ├── transformer_factory.py       # create_transformers(list, config)
-│   ├── transformerrunner.py         # TransformerRunner for chaining
+│   ├── transformer_factory.py       # create_transformer_pipeline(list, config)
+│   ├── transformer_pipeline.py      # TransformerPipeline for chaining
 │   └── transformers/
 │       └── time_append_transformer.py      # Adds dbx_load_ts timestamp
 │
-├── loader/                          # Data persistence
-│   ├── base_loader.py               # Abstract BaseLoader
-│   ├── loader_factory.py            # create_loader(config)
-│   ├── loaderutil.py                # DLTLoader utility class
+├── loader/                          # Pipeline definition builders
+│   ├── base_loader.py               # Abstract BasePipelineLoader
+│   ├── loader_factory.py            # create_pipeline_loader(config)
+│   ├── streaming_table_builder.py   # StreamingTableBuilder utility class
 │   └── loaders/
-│       ├── append_loader.py         # Append-only loader
-│       └── merge_loader.py          # CDC/merge loader
+│       ├── append_loader.py         # Append-only pipeline loader
+│       └── merge_loader.py          # CDC/merge pipeline loader
 │
 └── yaml/                            # Example configurations
     └── chimera/
@@ -341,17 +341,17 @@ pipeline:
 
 ## Core Components
 
-### 1. Interpreter
+### 1. Config Builder
 
-**Purpose**: Parse YAML configuration and create structured `PipelineConfig` objects with source-specific specs.
+**Purpose**: Build YAML configuration into structured `PipelineConfig` objects with source-specific specs.
 
 **Factory**: 
 ```python
-create_interpreter(config) -> BaseInterpreter
+create_config_builder(config) -> BaseConfigBuilder
 ```
 
 **Implementations**:
-- `DefaultInterpreter` - Standard interpreter that creates `PipelineConfig` from YAML
+- `YAMLConfigBuilder` - Standard config builder that creates `PipelineConfig` from YAML
 
 **PipelineConfig Dataclass**: Contains all structured configuration:
 - Table metadata (catalog, schema, table name)
@@ -401,18 +401,18 @@ read() -> DataFrame
 
 **Factory**: 
 ```python
-create_transformers(transformer_list: List[str], config: PipelineConfig) -> BaseTransformer | None
+create_transformer_pipeline(transformer_list: List[str], config: PipelineConfig) -> BaseTransformer | None
 ```
 
 **Returns**:
 - Single transformer if list has one item
-- `TransformerRunner` if multiple transformers (chains them)
+- `TransformerPipeline` if multiple transformers (chains them)
 - `None` if list is empty
 
 **Implementations**:
 - `TimeAppendTransformer` - Adds `dbx_load_ts` column with current timestamp
 
-**TransformerRunner**: Executes multiple transformers in sequence
+**TransformerPipeline**: Executes multiple transformers in sequence
 
 **Abstract Method**: 
 ```python
@@ -426,104 +426,104 @@ transform() -> Callable[[DataFrame], DataFrame]
 
 ---
 
-### 4. Loader
+### 4. Pipeline Loader
 
-**Purpose**: Orchestrate pipeline execution and persist data using DLT.
+**Purpose**: Build and register streaming pipeline definitions.
 
 **Factory**: 
 ```python
-create_loader(config: PipelineConfig) -> BaseLoader
+create_pipeline_loader(config: PipelineConfig) -> BasePipelineLoader
 ```
 
 **Implementations**:
 
-#### AppendLoader
-Creates streaming table with append flow
-- Uses `DLTLoader.create_streaming_table()`
-- Uses `DLTLoader.create_append()`
+#### AppendPipelineLoader
+Builds streaming table with append flow
+- Uses `StreamingTableBuilder.register_streaming_table()`
+- Uses `StreamingTableBuilder.build_append_flow()`
 
-#### MergeLoader
-Creates streaming table with CDC flow for merge/upsert
-- Creates streaming table
-- Creates view with reader + transformers
-- Applies CDC flow with `create_auto_cdc_flow()`
+#### MergePipelineLoader
+Builds streaming table with CDC flow for merge/upsert
+- Registers streaming table
+- Registers view with reader + transformers
+- Registers CDC flow with `register_cdc_flow()`
 
-**DLTLoader Utility Class**:
-- `create_streaming_table()` - Creates DLT streaming table
-- `create_append()` - Creates append flow decorator
-- `create_auto_cdc_flow()` - Creates CDC flow for merge operations
-- `create_view()` - Creates DLT view for intermediate processing
+**StreamingTableBuilder Utility Class**:
+- `register_streaming_table()` - Registers streaming table definition
+- `build_append_flow()` - Builds append flow decorator
+- `register_cdc_flow()` - Registers CDC flow for merge operations
+- `register_view()` - Registers view for intermediate processing
 
 **Abstract Method**: 
 ```python
-load(reader: BaseReader, transformer: BaseTransformer)
+build_and_register(reader: BaseReader, transformer: BaseTransformer)
 ```
 
 ## Execution Flow
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    YAML-Driven DLT Pipeline                 │
+│              YAML-Driven Streaming Pipeline                 │
 └─────────────────────────────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  main.py                                                    │
+│  pipeline_entry.py                                          │
 │  • load_yaml_config(config_path)                            │
-│  • split_tables(config) → separate pipeline per table      │
+│  • create_table_configs(config) → separate pipeline config  │
 │  • For each table_config:                                   │
-│    └─ DLTFramework(table_config, spark).run()              │
+│    └─ StreamingPipelineCoordinator(table_config, spark).run()│
 └─────────────────────────────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  framework.py: DLTFramework.run()                           │
+│  pipeline_coordinator.py: StreamingPipelineCoordinator.run()│
 │                                                             │
-│  Step 1: Interpret Configuration                            │
-│    interpreter = create_interpreter(config)                 │
-│    config = interpreter.interpret(config, spark)            │
+│  Step 1: Build Configuration                                │
+│    config_builder = create_config_builder(config)           │
+│    config = config_builder.build_config(config, spark)      │
 │    → Returns PipelineConfig with structured specs          │
 │                                                             │
 │  Step 2: Create Reader                                      │
 │    reader = create_reader(config)                           │
 │    → Returns JSONCloudFilesReader | StreamingTableReader   │
 │                                                             │
-│  Step 3: Create Transformers (optional)                     │
+│  Step 3: Create Transformer Pipeline (optional)             │
 │    if config.transformers:                                  │
-│      transformer = create_transformers(transformers, config)│
-│      → Returns TimeAppendTransformer | TransformerRunner   │
+│      transformer = create_transformer_pipeline(transformers, config)│
+│      → Returns TimeAppendTransformer | TransformerPipeline │
 │                                                             │
-│  Step 4: Create Loader and Execute                          │
-│    loader = create_loader(config)                           │
-│    loader.load(reader, transformer)                         │
-│    → Creates DLT streaming table and flow                   │
+│  Step 4: Create Pipeline Loader and Execute                 │
+│    loader = create_pipeline_loader(config)                  │
+│    loader.build_and_register(reader, transformer)           │
+│    → Registers streaming table and flow definitions         │
 └─────────────────────────────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  Loader Execution (DLT)                                     │
+│  Pipeline Loader Execution                                  │
 │                                                             │
-│  AppendLoader:                                              │
-│    1. Create streaming table                                │
-│    2. Create append flow:                                   │
-│       @dlt.append_flow                                      │
+│  AppendPipelineLoader:                                      │
+│    1. Register streaming table                              │
+│    2. Build append flow:                                    │
+│       @dp.append_flow                                       │
 │       def append_flow():                                    │
 │         df = reader.read()                                  │
 │         if transformer:                                     │
 │           df = transformer.transform()(df)                  │
 │         return df                                           │
 │                                                             │
-│  MergeLoader:                                               │
-│    1. Create streaming table                                │
-│    2. Create view:                                          │
-│       @dlt.view                                             │
+│  MergePipelineLoader:                                       │
+│    1. Register streaming table                              │
+│    2. Register view:                                        │
+│       @dp.view                                              │
 │       def view():                                           │
 │         df = reader.read()                                  │
 │         if transformer:                                     │
 │           df = transformer.transform()(df)                  │
 │         return df                                           │
-│    3. Apply CDC flow:                                       │
-│       dlt.create_auto_cdc_flow(                             │
+│    3. Register CDC flow:                                    │
+│       dp.create_auto_cdc_flow(                              │
 │         source=view,                                        │
 │         target=table,                                       │
 │         keys=primary_keys,                                  │
@@ -629,7 +629,7 @@ resources:
       name: my_pipeline
       libraries:
         - notebook:
-            path: src/dlt_framework/main.py
+            path: src/dlt_framework/pipeline_entry.py
       configuration:
         config_path: yaml/my_pipeline.yml
 ```
@@ -692,24 +692,24 @@ class MyTransformer(BaseTransformer):
         return df
 ```
 
-### Adding a New Loader
+### Adding a New Pipeline Loader
 
-1. Create a class in `loader/loaders/` that inherits from `BaseLoader`
-2. Implement `load(reader, transformer)`
+1. Create a class in `loader/loaders/` that inherits from `BasePipelineLoader`
+2. Implement `build_and_register(reader, transformer)`
 3. Add mapping to `loader_factory.py`
 
 **Example:**
 
 ```python
-from loader.base_loader import BaseLoader
+from loader.base_loader import BasePipelineLoader
 from config.pipeline_config import PipelineConfig
 
-class MyLoader(BaseLoader):
+class MyPipelineLoader(BasePipelineLoader):
     def __init__(self, config: PipelineConfig):
         self.config = config
     
-    def load(self, reader: BaseReader, transformer: BaseTransformer):
-        # Your loading logic using DLTLoader utilities
+    def build_and_register(self, reader: BaseReader, transformer: BaseTransformer):
+        # Your loading logic using StreamingTableBuilder utilities
         pass
 ```
 
@@ -898,18 +898,18 @@ As we port Wakanda's transformation library and operational patterns, the DLT Fr
 
 ### Category 1: Critical Path Optimizations (High Impact, Low Risk)
 
-#### 🔥 Simplification #2: Consolidate Interpreter into Framework
+#### 🔥 Simplification #2: Consolidate Config Builder into Coordinator
 
 **Current Architecture:**
 ```
-main.py → Framework → Interpreter → PipelineConfig → Reader/Transformer/Loader
+pipeline_entry.py → Coordinator → ConfigBuilder → PipelineConfig → Reader/Transformer/Loader
 ```
 
-**Issue:** The "Interpreter" layer is thin (just YAML parsing + config building). It adds cognitive overhead without significant value.
+**Issue:** The "ConfigBuilder" layer is thin (just YAML parsing + config building). It adds cognitive overhead without significant value.
 
 **Simplified Architecture:**
 ```
-main.py → Framework (with config parsing) → PipelineConfig → Reader/Transformer/Loader
+pipeline_entry.py → Coordinator (with config parsing) → PipelineConfig → Reader/Transformer/Loader
 ```
 
 **Consolidation Strategy:**
@@ -917,10 +917,10 @@ main.py → Framework (with config parsing) → PipelineConfig → Reader/Transf
 **Before (4 files):**
 ```
 config/
-├── base_interpreter.py         # Abstract class
+├── base_interpreter.py         # Abstract BaseConfigBuilder
 ├── interpreter_factory.py      # Factory
 ├── interpreters/
-│   └── default_interpreter.py  # Implementation
+│   └── default_interpreter.py  # YAMLConfigBuilder implementation
 └── pipeline_config.py          # Dataclass
 ```
 
@@ -977,22 +977,22 @@ class PipelineConfig:
         )
 ```
 
-**Updated `framework.py`:**
+**Updated `pipeline_coordinator.py`:**
 ```python
-class DLTFramework:
+class StreamingPipelineCoordinator:
     def run(self):
-        # Step 1: Parse config directly (no interpreter layer)
+        # Step 1: Parse config directly (no config builder layer)
         config = PipelineConfig.from_yaml(self.config, self.spark)
         
         # Step 2: Create reader
         reader = create_reader(config)
         
-        # Step 3: Create transformers
-        transformer = create_transformers(config.transformers, config)
+        # Step 3: Create transformer pipeline
+        transformer = create_transformer_pipeline(config.transformers, config)
         
-        # Step 4: Create loader and execute
-        loader = create_loader(config)
-        loader.load(reader, transformer)
+        # Step 4: Create pipeline loader and execute
+        loader = create_pipeline_loader(config)
+        loader.build_and_register(reader, transformer)
 ```
 
 **Impact:**
@@ -1003,8 +1003,8 @@ class DLTFramework:
 
 **Implementation Checklist:**
 - [ ] Add `from_yaml()` class method to PipelineConfig
-- [ ] Update framework.py to use PipelineConfig.from_yaml()
-- [ ] Remove interpreter files (base, factory, default)
+- [ ] Update pipeline_coordinator.py to use PipelineConfig.from_yaml()
+- [ ] Remove config builder files (base_interpreter.py, interpreter_factory.py, default_interpreter.py)
 - [ ] Update all imports
 - [ ] Update documentation
 
@@ -1147,6 +1147,7 @@ from config.pipeline_config import PipelineConfig
 from utils.secret_manager import get_secret_from_aws_secret_manager
 from decryptor.decrypt_strategy import AES256CBCDecryptStrategy, DecryptionContext
 import pyspark.sql.functions as F
+from pyspark.sql.types import StringType
 
 class DecryptTransformer(BaseTransformer):
     """Decrypts specified columns using AES256CBC"""
