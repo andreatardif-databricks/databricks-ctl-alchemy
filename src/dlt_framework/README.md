@@ -48,48 +48,48 @@ Over time, this file grows into a 800-line monster that nobody wants to touch.
 
 The **Factory Pattern** flips this on its head. Instead of one giant method that knows how to do everything, we have **specialized components** that do one thing well, and **factories** that assemble them.
 
-Think of it like a **restaurant kitchen**:
-- **Wakanda Approach:** One chef does everything (pasta, pizza, salad, dessert). If they mess up pasta, the pizza burns.
-- **DLT Framework Approach:** Specialized stations (Pasta Station, Pizza Station, Salad Station). Each expert at their thing. The head chef (Factory) routes orders to the right station.
+Think of it like a **car factory assembly line**:
+- **Wakanda Approach:** One worker tries to build an entire car alone—welding the frame, installing the engine, wiring electronics, painting, and upholstering. When the engine installation fails, they can't move forward with anything else. Every car model requires retraining this one worker.
+- **DLT Framework Approach:** Specialized assembly stations (Engine Assembly, Paint Booth, Electronics Lab, Upholstery). Each station has experts and specialized tools. When a new car model arrives, you just send it to the stations it needs. Want to add a sunroof? Add a Sunroof Station—the other stations keep working unchanged.
 
 #### How It Works in Practice
 
-**Step 1:** Someone configures a pipeline in YAML (no code!)
+**Step 1:** Someone defines what they want built in YAML (a build specification, not assembly instructions!)
 
 ```yaml
 tables:
   - table: events
     source_path: my-kafka-topic
-    reader: kafka        # ← Just specify what you want
-    loader: append
+    reader: kafka        # ← Specify the data source type
+    loader: append       # ← Specify how to load it
 ```
 
-**Step 2:** The Framework's "head chef" (Factory) reads this and says:
-> "They want a 'kafka' reader? Let me build that for them."
+**Step 2:** The assembly line coordinator (Factory) reads this specification:
+> "They need a 'kafka' reader? Let me route this to the Kafka assembly station."
 
-**Step 3:** The Factory creates the right component:
+**Step 3:** The Factory looks up and activates the right station:
 
 ```python
-# In reader_factory.py - the "head chef"
+# In reader_factory.py - the assembly line coordinator
 def create_reader(config):
     reader_map = {
-        'json': JSONCloudFilesReader,
-        'streaming_table': StreamingTableReader,
-        'kafka': KafkaReader,  # ← Looks up the right "station"
+        'json': JSONCloudFilesReader,      # JSON Assembly Station
+        'streaming_table': StreamingTableReader,  # Streaming Station
+        'kafka': KafkaReader,              # Kafka Assembly Station ← Activated!
     }
-    return reader_map[config.reader](config)  # ← Returns the specialist
+    return reader_map[config.reader](config)  # Returns the specialized station
 ```
 
-**Step 4:** The KafkaReader does its one job (reading from Kafka):
+**Step 4:** Each assembly station does its specialized job:
 
 ```python
-# In kafka_reader.py - just 20 focused lines
+# In kafka_reader.py - the Kafka Assembly Station (just 20 focused lines)
 class KafkaReader(BaseReader):
     def read(self):
         return spark.readStream.format("kafka").load(...)
 ```
 
-**The Magic:** The main pipeline code never changed. The S3 reader never changed. The JDBC reader never changed. You just added a new, isolated file.
+**The Power of Isolation:** When you add a new data source (like adding a Sunroof Station), the Engine Station doesn't change. The Paint Booth doesn't change. The Electronics Lab doesn't change. You just add a new, isolated station to the assembly line.
 
 ---
 
