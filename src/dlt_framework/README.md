@@ -200,6 +200,31 @@ The framework uses a modular factory pattern with four core components:
 3. **Transformer** - Applies data transformations in sequence
 4. **Loader** - Orchestrates the pipeline and persists data using DLT
 
+### Parallelization Model
+
+**Framework Registration:** The framework loops through tables sequentially, registering each table's DLT definitions (views, streaming tables, CDC flows).
+
+**DLT Execution:** Once all tables are registered, DLT's execution engine automatically:
+- Analyzes dependencies between tables to build a DAG (Directed Acyclic Graph)
+- Executes independent tables in parallel
+- Respects dependencies (e.g., Silver tables wait for Bronze tables to complete)
+- Optimizes cluster resources across parallel operations
+
+**Example:**
+```yaml
+tables:
+  - table: events_bronze      # No dependencies
+  - table: users_bronze       # No dependencies  
+  - table: events_silver      # Depends on events_bronze
+  - table: users_silver       # Depends on users_bronze
+```
+
+**Execution Pattern:**
+- `events_bronze` and `users_bronze` run **in parallel** (no dependencies)
+- `events_silver` and `users_silver` run **in parallel after** their Bronze dependencies complete
+
+This means you get the best of both worlds: simple sequential framework code for registration, with automatic parallel execution at runtime.
+
 ### Entry Points
 
 - **main.py** - Entry point that loads YAML config, splits tables, and orchestrates pipeline execution
@@ -807,7 +832,7 @@ Raw (S3 JSON) → Bronze (Auto Loader + Append) → Silver (Streaming Table + CD
 | **Processing Model** | Batch (proven at scale) | Streaming (lower latency) | Streaming better for real-time, batch for bulk loads |
 | **CDC Approach** | Custom merge + MD5 validation | Platform CDC | Platform CDC simpler, custom gives more control |
 | **Code Structure** | ~500 lines per pipeline | ~50 lines YAML + reusable components | Modular enables parallel dev, consolidated has full context |
-| **Parallelization** | Manual `ThreadPoolExecutor` | DLT auto-parallelization | Auto-scaling vs explicit control |
+| **Parallelization** | Manual `ThreadPoolExecutor` | DLT DAG-based parallelization | DLT automatically parallelizes independent tables |
 | **Schema Evolution** | `mergeSchema=true` | Auto Loader + DLT | Both handle evolution, Auto Loader more proactive |
 | **New Table Setup** | Python code + config | YAML entry | YAML faster for simple cases, code better for complex |
 | **Transformation Library** | 6+ proven strategies (decrypt, scrub, redact, cast, VRD, phone trim) | Planned port of Wakanda library | **Port Wakanda transformers to maintain capabilities** |
