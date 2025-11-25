@@ -1,5 +1,6 @@
 """
-Loader utilities for DLT - class-based wrapper around dlt module functions
+Streaming Table Builder - utilities for registering streaming tables
+Platform-agnostic wrapper around streaming pipeline functions
 """
 from pyspark import pipelines as dp
 from pyspark.sql.functions import col, struct
@@ -8,13 +9,13 @@ from transformer.base_transformer import BaseTransformer
 from config.pipeline_config import PipelineConfig
 
 
-class DLTLoader:
-    """Class-based DLT loader utilities"""
+class StreamingTableBuilder:
+    """Class-based utilities for building and registering streaming tables"""
     
     @classmethod
-    def create_streaming_table(cls, config: PipelineConfig):
+    def register_streaming_table(cls, config: PipelineConfig):
         """
-        Create a streaming table using DLT
+        Register a streaming table in the pipeline
         
         Args:
             config: PipelineConfig object containing table settings
@@ -33,9 +34,9 @@ class DLTLoader:
         )
     
     @classmethod
-    def create_append(cls, config: PipelineConfig, reader: BaseReader, transformer: BaseTransformer = None):
+    def build_append_flow(cls, config: PipelineConfig, reader: BaseReader, transformer: BaseTransformer = None):
         """
-        Create an append flow using DLT
+        Build an append flow for streaming data
         
         Args:
             config: PipelineConfig object containing table settings
@@ -63,19 +64,19 @@ class DLTLoader:
             return df
     
     @classmethod
-    def create_auto_cdc_flow(cls, target: str, source: str, keys: list, sequence_by: list = None, **kwargs):
+    def register_cdc_flow(cls, target: str, source: str, keys: list, sequence_by: list = None, **kwargs):
         """
-        Create a CDC flow using DLT's apply_changes
+        Register a CDC (Change Data Capture) flow
         
         Args:
             target: Target table name
             source: Source table name or DataFrame
             keys: List of primary key column names
             sequence_by: List of column names to use for ordering changes (e.g., timestamps)
-            **kwargs: Additional arguments to pass to dp.apply_changes
+            **kwargs: Additional arguments to pass to streaming pipeline
         
         Returns:
-            DLT apply_changes result
+            CDC flow registration result
         """
         if sequence_by:
                 if len(sequence_by) == 1:
@@ -91,13 +92,12 @@ class DLTLoader:
             source=source,
             keys=keys,
             sequence_by=sequence_col,
-            # **kwargs
         )
     
     @classmethod
-    def create_view(cls, config: PipelineConfig, reader: BaseReader, transformer: BaseTransformer = None, view_name: str = None):
+    def register_view(cls, config: PipelineConfig, reader: BaseReader, transformer: BaseTransformer = None, view_name: str = None):
         """
-        Create a DLT view for querying data without storing it
+        Register a view for querying data without storing it
         
         Args:
             config: PipelineConfig object containing view settings
@@ -124,4 +124,3 @@ class DLTLoader:
                 df = transformer.transform()(df)
             
             return df
-

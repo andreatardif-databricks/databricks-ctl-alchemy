@@ -1,13 +1,13 @@
 """
-Merge loader using DLT streaming table and CDC flow
+Merge loader using streaming tables and CDC flows
 """
 from loader.base_loader import BaseLoader
-from loader.loaderutil import DLTLoader
+from loader.streaming_table_builder import StreamingTableBuilder
 from config.pipeline_config import PipelineConfig
 
 
 class MergeLoader(BaseLoader):
-    """Loader that uses DLT create_streaming_table and apply_changes for CDC"""
+    """Loader that uses streaming tables and CDC flows for merge operations"""
     
     def __init__(self, config: PipelineConfig):
         """
@@ -18,9 +18,9 @@ class MergeLoader(BaseLoader):
         """
         self.config = config
         
-    def load(self, reader, transformer):
+    def build_and_register(self, reader, transformer):
         """
-        Load data using DLT streaming table, view, and CDC flow for merging
+        Build and register streaming table, view, and CDC flow for merging
         
         Args:
             reader: Reader instance to get data
@@ -33,15 +33,15 @@ class MergeLoader(BaseLoader):
         else:
             full_view_name = view_name.replace(".", "_")
         
-        # First create the streaming table
-        DLTLoader.create_streaming_table(self.config)
+        # First register the streaming table
+        StreamingTableBuilder.register_streaming_table(self.config)
         
-        # Then create a view with the processed data
-        DLTLoader.create_view(self.config, reader, transformer, full_view_name)
+        # Then register a view with the processed data
+        StreamingTableBuilder.register_view(self.config, reader, transformer, full_view_name)
         
-        # Finally apply CDC flow for merging/updating data
+        # Finally register CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
-        DLTLoader.create_auto_cdc_flow(
+        StreamingTableBuilder.register_cdc_flow(
             target=f"{self.config.catalog}.{self.config.schema}.{self.config.table}",
             source=full_view_name,
             keys=self.config.primary_keys,

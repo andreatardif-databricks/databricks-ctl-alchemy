@@ -1,29 +1,29 @@
 """
-Factory for creating interpreter instances
+Factory for creating config builder instances
 """
-from config.base_interpreter import BaseInterpreter
-from config.interpreters.default_interpreter import DefaultInterpreter
+from config.base_interpreter import BaseConfigBuilder
+from config.interpreters.default_interpreter import YAMLConfigBuilder
 
 
-def create_interpreter(config: dict) -> BaseInterpreter:
+def create_config_builder(config: dict) -> BaseConfigBuilder:
     """
-    Create an interpreter based on configuration
+    Create a config builder based on configuration
     
     Args:
-        config: Configuration dict that may contain interpreter type
+        config: Configuration dict that may contain builder type
         
     Returns:
-        Instance of BaseInterpreter subclass
+        Instance of BaseConfigBuilder subclass
     """
-    interpreter_type = config.get('interpreter', 'default')
+    builder_type = config.get('interpreter', 'default')
     
-    # Map interpreter types to classes
-    interpreter_map = {
-        'default': DefaultInterpreter,
+    # Map builder types to classes
+    builder_map = {
+        'default': YAMLConfigBuilder,
     }
     
-    if interpreter_type not in interpreter_map:
-        raise ValueError(f"Interpreter type '{interpreter_type}' not found")
+    if builder_type not in builder_map:
+        raise ValueError(f"Config builder type '{builder_type}' not found")
     
-    interpreter_class = interpreter_map[interpreter_type]
-    return interpreter_class()
+    builder_class = builder_map[builder_type]
+    return builder_class()

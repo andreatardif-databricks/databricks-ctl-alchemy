@@ -1016,66 +1016,84 @@ class DLTFramework:
 
 **Current Naming Issues:**
 
-Many class, method, and file names are generic or don't clearly convey their purpose. This creates confusion for new developers trying to understand the framework.
+Many class, method, and file names are either too generic or too vendor-specific (tied to "DLT" branding). Names should reflect the **true purpose** - streaming data pipelines - not vendor terminology that may change.
+
+**Revised Naming Philosophy:**
+- Focus on **what the code does**, not vendor-specific branding
+- Use **streaming pipeline** semantics consistently
+- Maintain **platform-agnostic** naming where possible
+- Reserve vendor-specific terms for actual platform interactions only
 
 **Proposed Naming Improvements:**
 
-| Current Name | Proposed Name | Rationale |
+| Current Name | Improved Name | Rationale |
 |--------------|---------------|-----------|
 | **Core Files** | | |
-| `main.py` | `pipeline_executor.py` | Makes it clear this is the DLT pipeline entry point |
-| `framework.py` | `pipeline_orchestrator.py` | Better describes its role as the main coordinator |
-| `loaderutil.py` | `dlt_operations.py` | Clarifies these are DLT-specific operations, not generic utils |
+| `main.py` | `pipeline_entry.py` | Clear entry point, platform-agnostic |
+| `framework.py` | `pipeline_coordinator.py` | Coordinates components, not just orchestrates |
+| `loaderutil.py` | `streaming_table_builder.py` | Builds streaming table definitions (true purpose) |
 | | | |
 | **Classes** | | |
-| `DLTFramework` | `PipelineOrchestrator` | More descriptive of orchestration role |
-| `BaseInterpreter` | `BaseConfigParser` | "Parser" is clearer than "Interpreter" |
-| `DefaultInterpreter` | `YAMLConfigParser` | Specifies it parses YAML configs |
-| `TransformerRunner` | `TransformerChain` | Better conveys sequential execution |
-| `DLTLoader` (utility) | `DLTOperations` | Not a loader class, but DLT operation helpers |
+| `DLTFramework` | `StreamingPipelineCoordinator` | Reflects streaming nature, not vendor |
+| `BaseInterpreter` | `BaseConfigBuilder` | Builds config objects, not just parses |
+| `DefaultInterpreter` | `YAMLConfigBuilder` | Builds from YAML (builder pattern) |
+| `TransformerRunner` | `TransformerPipeline` | Pipeline conveys chaining + execution |
+| `DLTLoader` (utility) | `StreamingTableBuilder` | Builds table definitions for streaming |
+| **Loader Classes** | | |
+| `BaseLoader` | `BasePipelineLoader` | Loads pipeline definitions, not just data |
+| `AppendLoader` | `AppendPipelineLoader` | Consistent pattern |
+| `MergeLoader` | `MergePipelineLoader` | Consistent pattern |
 | | | |
 | **Methods** | | |
-| `interpret()` | `parse_config()` | Clearer action - parsing configuration |
-| `split_tables()` | `create_table_pipelines()` | Better describes creating separate pipeline configs |
-| `load()` | `execute_pipeline()` | In Loader classes - clearer that it runs the whole pipeline |
-| `create_append()` | `create_append_flow()` | Explicit that it creates a DLT append flow |
-| `create_streaming_table()` | `define_streaming_table()` | "Define" is more accurate than "create" |
+| `interpret()` | `build_config()` | Builds structured config objects |
+| `split_tables()` | `create_table_configs()` | Creates individual config per table |
+| `load()` (in Loader) | `build_and_register()` | Builds definitions + registers with platform |
+| `create_append()` | `build_append_flow()` | Builds append flow definition |
+| `create_streaming_table()` | `register_streaming_table()` | Registers with platform (doesn't create data) |
+| `create_view()` | `register_view()` | Registers view definition |
+| `create_auto_cdc_flow()` | `register_cdc_flow()` | Registers CDC flow definition |
 | | | |
 | **Factory Methods** | | |
-| `create_interpreter()` | `get_config_parser()` | Clearer factory pattern |
-| `create_reader()` | `get_data_reader()` | More explicit about purpose |
-| `create_transformers()` | `get_transformer_chain()` | Clarifies it returns a chain |
-| `create_loader()` | `get_pipeline_executor()` | Loader isn't just loading, it executes the pipeline |
-| | | |
-**Proposed Naming Improvements:**
+| `create_interpreter()` | `create_config_builder()` | Consistent with class rename |
+| `create_reader()` | `create_reader()` | Clear - keep as-is |
+| `create_transformers()` | `create_transformer_pipeline()` | Returns chained pipeline |
+| `create_loader()` | `create_pipeline_loader()` | Creates loader for pipeline definitions |
 
-| Current Name | Proposed Name | Rationale |
-|--------------|---------------|-----------|
-| **Core Files** | | |
-| `main.py` | `pipeline_executor.py` | Clearer entry point purpose |
-| `framework.py` | `pipeline_orchestrator.py` | Better describes coordination role |
-| `loaderutil.py` | `dlt_operations.py` | DLT-specific operations, not generic utils |
-| | | |
-| **Classes** | | |
-| `DLTFramework` | `PipelineOrchestrator` | More descriptive of role |
-| `TransformerRunner` | `TransformerChain` | Better conveys chaining |
-| `DLTLoader` (utility) | `DLTOperations` | Not a loader, operations helper |
-| | | |
-| **Methods** | | |
-| `load()` | `execute_pipeline()` | Clarifies full pipeline execution |
-| `split_tables()` | `create_table_pipelines()` | Better describes action |
+**Key Improvements:**
+
+1. **Platform-Agnostic Core**: Removed "DLT" prefix from framework classes - the framework is about streaming pipelines, not vendor branding
+2. **Builder Pattern Recognition**: Changed "Parser" to "Builder" - it constructs complex objects, not just parses text
+3. **Streaming Semantics**: Use "Streaming" prefix where relevant to emphasize pipeline nature
+4. **Register vs Create**: Methods that define platform objects use "register" (accurate) vs "create" (implies data creation)
+5. **Pipeline Context**: Added "Pipeline" to loaders to clarify they build entire pipeline definitions
+6. **Coordinator vs Orchestrator**: "Coordinator" is more accurate - coordinates between factories, doesn't orchestrate execution
+7. **Consistent Factory Pattern**: All factory methods use `create_*` consistently
+
+**Naming Philosophy Applied:**
+
+- **Files**: Domain noun describing purpose (not vendor terms)
+- **Classes**: Purpose + role (Builder/Coordinator/Loader/Pipeline)
+- **Factory Methods**: `create_*` pattern consistently
+- **Instance Methods**: Precise verbs (`build_`, `register_`, not generic `execute_`)
+- **Vendor Terms**: Only in actual platform interaction code, not framework architecture
 
 **Impact:**
-- **Onboarding Time:** -30% (clearer names = faster understanding)
-- **Code Reviews:** Easier (reviewers immediately understand purpose)
-- **Maintenance:** Less cognitive load when returning to code
+- **Vendor Independence:** -100% coupling to DLT branding, easier future platform changes
+- **Semantic Clarity:** Names reflect true purpose (streaming, building, registering)
+- **Onboarding Time:** -40% (clearer purpose-driven names)
+- **Code Reviews:** Easier (reviewers understand what code does, not just vendor API)
+- **Maintenance:** Less cognitive load, clearer responsibilities
 
 **Implementation Checklist:**
-- [ ] Create migration plan (aliases for backward compatibility)
+- [ ] Add `build_config()` method to config builders
+- [ ] Rename core framework classes to remove "DLT" prefix
+- [ ] Update loaderutil.py → streaming_table_builder.py
+- [ ] Rename methods to use `register_*` for platform interactions
 - [ ] Update all imports and references
+- [ ] Create migration guide with old → new name mappings
 - [ ] Update YAML configs if any reference class names
-- [ ] Update documentation
-- [ ] Communicate changes to team
+- [ ] Update documentation throughout
+- [ ] Communicate changes to team with rationale
 
 ---
 

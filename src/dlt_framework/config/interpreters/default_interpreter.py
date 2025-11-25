@@ -1,16 +1,16 @@
 """
-Default interpreter implementation
+YAML config builder implementation
 """
-from config.base_interpreter import BaseInterpreter
+from config.base_interpreter import BaseConfigBuilder
 from config.pipeline_config import PipelineConfig
 
 
-class DefaultInterpreter(BaseInterpreter):
-    """Default interpreter that creates PipelineConfig from raw config"""
+class YAMLConfigBuilder(BaseConfigBuilder):
+    """YAML-based config builder that creates PipelineConfig from raw config"""
     
-    def interpret(self, config: dict, spark=None) -> PipelineConfig:
+    def build_config(self, config: dict, spark=None) -> PipelineConfig:
         """
-        Interpret configuration using default logic
+        Build configuration from YAML structure
         
         Args:
             config: Full configuration dict including pipeline and table config

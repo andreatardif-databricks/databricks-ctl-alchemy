@@ -1,23 +1,23 @@
 """
-Base interpreter abstract class
+Base config builder abstract class
 """
 from abc import ABC, abstractmethod
 from config.pipeline_config import PipelineConfig
 
 
-class BaseInterpreter(ABC):
-    """Abstract base class for configuration interpreters"""
+class BaseConfigBuilder(ABC):
+    """Abstract base class for configuration builders"""
     
     @abstractmethod
-    def interpret(self, config: dict, spark=None) -> PipelineConfig:
+    def build_config(self, config: dict, spark=None) -> PipelineConfig:
         """
-        Interpret and normalize configuration
+        Build and normalize pipeline configuration
         
         Args:
             config: Raw configuration dict from YAML
             spark: SparkSession instance
             
         Returns:
-            Interpreted PipelineConfig object with normalized structure
+            Built PipelineConfig object with normalized structure
         """
         pass

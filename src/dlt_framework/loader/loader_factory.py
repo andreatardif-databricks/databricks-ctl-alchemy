@@ -7,9 +7,9 @@ from loader.loaders.append_loader import AppendLoader
 from config.pipeline_config import PipelineConfig
 
 
-def create_loader(config: PipelineConfig) -> BaseLoader:
+def create_pipeline_loader(config: PipelineConfig) -> BaseLoader:
     """
-    Create a loader based on configuration
+    Create a pipeline loader based on configuration
     
     Args:
         config: PipelineConfig object containing loader type

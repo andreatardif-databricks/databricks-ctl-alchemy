@@ -2,22 +2,22 @@
 Factory for creating transformer instances
 """
 from transformer.base_transformer import BaseTransformer
-from transformer.transformerrunner import TransformerRunner
+from transformer.transformer_pipeline import TransformerPipeline
 from transformer.transformers.time_append_transformer import TimeAppendTransformer
 from config.pipeline_config import PipelineConfig
 from typing import List, Union
 
 
-def create_transformers(transformer_list: List[str], config: PipelineConfig) -> Union[BaseTransformer, None]:
+def create_transformer_pipeline(transformer_list: List[str], config: PipelineConfig) -> Union[BaseTransformer, None]:
     """
-    Create transformer instances based on list of transformer names
+    Create transformer pipeline from list of transformer names
     
     Args:
         transformer_list: List of transformer names (strings)
         config: PipelineConfig object
         
     Returns:
-        Single BaseTransformer, TransformerRunner for multiple, or None if empty
+        Single BaseTransformer, TransformerPipeline for multiple, or None if empty
     """
     if not transformer_list:
         return None
@@ -42,8 +42,8 @@ def create_transformers(transformer_list: List[str], config: PipelineConfig) -> 
     elif len(transformers) == 1:
         return transformers[0]
     else:
-        # Multiple transformers - use TransformerRunner
-        runner = TransformerRunner()
+        # Multiple transformers - use TransformerPipeline
+        pipeline = TransformerPipeline()
         for transformer in transformers:
-            runner.add_transformer(transformer)
-        return runner
+            pipeline.add_transformer(transformer)
+        return pipeline

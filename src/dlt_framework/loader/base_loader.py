@@ -21,9 +21,9 @@ class BaseLoader(ABC):
         pass
     
     @abstractmethod
-    def load(self, reader: BaseReader, transformer: BaseTransformer):
+    def build_and_register(self, reader: BaseReader, transformer: BaseTransformer):
         """
-        Load data using reader and optional transformer
+        Build and register streaming tables using reader and optional transformer
         
         Args:
             reader: Reader instance to get data
