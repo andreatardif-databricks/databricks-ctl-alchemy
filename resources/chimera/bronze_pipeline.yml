@@ -17,7 +17,7 @@ resources:
             mode: ENHANCED
       libraries:
         - file:
-            path: ${workspace.file_path}/src/dlt_framework/main.py
+            path: ${workspace.file_path}/src/dlt_framework/pipeline_entry.py
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass config path to DLT framework

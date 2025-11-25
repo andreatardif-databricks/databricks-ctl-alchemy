@@ -30,19 +30,19 @@ class StreamingPipelineCoordinator:
         """Execute the complete pipeline flow"""
         print("Building pipeline configuration...")
         config_builder = create_config_builder(self.config)
-        pipeline_config = config_builder.build_config()
+        pipeline_config = config_builder.build_config(self.config, self.spark)
         
         print("Initializing data reader...")
-        reader = create_reader(pipeline_config, self.spark)
+        reader = create_reader(pipeline_config)
         
         print("Creating transformer pipeline...")
-        transformer = create_transformer_pipeline(pipeline_config, reader)
+        transformer = create_transformer_pipeline(pipeline_config.transformers, pipeline_config)
         
         print("Initializing pipeline loader...")
-        loader = create_pipeline_loader(pipeline_config, transformer)
+        loader = create_pipeline_loader(pipeline_config)
         
         print("Building and registering streaming tables...")
-        loader.build_and_register()
+        loader.build_and_register(reader, transformer)
         
         print("Pipeline execution complete!")
         return loader
