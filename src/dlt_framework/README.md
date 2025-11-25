@@ -93,35 +93,6 @@ class KafkaReader(BaseReader):
 
 ---
 
-### Why This is Revolutionary
-
-#### Before: Adding a New Data Source (Wakanda Style)
-
-**Timeline:**
-- **Week 1:** Spend 2 days understanding 300-line method
-- **Week 2:** Add 40 lines for Azure Blob Storage
-- **Week 3:** Code review finds you broke incremental loading
-- **Week 4:** Fix bug, retest S3, JDBC, and Azure
-- **Week 5:** Deploy, get alerts that JDBC is slow
-- **Week 6:** Rollback, debug, fix
-- **Result:** 6 weeks, 3 bugs, 1 rollback, exhausted team
-
-#### After: Adding a New Data Source (DLT Framework)
-
-**Timeline:**
-- **Day 1:** Create `azure_blob_reader.py` (30 lines)
-- **Day 2:** Add one line to `reader_factory.py`
-- **Day 3:** Write unit tests for just your reader
-- **Day 4:** Code review (reviewers see 30 lines only)
-- **Day 5:** Deploy, zero impact on existing readers
-- **Result:** 1 week, zero bugs, zero rollbacks, happy team
-
-**The Difference?**
-- **Wakanda:** Everything is **coupled** (tangled together like spaghetti)
-- **DLT Framework:** Everything is **decoupled** (like LEGO bricks you can add/remove)
-
----
-
 ### The "Aha!" Moment
 
 Here's when it clicks: Imagine you have 10 data sources now (S3, JDBC, Kafka, Azure, Snowflake, etc.).
