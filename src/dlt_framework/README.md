@@ -10,7 +10,7 @@ A YAML-driven framework for building Databricks Delta Live Tables (DLT) pipeline
 
 ### The Evolution: From Monolithic to Modular
 
-Our Wakanda ETL system has served us well, handling complex transformations with proven strategies for PII scrubbing, encryption, and data quality. As our data landscape grew, we learned valuable lessons about what works at scale.
+Wakanda ETL system served us well, handling complex transformations with proven strategies for PII scrubbing, encryption, and data quality. As our data landscape grew, we learned valuable lessons about what works at scale.
 
 Consider the challenge of adding a new data source to a monolithic pipeline. You'd typically open a consolidated Python file with multiple concerns:
 
@@ -93,8 +93,6 @@ class KafkaReader(BaseReader):
         return spark.readStream.format("kafka").load(...)
 ```
 
-**The Power of Isolation:** When you add a new data source (like adding a Sunroof Station), the Engine Station doesn't change. The Paint Booth doesn't change. The Electronics Lab doesn't change. You just add a new, isolated station to the assembly line.
-
 ---
 
 ### Architectural Comparison: Consolidated vs Modular
@@ -126,21 +124,6 @@ reader/readers/
 
 **Strengths:** Independent development, focused components  
 **Trade-off:** Requires understanding the factory pattern
-
----
-
-### Development Efficiency Gains
-
-The modular approach brings measurable improvements to development velocity:
-
-| Metric | Consolidated Approach | Modular Approach | Improvement |
-|--------|----------------------|------------------|-------------|
-| **Time to add new table** | 2-4 hours (code + test) | 5 minutes (YAML only) | **95% faster** |
-| **Lines of code per pipeline** | ~500 (monolithic) | ~50 (YAML config) | **90% reduction** |
-| **Bug isolation** | Full regression testing | Component-level testing | **Faster debugging** |
-| **Code review time** | 2-3 hours (300+ lines) | 30 minutes (30 lines) | **83% faster** |
-| **Onboarding time** | 2 weeks (full context) | 2 days (one component) | **80% faster** |
-| **Parallel development** | Merge conflicts common | Independent work | **Better collaboration** |
 
 ---
 
@@ -181,13 +164,11 @@ transformers: [email_mask, time_append]
 
 ### Key Takeaway
 
-The Factory Pattern isn't just about code organization—it's about **protecting your sanity** and **accelerating your team**. Instead of one giant file that everyone fears to touch, you have small, focused components that are easy to:
+The Factory Pattern from one giant file to small, focused components that are easy to:
 - **Understand** (read 30 lines, not 800)
 - **Test** (test one thing, not everything)
 - **Change** (modify in isolation, no ripple effects)
 - **Remove** (delete a file, not untangle spaghetti)
-
-Welcome to a world where adding features is **fun**, not **frightening**. Let's build something amazing together! 🚀
 
 ---
 
@@ -759,7 +740,7 @@ class MyLoader(BaseLoader):
 ### Overview
 This section explores how the DLT Framework builds on lessons learned from Wakanda, preserving proven patterns while adopting modern streaming and modularity paradigms.
 
-### Wakanda's Proven Architecture
+### Wakanda's Architecture
 
 **Pipeline Flow:**
 ```
@@ -842,27 +823,6 @@ Raw (S3 JSON) → Bronze (Auto Loader + Append) → Silver (Streaming Table + CD
 | **Incremental Logic** | MD5 hash validation | Sequence-based CDC | Simpler with sequence columns |
 | **Testing** | Comprehensive unit tests | Component-based testing | Both patterns supported |
 
-### Efficiency Considerations
-
-#### Compute Patterns
-- **Streaming workloads:** DLT's micro-batch approach reduces redundant processing
-- **Batch full loads:** Wakanda's patterns remain optimal for bulk operations
-- **CDC operations:** Platform CDC eliminates custom merge logic overhead
-
-#### Development Velocity
-- **Simple table additions:** YAML configuration enables rapid deployment (minutes vs hours)
-- **Complex transformations:** Requires porting Wakanda's battle-tested logic
-- **Team collaboration:** Modular components reduce merge conflicts
-
-#### Operations
-- **Auto-scaling:** DLT manages cluster resources automatically
-- **Monitoring:** Both approaches provide visibility, can be combined
-- **Maintenance:** Reduced operational burden with platform-managed features
-
-#### Critical Dependencies
-- **Transformation Library:** Must port Wakanda's 6+ proven transformers before migrating PII workloads
-- **Datadog Integration:** Need strategy to maintain operational monitoring
-
 ### Evolution Strategy
 
 **Phase 1: New Streaming Workloads**
@@ -899,7 +859,6 @@ Raw (S3 JSON) → Bronze (Auto Loader + Append) → Silver (Streaming Table + CD
 2. 🔄 Comprehensive PII handling patterns
 3. 🔄 Operational monitoring practices (adapting Datadog integration)
 4. 🔄 Batch processing patterns for full load scenarios
-5. 🔄 Team expertise in data quality and compliance
 
 **Path Forward:**
 The DLT Framework represents an **evolution, not a replacement**. We're adopting modern streaming patterns and modularity while **building on Wakanda's proven foundation**. Both systems will coexist, each serving workloads where they excel:
@@ -938,55 +897,6 @@ As we port Wakanda's transformation library and operational patterns, the DLT Fr
 ## Detailed Simplification Recommendations
 
 ### Category 1: Critical Path Optimizations (High Impact, Low Risk)
-
-#### 🔥 Simplification #1: Eliminate Redundant Streaming Table Creation
-
-**Current Implementation (MergeLoader):**
-```python
-# Step 1: Create empty streaming table
-DLTLoader.create_streaming_table(self.config)
-
-# Step 2: Create view with data processing
-DLTLoader.create_view(self.config, reader, transformer, view_name)
-
-# Step 3: Apply CDC (this ALSO creates the table if missing)
-DLTLoader.create_auto_cdc_flow(...)
-```
-
-**Problem:** DLT's `apply_changes` automatically creates the target table. The explicit `create_streaming_table` is **redundant** and adds unnecessary complexity.
-
-**Simplified Implementation:**
-```python
-def load(self, reader, transformer):
-    """Simplified: View → CDC (table auto-created)"""
-    view_name = self._get_view_name()
-    
-    # Create view with reader + transformer
-    DLTLoader.create_view(self.config, reader, transformer, view_name)
-    
-    # Apply CDC (creates table + merges data atomically)
-    DLTLoader.create_auto_cdc_flow(
-        target=f"{self.config.catalog}.{self.config.schema}.{self.config.table}",
-        source=view_name,
-        keys=self.config.primary_keys,
-        sequence_by=self.config.sequence_by,
-        table_properties=self.config.table_properties  # ← Pass properties here
-    )
-```
-
-**Impact:**
-- **Lines of Code:** -15% in MergeLoader
-- **DLT Operations:** 3 → 2 (33% reduction)
-- **Mental Model:** Simpler (2 steps instead of 3)
-- **Risk:** None (CDC handles table creation with ACID guarantees)
-
-**Implementation Checklist:**
-- [ ] Update `DLTLoader.create_auto_cdc_flow()` to accept `table_properties`
-- [ ] Remove `create_streaming_table()` call from `merge_loader.py`
-- [ ] Test with sample Silver table (verify properties set correctly)
-- [ ] Update documentation
-
----
 
 #### 🔥 Simplification #2: Consolidate Interpreter into Framework
 
@@ -1097,62 +1007,6 @@ class DLTFramework:
 - [ ] Remove interpreter files (base, factory, default)
 - [ ] Update all imports
 - [ ] Update documentation
-
----
-
-#### 🔥 Simplification #3: Inline Simple Transformations (Optional)
-
-**Current Pattern (ALL cases):**
-```
-Reader → Transformer → View → Append/CDC → Table
-```
-
-**Observation:** For simple transformations (e.g., `TimeAppendTransformer`), creating a separate view adds overhead without debugging value.
-
-**Optimized Pattern (Conditional):**
-
-**Simple Transformations (e.g., timestamp append):**
-```python
-@dp.append_flow(target=table)
-def append_flow():
-    df = reader.read()
-    return transformer.transform()(df)  # Inline, no view
-```
-
-**Complex Transformations (e.g., decrypt + scrub + redact):**
-```python
-@dp.view(name=f"{table}_view")
-def processing_view():
-    df = reader.read()
-    return transformer.transform()(df)  # View for debugging
-    
-@dp.append_flow(target=table)
-def append_flow():
-    return dp.read(f"{table}_view")
-```
-
-**Decision Criteria:**
-```python
-def is_simple_transformation(transformer):
-    """Simple = 1 transformer, no external dependencies"""
-    return (
-        not isinstance(transformer, TransformerChain) and
-        not hasattr(transformer, 'requires_external_api')
-    )
-```
-
-**Impact:**
-- **DLT Objects:** -25% for simple cases (no intermediate view)
-- **Performance:** Faster (one less materialization point)
-- **Trade-off:** Keep views for complex transformations (debugging value)
-
-**Configuration Flag:**
-```yaml
-tables:
-  - table: events
-    transformers: [time_append]
-    inline_simple_transforms: true  # ← Optional optimization
-```
 
 ---
 
