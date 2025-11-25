@@ -540,16 +540,16 @@ The Bronze layer typically handles raw data ingestion. It reads files from cloud
 ```mermaid
 graph LR
     subgraph Source
-        S3[S3 Bucket<br/>JSON Files]
+        S3["S3 Bucket<br/>JSON Files"]
     end
 
     subgraph DLT_Framework
-        Reader[JSON Reader<br/>(Auto Loader)]
-        Loader[Append Loader]
+        Reader["JSON Reader<br/>(Auto Loader)"]
+        Loader["Append Loader"]
     end
 
     subgraph Destination
-        Bronze[Bronze Table<br/>(Streaming)]
+        Bronze["Bronze Table<br/>(Streaming)"]
     end
 
     S3 -->|Stream| Reader
@@ -569,22 +569,22 @@ The Silver layer handles data cleaning, deduplication, and applying Change Data 
 ```mermaid
 graph LR
     subgraph Source
-        Bronze[Bronze Table]
+        Bronze["Bronze Table"]
     end
 
     subgraph DLT_Framework
-        Reader[Streaming Table Reader]
-        Transformer[Transformers<br/>(Clean/Timestamp)]
-        Loader[Merge Loader]
+        Reader["Streaming Table Reader"]
+        Transformer["Transformers<br/>(Clean/Timestamp)"]
+        Loader["Merge Loader"]
     end
 
     subgraph DLT_Internal
-        View[Internal View]
-        CDC[CDC Flow<br/>(apply_changes)]
+        View["Internal View"]
+        CDC["CDC Flow<br/>(apply_changes)"]
     end
 
     subgraph Destination
-        Silver[Silver Table]
+        Silver["Silver Table"]
     end
 
     Bronze -->|Stream| Reader
