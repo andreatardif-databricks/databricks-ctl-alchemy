@@ -3,8 +3,8 @@
 # Source: s3://redpanda-ingest-raw/public/callers
 
 pipeline:
-  catalog: ctl_dev_silver
-  schema: chimeradb
+  # catalog: ctl_dev_silver
+  # schema: chimeradb
   
   # Table template for bronze layer tables
   table_template: &table_template
