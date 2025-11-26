@@ -1,44 +1,70 @@
-name: Deploy Databricks Bundle with Datadog Tracking
+# name: Deploy Databricks Bundle with Datadog Tracking
 
-on:
-  push:
-    branches:
-      - feat/datadog_integration
-  pull_request:
-    branches:
-      - feat/datadog_integration
-  workflow_dispatch:
+# on:
+#   push:
+#     branches:
+#       - feat/datadog_integration
+#   pull_request:
+#     branches:
+#       - feat/datadog_integration
+#   workflow_dispatch:
 
-jobs:
-  deploy-and-track:
-    runs-on: ubuntu-latest
-    environment: ctl-databricks/ctl-external-contractors
-    env:
-      DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
-      DD_SERVICE: databricks-external-contractors
-      DD_ENV: dev
-      DD_VERSION: ${{ github.sha }}
+# jobs:
+#   deploy-and-track:
+#     runs-on: ubuntu-latest
+#     environment: ctl-databricks/ctl-external-contractors
+#     env:
+#       DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+#       DD_SERVICE: databricks-external-contractors
+#       DD_ENV: dev
+#       DD_VERSION: ${{ github.sha }}
 
-    steps:
-      - name: Trigger reusable deployment job
-        uses: ./.github/workflows/reusable-deploy.yml
-        with:
-          environment: ctl-external-contractors
-          dab_target: external-contractors
-          aws_region: us-east-1
-          github_environment: ctl-databricks/ctl-external-contractors
-        secrets: inherit
+#     steps:
+#       - name: Trigger reusable deployment job
+#         uses: ./.github/workflows/reusable-deploy.yml
+#         with:
+#           environment: ctl-external-contractors
+#           dab_target: external-contractors
+#           aws_region: us-east-1
+#           github_environment: ctl-databricks/ctl-external-contractors
+#         secrets: inherit
 
-      - name: Notify Datadog of deployment
-        if: success()
-        run: |
-          curl -X POST "https://api.datadoghq.com/api/v2/apm/deployment" \
-            -H "Content-Type: application/json" \
-            -H "DD-API-KEY: $DD_API_KEY" \
-            -d '{
-              "service": "'"${DD_SERVICE}"'",
-              "env": "'"${DD_ENV}"'",
-              "version": "'"${DD_VERSION}"'",
-              "repository_url": "'"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"'",
-              "commit_sha": "'"${DD_VERSION}"'"
-            }'
+#       - name: Notify Datadog of deployment
+#         if: success()
+#         run: |
+#           curl -X POST "https://api.datadoghq.com/api/v2/apm/deployment" \
+#             -H "Content-Type: application/json" \
+#             -H "DD-API-KEY: $DD_API_KEY" \
+#             -d '{
+#               "service": "'"${DD_SERVICE}"'",
+#               "env": "'"${DD_ENV}"'",
+#               "version": "'"${DD_VERSION}"'",
+#               "repository_url": "'"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"'",
+#               "commit_sha": "'"${DD_VERSION}"'"
+#             }'
+
+schema-version: v2.2
+dd-service: my-unmonitored-cron-job
+team: data-eng@crisistextline.org
+lifecycle: dev
+application: shopping-app
+description: Important cron job for Shopist backend
+tier: "2"
+type: web
+contacts:
+  - type: slack
+    contact: https://datadogincidents.slack.com/archives/C0123456789
+links:
+  - name: Common Operations
+    type: runbook
+    url: https://datadoghq.atlassian.net/wiki/spaces/OPS/pages/123456789/Common+Operations
+  - name: Disabling Deployments
+    type: runbook
+    url: https://datadoghq.atlassian.net/wiki/spaces/OPS/pages/987654321/Disabling+Deployments
+tags:
+  - cron
+  - backend
+  - shopist
+integrations:
+  pagerduty:
+    service-url: https://datadog.pagerduty.com/service-directory/ABC123XYZ
