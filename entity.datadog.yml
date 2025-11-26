@@ -44,27 +44,21 @@
 #             }'
 
 schema-version: v2.2
-dd-service: my-unmonitored-cron-job
-team: data-eng@crisistextline.org
-lifecycle: dev
-application: shopping-app
-description: Important cron job for Shopist backend
-tier: "2"
+dd-service: alchemy-api
+team: DevEx
+lifecycle: production
+application: alchemy
+description: Secure data processing API for external contractor workflows
+tier: "1"
 type: web
 contacts:
   - type: slack
-    contact: https://datadogincidents.slack.com/archives/C0123456789
+    contact: https://crisistextline.slack.com/archives/CXXXXXXX
 links:
-  - name: Common Operations
-    type: runbook
-    url: https://datadoghq.atlassian.net/wiki/spaces/OPS/pages/123456789/Common+Operations
-  - name: Disabling Deployments
-    type: runbook
-    url: https://datadoghq.atlassian.net/wiki/spaces/OPS/pages/987654321/Disabling+Deployments
+  - name: Alchemy Repository
+    type: repo
+    url: https://github.com/CrisisTextLine/alchemy
 tags:
-  - cron
-  - backend
-  - shopist
-integrations:
-  pagerduty:
-    service-url: https://datadog.pagerduty.com/service-directory/ABC123XYZ
+  - python
+  - api
+  - external-contractors
