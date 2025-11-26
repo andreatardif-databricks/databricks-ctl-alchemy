@@ -5,6 +5,7 @@ on:
     branches:
       - feat/datadog_integration
 
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
