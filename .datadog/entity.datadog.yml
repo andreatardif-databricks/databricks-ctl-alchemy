@@ -45,8 +45,8 @@
 
 schema-version: v2.2
 dd-service: alchemy-api
-team: DevEx
-lifecycle: production
+team: data-eng@crisistextline.org
+lifecycle: dev
 application: alchemy
 description: Secure data processing API for external contractor workflows
 tier: "1"
