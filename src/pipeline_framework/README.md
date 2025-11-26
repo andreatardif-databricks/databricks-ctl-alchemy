@@ -214,7 +214,7 @@ This means you get the best of both worlds: simple sequential framework code for
 ## Folder Structure
 
 ```
-dlt_framework/
+pipeline_framework/
 ├── pipeline_entry.py                # Entry point - loads YAML and creates table configs
 ├── pipeline_coordinator.py          # StreamingPipelineCoordinator - orchestrates pipeline
 │
@@ -549,7 +549,7 @@ graph LR
         S3["S3 Bucket<br/>JSON Files"]
     end
 
-    subgraph DLT_Framework
+    subgraph Pipeline_Framework
         Reader["JSON Reader<br/>(Auto Loader)"]
         Loader["Append Loader"]
     end
@@ -578,7 +578,7 @@ graph LR
         Bronze["Bronze Table"]
     end
 
-    subgraph DLT_Framework
+    subgraph Pipeline_Framework
         Reader["Streaming Table Reader"]
         Transformer["Transformers<br/>(Clean/Timestamp)"]
         Loader["Merge Loader"]
@@ -629,7 +629,7 @@ resources:
       name: my_pipeline
       libraries:
         - notebook:
-            path: src/dlt_framework/pipeline_entry.py
+            path: src/pipeline_framework/pipeline_entry.py
       configuration:
         config_path: yaml/my_pipeline.yml
 ```

@@ -17,11 +17,11 @@ resources:
             mode: ENHANCED
       libraries:
         - file:
-            path: ${workspace.file_path}/src/dlt_framework/pipeline_entry.py
+            path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
       configuration:
         bundle.sourcePath: ${workspace.file_path}
-        # Pass config path to DLT framework
-        config_path: ${workspace.file_path}/src/dlt_framework/yaml/chimera/silver.yml
+        # Pass config path to pipeline framework
+        config_path: ${workspace.file_path}/src/pipeline_framework/yaml/chimera/silver.yml
       permissions:
         - level: CAN_MANAGE
           group_name: databricks-ctl-dev-us-east-1-data-eng
