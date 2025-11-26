@@ -51,9 +51,6 @@ application: alchemy
 description: Secure data processing API for external contractor workflows
 tier: "1"
 type: web
-contacts:
-  - type: slack
-    contact: https://crisistextline.slack.com/archives/CXXXXXXX
 links:
   - name: Alchemy Repository
     type: repo
