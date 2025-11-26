@@ -1,0 +1,36 @@
+targets:
+  stg:
+    mode: production
+    workspace:
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      root_path: /Workspace/Shared/DABs/${bundle.name}
+    run_as:
+      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    permissions:
+      - group_name: users
+        level: CAN_MANAGE
+    resources:
+      pipelines:
+        chimeradb_bronze_dlt_pipeline:
+          permissions:
+            - level: CAN_MANAGE
+              group_name: users
+            - level: CAN_RUN
+              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+        chimeradb_silver_dlt_pipeline:
+          permissions:
+            - level: CAN_MANAGE
+              group_name: users
+            - level: CAN_RUN
+              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+      jobs:
+        chimeradb_etl_job:
+          permissions:
+            - level: CAN_MANAGE_RUN
+              group_name: users
+            - level: CAN_MANAGE_RUN
+              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    presets:
+      artifacts_dynamic_version: true
+      name_prefix: '[stg]'
+

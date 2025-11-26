@@ -4,7 +4,7 @@ resources:
     chimeradb_silver_dlt_pipeline:
       name: chimeradb-silver-dlt-pipeline
       # Silver layer pipeline
-      catalog: ctl_dev_silver
+      catalog: ctl_${bundle.target}_silver
       schema: chimeradb
       serverless: false
       edition: ADVANCED
@@ -22,8 +22,3 @@ resources:
         bundle.sourcePath: ${workspace.file_path}
         # Pass config path to pipeline framework
         config_path: ${workspace.file_path}/src/pipeline_framework/yaml/chimera/silver.yml
-      permissions:
-        - level: CAN_MANAGE
-          group_name: databricks-ctl-dev-us-east-1-data-eng
-        - level: CAN_RUN
-          service_principal_name: 97658637-38e6-4dd8-a891-af56d1c3c91c

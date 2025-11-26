@@ -4,7 +4,7 @@ resources:
     chimeradb_bronze_dlt_pipeline:
       name: chimeradb-bronze-dlt-pipeline
       # DLT pipelines can specify catalog/schema at pipeline level
-      catalog: ctl_dev_bronze
+      catalog: ctl_${bundle.target}_bronze
       schema: chimeradb
       serverless: false
       edition: ADVANCED
@@ -22,9 +22,4 @@ resources:
         bundle.sourcePath: ${workspace.file_path}
         # Pass config path to pipeline framework
         config_path: ${workspace.file_path}/src/pipeline_framework/yaml/chimera/bronze.yml
-      permissions:
-        - level: CAN_MANAGE
-          group_name: databricks-ctl-dev-us-east-1-data-eng
-        - level: CAN_RUN
-          service_principal_name: 97658637-38e6-4dd8-a891-af56d1c3c91c
       
