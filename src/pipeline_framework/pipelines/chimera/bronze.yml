@@ -3,19 +3,15 @@
 # Source: s3://redpanda-ingest-raw/public/callers
 
 pipeline:
-  # catalog: ctl_dev_silver
+  # catalog: ctl_dev_bronze
   # schema: chimeradb
   
   # Table template for bronze layer tables
   table_template: &table_template
-    interpreter: default
-    reader: streaming_table
-    transformers: [time_append]
-    loader: merge
-    
+    reader: json
+    loader: append
+  
   tables:
     - table: callers
-      source_path: ctl_dev_bronze.chimeradb.callers
-      primary_keys: [id]
-      sequence_by: [enqueue_time]
+      source_path: s3://redpanda-ingest-raw/public/callers
       <<: *table_template

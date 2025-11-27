@@ -3,6 +3,9 @@ name = "alchemy"
 version = "0.0.1"
 authors = [{ name = "aschnorr@crisistextline.org" }]
 requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pyyaml>=6.0.3",
+]
 
 [dependency-groups]
 dev = [

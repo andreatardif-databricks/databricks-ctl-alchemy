@@ -3,8 +3,10 @@ Configuration dataclass for DLT pipeline
 """
 from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional
+import yaml
 from config.specs.kafka_spec import KafkaSpec
 from config.specs.json_spec import JSONSpec
+from config.spec_factory import create_spec
 
 
 @dataclass
@@ -49,6 +51,56 @@ class PipelineConfig:
     # Additional configuration
     metadata: Dict[str, Any] = field(default_factory=dict)
     spark: Optional[Any] = None  # SparkSession
+
+    @classmethod
+    def from_yaml(cls, yaml_path: str, catalog: str = "", schema: str = "", spark: Any = None) -> 'PipelineConfig':
+        """
+        Create PipelineConfig from YAML file.
+        
+        This is the new simplified entry point that replaces the config builder pattern.
+        It directly parses YAML and delegates to spec_factory for source-specific specs.
+        
+        Args:
+            yaml_path: Path to YAML configuration file
+            catalog: Optional catalog name override
+            schema: Optional schema name override
+            spark: Optional SparkSession
+            
+        Returns:
+            PipelineConfig instance with appropriate source_spec populated
+        """
+        with open(yaml_path, 'r') as f:
+            config = yaml.safe_load(f)
+        
+        reader = config.get('reader', '')
+        otherproperties = config.get('otherproperties', {})
+        
+        # Use spec factory to create source-specific spec
+        source_spec = create_spec(reader, otherproperties)
+        
+        # Maintain backward compatibility with old json_spec/kafka_spec fields
+        json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
+        kafka_spec = source_spec if isinstance(source_spec, KafkaSpec) else None
+        
+        return cls(
+            catalog=catalog,
+            schema=schema,
+            table=config.get('table', ''),
+            table_properties=config.get('table_properties', {}),
+            table_schema=config.get('table_schema'),
+            loader=config.get('loader', 'merge'),
+            loader_config=config.get('loader_config', {}),
+            reader=reader,
+            source_path=config.get('source_path', ''),
+            otherproperties=otherproperties,
+            kafka_spec=kafka_spec,
+            json_spec=json_spec,
+            transformers=config.get('transformers', []),
+            primary_keys=config.get('primary_keys', []),
+            sequence_by=config.get('sequence_by', []),
+            metadata=config.get('metadata', {}),
+            spark=spark
+        )
 
     @classmethod
     def from_dict(cls, config: dict, catalog: str = "", schema: str = "", spark: Any = None) -> 'PipelineConfig':

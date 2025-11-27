@@ -252,8 +252,8 @@ pipeline_framework/
 │
 └── yaml/                            # Example configurations
     └── chimera/
-        ├── bronze.yml               # Bronze layer example
-        └── silver.yml               # Silver layer example
+        ├── bronze.yml               # Bronze layer configuration
+        └── silver.yml               # Silver layer configuration
 ```
 
 ## YAML Configuration
@@ -732,6 +732,466 @@ class MyPipelineLoader(BasePipelineLoader):
 - ✅ **Schema Evolution** - Automatic schema inference and evolution
 - ✅ **Transformation Chaining** - Apply multiple transformations in sequence
 - ✅ **Type Safety** - Structured configuration with dataclasses
+
+---
+
+## End-to-End Architecture Flow
+
+This section traces how data flows through the framework from source to destination, using a complete example: reading JSON files from S3 (Bronze layer) and writing to a Silver table with CDC merge operations.
+
+### Use Case: S3 → Bronze → Silver
+
+**Scenario:**
+1. **Bronze Layer**: Read JSON files from S3 bucket, append to Bronze table
+2. **Silver Layer**: Read from Bronze table, transform, merge/upsert to Silver table with CDC
+
+### High-Level Data Flow
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         ENTRY POINT                             │
+│                    pipeline_entry.py                            │
+│  1. Load YAML config                                            │
+│  2. Split into individual table configs                         │
+│  3. Create StreamingPipelineCoordinator per table               │
+└─────────────────────────────────────────────────────────────────┘
+                            │
+                            ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                      ORCHESTRATION                              │
+│                 pipeline_coordinator.py                         │
+│                StreamingPipelineCoordinator                     │
+│  1. Build config   (config module)                              │
+│  2. Create reader  (reader module)                              │
+│  3. Create transformers (transformer module)                    │
+│  4. Create loader  (loader module)                              │
+│  5. Execute: loader.build_and_register(reader, transformer)     │
+└─────────────────────────────────────────────────────────────────┘
+                            │
+         ┌──────────────────┼──────────────────┐
+         │                  │                  │
+         ▼                  ▼                  ▼
+┌────────────────┐  ┌────────────────┐  ┌────────────────┐
+│  CONFIG        │  │  READER        │  │  TRANSFORMER   │
+│  Parse YAML    │  │  Read data     │  │  Transform     │
+│  Build specs   │  │  Return DF     │  │  Add columns   │
+└────────────────┘  └────────────────┘  └────────────────┘
+                            │
+                            ▼
+                   ┌────────────────┐
+                   │  LOADER        │
+                   │  Register      │
+                   │  tables/flows  │
+                   └────────────────┘
+```
+
+---
+
+### Bronze Layer Flow: S3 → Bronze Table
+
+#### Step 1: YAML Configuration
+
+The pipeline begins with a YAML file that serves as the declarative blueprint:
+
+**Location:** `src/pipeline_framework/pipelines/chimera/bronze.yml`
+
+```yaml
+pipeline:
+  # catalog: ctl_dev_bronze  # Injected by Databricks Asset Bundle
+  # schema: chimeradb        # Based on target environment
+  
+  table_template: &table_template
+    reader: json
+    loader: append
+  
+  tables:
+    - table: callers
+      source_path: s3://redpanda-ingest-raw/public/callers
+      <<: *table_template
+```
+
+**Key Points:**
+- YAML anchors (`&table_template`, `<<: *table_template`) enable config reuse
+- `catalog` and `schema` are injected by Databricks Asset Bundle based on environment
+- Each table inherits common settings, reducing duplication
+
+#### Step 2: Entry Point Bootstrap
+
+**File:** `pipeline_entry.py`
+
+The entry point loads configuration and creates isolated execution contexts:
+
+```python
+# 1. Load YAML config
+config = load_yaml_config(config_path)
+
+# 2. Split into individual table configs
+table_configs = create_table_configs(config)
+# Each table gets: {table, source_path, reader, loader, catalog, schema}
+
+# 3. Execute each table's pipeline
+for table_config in table_configs:
+    coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
+    coordinator.run()  # ← Pipeline execution starts here
+```
+
+**Why split tables?** Each table gets independent processing—failures are isolated, and DLT can parallelize execution.
+
+#### Step 3: Orchestration
+
+**File:** `pipeline_coordinator.py`
+
+The coordinator orchestrates factory calls in sequence:
+
+```python
+class StreamingPipelineCoordinator:
+    def run(self):
+        # Build configuration
+        config = PipelineConfig.from_dict(self.config, spark=self.spark)
+        # Result: catalog='ctl_dev_bronze', schema='chimeradb', 
+        #         table='callers', reader='json', loader='append'
+        
+        # Create reader
+        reader = create_reader(config)  # → JSONCloudFilesReader
+        
+        # Create transformer (none for Bronze)
+        transformer = create_transformer_pipeline(config.transformers, config)  # → None
+        
+        # Create loader and execute
+        loader = create_pipeline_loader(config)  # → AppendLoader
+        loader.build_and_register(reader, transformer)
+```
+
+#### Step 4: Configuration Parsing
+
+**File:** `config/pipeline_config.py`
+
+Raw YAML dictionaries become strongly-typed Python objects:
+
+```python
+@dataclass
+class PipelineConfig:
+    table: str
+    catalog: str
+    schema: str
+    reader: str
+    loader: str
+    source_path: str
+    json_spec: Optional[JSONSpec] = None
+    # ... other fields
+    
+    @classmethod
+    def from_dict(cls, config: dict, spark=None) -> 'PipelineConfig':
+        # Extract reader type and create source-specific specs
+        reader = config.get('reader', '')
+        
+        if reader == 'json':
+            json_spec = JSONSpec(options=config.get('otherproperties', {}).get('json', {}).get('options', {}))
+        
+        return cls(
+            table=config['table'],
+            catalog=config.get('catalog', ''),
+            schema=config.get('schema', ''),
+            reader=reader,
+            loader=config.get('loader', 'append'),
+            source_path=config.get('source_path', ''),
+            json_spec=json_spec,
+            spark=spark
+        )
+```
+
+#### Step 5: Reader Creation
+
+**File:** `reader/readers/json_cloudfiles_reader.py`
+
+The reader configures Databricks Auto Loader for efficient S3 ingestion:
+
+```python
+class JSONCloudFilesReader(BaseReader):
+    def read(self) -> DataFrame:
+        spark = self.config.spark
+        
+        # Configure Auto Loader (cloudFiles format)
+        df = (spark.readStream
+              .format("cloudFiles")
+              .option("cloudFiles.format", "json")
+              .option("cloudFiles.schemaLocation", "/tmp/schemas")
+              .load(self.config.source_path))  # s3://redpanda-ingest-raw/public/callers
+        
+        return df  # Streaming DataFrame (not yet executed)
+```
+
+**Key capabilities:**
+- Automatic schema inference and evolution
+- Efficient file tracking (processes new files only)
+- Returns streaming DataFrame (continuous processing)
+
+#### Step 6: Loader Registration
+
+**File:** `loader/loaders/append_loader.py`
+
+The loader registers DLT pipeline definitions (doesn't move data yet):
+
+```python
+class AppendLoader(BaseLoader):
+    def build_and_register(self, reader, transformer):
+        # 1. Register streaming table definition
+        StreamingTableBuilder.register_streaming_table(self.config)
+        
+        # 2. Build append flow
+        StreamingTableBuilder.build_append_flow(self.config, reader, transformer)
+```
+
+**File:** `loader/streaming_table_builder.py`
+
+```python
+class StreamingTableBuilder:
+    @classmethod
+    def register_streaming_table(cls, config: PipelineConfig):
+        # Construct fully qualified table name
+        name = f"{config.catalog}.{config.schema}.{config.table}"
+        # Result: "ctl_dev_bronze.chimeradb.callers"
+        
+        # Register with DLT (doesn't create table yet)
+        dp.create_streaming_table(name=name, table_properties=config.table_properties)
+    
+    @classmethod
+    def build_append_flow(cls, config: PipelineConfig, reader, transformer):
+        target = f"{config.catalog}.{config.schema}.{config.table}"
+        
+        # Define flow that DLT will execute
+        @dp.append_flow(target=target)
+        def append_flow():
+            df = reader.read()  # Read from S3 via Auto Loader
+            if transformer:
+                df = transformer.transform()(df)
+            return df  # DLT appends this to target table
+```
+
+#### Bronze Layer Summary
+
+**What was registered:**
+1. Streaming table: `ctl_dev_bronze.chimeradb.callers`
+2. Append flow: S3 → Auto Loader → Bronze table (continuous append)
+
+**Execution model:**
+- Framework registers definitions with DLT
+- DLT analyzes dependencies and creates execution plan
+- When pipeline runs: Auto Loader monitors S3, processes new files, appends to Bronze table
+- Exactly-once semantics via checkpointing
+
+---
+
+### Silver Layer Flow: Bronze → Silver Table (CDC)
+
+The Silver layer demonstrates more sophisticated patterns: reading from streaming tables, applying transformations, and using CDC for intelligent merges.
+
+#### Step 1: YAML Configuration
+
+**Location:** `src/pipeline_framework/pipelines/chimera/silver.yml`
+
+```yaml
+pipeline:
+  # catalog: ctl_dev_silver  # Environment-specific
+  # schema: chimeradb
+  
+  table_template: &table_template
+    reader: streaming_table  # Read from Bronze table
+    transformers: [time_append]  # Add audit timestamp
+    loader: merge  # CDC merge (not append)
+    
+  tables:
+    - table: callers
+      source_path: ctl_dev_bronze.chimeradb.callers  # Bronze table
+      primary_keys: [id]  # For deduplication
+      sequence_by: [enqueue_time]  # For ordering changes
+      <<: *table_template
+```
+
+**Key differences from Bronze:**
+- `reader: streaming_table` - reads from existing DLT table (not S3)
+- `transformers: [time_append]` - adds `dbx_load_ts` audit column
+- `loader: merge` - uses CDC for intelligent UPSERT (not append-only)
+- `primary_keys` and `sequence_by` - required for CDC logic
+
+#### Step 2-4: Entry Point → Coordinator → Config
+
+Same flow as Bronze, but with different configuration values:
+
+```python
+# Resulting PipelineConfig:
+config = PipelineConfig(
+    catalog='ctl_dev_silver',
+    schema='chimeradb',
+    table='callers',
+    reader='streaming_table',  # Different reader type
+    loader='merge',  # Different loader type
+    source_path='ctl_dev_bronze.chimeradb.callers',
+    transformers=['time_append'],  # Transformations enabled
+    primary_keys=['id'],
+    sequence_by=['enqueue_time']
+)
+```
+
+#### Step 5: Reader Creation
+
+**File:** `reader/readers/streaming_table_reader.py`
+
+Simpler than JSON reader—just reads from existing table:
+
+```python
+class StreamingTableReader(BaseReader):
+    def read(self) -> DataFrame:
+        # Read from Bronze streaming table
+        return self.config.spark.readStream.table(self.config.source_path)
+        # Source: ctl_dev_bronze.chimeradb.callers
+```
+
+#### Step 6: Transformer Creation
+
+**File:** `transformer/transformers/time_append_transformer.py`
+
+Now transformers are active—adds audit timestamp:
+
+```python
+class TimeAppendTransformer(BaseTransformer):
+    def _transform(self, df: DataFrame) -> DataFrame:
+        # Add dbx_load_ts column with current timestamp
+        return df.withColumn("dbx_load_ts", F.current_timestamp())
+```
+
+**Purpose:** Track when each record was processed into Silver layer—essential for troubleshooting and understanding data freshness.
+
+#### Step 7: Loader Registration (CDC Flow)
+
+**File:** `loader/loaders/merge_loader.py`
+
+The merge loader orchestrates a three-step CDC flow:
+
+```python
+class MergeLoader(BaseLoader):
+    def build_and_register(self, reader, transformer):
+        # Construct view name (sanitized)
+        view_name = f"{self.config.table}_view"
+        full_view_name = f"{self.config.catalog}_{self.config.schema}_{view_name}"
+        # Result: "ctl_dev_silver_chimeradb_callers_view"
+        
+        # Step 1: Register target Silver table
+        StreamingTableBuilder.register_streaming_table(self.config)
+        
+        # Step 2: Register view with transformed data
+        StreamingTableBuilder.register_view(self.config, reader, transformer, full_view_name)
+        
+        # Step 3: Register CDC flow (view → Silver table)
+        target_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
+        StreamingTableBuilder.register_cdc_flow(
+            target=target_table,  # ctl_dev_silver.chimeradb.callers
+            source=full_view_name,  # View with transformed data
+            keys=self.config.primary_keys,  # [id]
+            sequence_by=self.config.sequence_by  # [enqueue_time]
+        )
+```
+
+**File:** `loader/streaming_table_builder.py`
+
+```python
+class StreamingTableBuilder:
+    @classmethod
+    def register_view(cls, config, reader, transformer, view_name):
+        # Define view that applies transformations
+        @dp.view(name=view_name)
+        def view():
+            df = reader.read()  # Read from Bronze table
+            if transformer:
+                df = transformer.transform()(df)  # Add dbx_load_ts
+            return df
+    
+    @classmethod
+    def register_cdc_flow(cls, target, source, keys, sequence_by):
+        # Build sequence column
+        if len(sequence_by) == 1:
+            sequence_col = col(sequence_by[0])
+        else:
+            sequence_col = struct(*[col(c) for c in sequence_by])
+        
+        # Register CDC flow with DLT
+        dp.create_auto_cdc_flow(
+            flow_name=f"{target.replace('.', '_')}_cdc_flow",
+            target=target,  # Silver table
+            source=source,  # View with transformed data
+            keys=keys,  # Primary key for deduplication
+            sequence_by=sequence_col  # Order changes (latest wins)
+        )
+```
+
+**How CDC works:**
+- `keys` (primary_keys) - Determines record uniqueness (e.g., `id`)
+- `sequence_by` - Determines order of changes (e.g., `enqueue_time`)
+- DLT automatically handles INSERT, UPDATE, DELETE operations
+- Late-arriving data handled correctly based on sequence column
+- Deduplicates records with same primary key, keeping latest by sequence
+
+#### Silver Layer Summary
+
+**What was registered:**
+1. Streaming table: `ctl_dev_silver.chimeradb.callers`
+2. View: `ctl_dev_silver_chimeradb_callers_view` (Bronze data + transformations)
+3. CDC flow: View → Silver table (intelligent merge/upsert)
+
+**Execution flow:**
+```
+Bronze Table → StreamingTableReader → TimeAppendTransformer → View → CDC → Silver Table
+```
+
+**Result when pipeline runs:**
+- Reads continuously from Bronze table
+- Adds `dbx_load_ts` timestamp column
+- Applies CDC merge logic:
+  - New records (new `id`) → INSERT
+  - Existing records (same `id`, newer `enqueue_time`) → UPDATE
+  - Maintains latest state of each record
+  - No duplicates
+
+---
+
+### Critical Concepts
+
+#### Registration vs Execution
+
+**Framework does NOT execute data operations!**
+
+The framework's job is to **register pipeline definitions** with DLT. DLT then:
+- Analyzes dependencies between tables
+- Creates an execution DAG (Directed Acyclic Graph)
+- Parallelizes independent tables
+- Executes streaming reads, transformations, and writes
+- Manages checkpointing and recovery
+
+**What framework does:**
+- ✅ Registers table definitions
+- ✅ Registers data flows
+- ✅ Defines transformations
+- ❌ Does NOT read/write data
+
+#### Streaming vs Batch
+
+All operations use **streaming semantics**:
+- `spark.readStream` (not `spark.read`)
+- Continuous micro-batch processing
+- Exactly-once processing guarantees
+- Checkpoint-based recovery
+- Automatic handling of late-arriving data
+
+#### Module Responsibilities
+
+| Module | Purpose | Input | Output |
+|--------|---------|-------|--------|
+| **Entry** | Load YAML, split tables | YAML path | Table configs |
+| **Coordinator** | Orchestrate factories | Table config | Executes pipeline |
+| **Config** | Parse YAML → PipelineConfig | YAML dict | Structured config |
+| **Reader** | Connect to sources | PipelineConfig | Streaming DataFrame |
+| **Transformer** | Transform DataFrames | DataFrame | Transformed DataFrame |
+| **Loader** | Register DLT definitions | Reader + Transformer | DLT registrations |
 
 ---
 

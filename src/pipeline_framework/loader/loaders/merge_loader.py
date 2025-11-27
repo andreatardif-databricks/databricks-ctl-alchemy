@@ -39,10 +39,16 @@ class MergeLoader(BaseLoader):
         # Then register a view with the processed data
         StreamingTableBuilder.register_view(self.config, reader, transformer, full_view_name)
         
+        # Construct target table name
+        if self.config.catalog and self.config.schema:
+            target_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
+        else:
+            target_table = self.config.table
+        
         # Finally register CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
         StreamingTableBuilder.register_cdc_flow(
-            target=f"{self.config.catalog}.{self.config.schema}.{self.config.table}",
+            target=target_table,
             source=full_view_name,
             keys=self.config.primary_keys,
             sequence_by=self.config.sequence_by

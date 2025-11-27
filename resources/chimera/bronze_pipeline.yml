@@ -6,7 +6,7 @@ resources:
       # DLT pipelines can specify catalog/schema at pipeline level
       catalog: ctl_${bundle.target}_bronze
       schema: chimeradb
-      serverless: false
+      serverless: true
       edition: ADVANCED
       # clusters:
       #   - label: default
@@ -21,5 +21,5 @@ resources:
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass config path to pipeline framework
-        config_path: ${workspace.file_path}/src/pipeline_framework/yaml/chimera/bronze.yml
+        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/bronze.yml
       
