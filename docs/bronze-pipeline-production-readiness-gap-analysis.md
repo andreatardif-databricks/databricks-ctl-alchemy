@@ -17,7 +17,7 @@ Alchemy's bronze pipeline framework has excellent **modularity and extensibility
 | **Table Metadata Management** | Embedded in YAML | Centralized data assets config | 🔴 **CRITICAL** | ✅ **YES** |
 | **Table Categorization** | DLT auto-optimization | Small/big table manual optimization | 🟢 **LOW** | ❌ **NO** - DLT handles automatically |
 | **Parallel Processing** | DLT DAG-based | Manual ThreadPoolExecutor | 🟢 **LOW** | ❌ **NO** - DLT handles automatically |
-| **VRD Redaction** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** | ✅ **YES** |
+| **VRD (Voluntary Data Removal)** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** | ✅ **YES** |
 | **Operational Monitoring** | None | Deep Datadog integration with metrics | 🔴 **CRITICAL** | ✅ **YES** |
 | **Error Handling** | Basic DLT retry | Comprehensive exception handling + alerting | 🟡 **HIGH** | ✅ **YES** |
 | **Table Categorization & Parallelization** | DLT handles automatically | Manual ThreadPoolExecutor control | 🟢 **MEDIUM** | ❌ **NO** - DLT sufficient |
@@ -362,10 +362,10 @@ resources:
 
 **Implementation Priority:** Foundational
 
-### 1.1 VRD (Voluntary Removal/Redaction) Transformer (🔴 CRITICAL)
+### 1.1 VRD (Voluntary Data Removal) Transformer (🔴 CRITICAL)
 
 **Why VRD at Bronze Layer?**
-VRD filtering must happen **before data enters the system** to comply with GDPR/CCPA "right to be forgotten" requests. If a user requests data deletion, their data should be filtered out during ingestion, not stored and deleted later.
+VRD (Voluntary Data Removal) filtering must happen **before data enters the system** to comply with GDPR/CCPA "right to be forgotten" requests. If a user requests data deletion, their data should be filtered out during ingestion, not stored and deleted later.
 
 **Current State - Alchemy:**
 ```python
@@ -378,7 +378,7 @@ transformers/
 ```python
 class VrdRedactionTransformationStrategy(TransformationStrategy):
     """
-    VRD soft delete strategy - If detect certain keyword then prevent 
+    Voluntary Data Removal (VRD) soft delete strategy - If detect certain keyword then prevent 
     the data from being processed (filtered out before storage)
     """
     def _transform(self, df: DataFrame, table_name: str) -> DataFrame:
