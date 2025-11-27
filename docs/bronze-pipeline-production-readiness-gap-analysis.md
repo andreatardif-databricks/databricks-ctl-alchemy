@@ -20,7 +20,6 @@ Alchemy's bronze pipeline framework has excellent **modularity and extensibility
 | **VRD Redaction** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** |
 | **Operational Monitoring** | None | Deep Datadog integration with metrics | 🔴 **CRITICAL** |
 | **Error Handling** | Basic DLT retry | Comprehensive exception handling + alerting | 🟡 **HIGH** |
-| **Source Format Support** | JSON only | JSON + Parquet | 🟢 **MEDIUM** |
 
 **Out of Scope for Bronze Layer:**
 - ❌ Decryption (happens in Silver layer)
@@ -625,53 +624,7 @@ class AppendPipelineLoader(BasePipelineLoader):
 
 ## 2. HIGH PRIORITY GAPS - Production Enhancement
 
-### 2.1 Parquet Reader Support (🟢 MEDIUM)
-
-**Current State - Alchemy:**
-```python
-# Limited to JSON via Auto Loader
-readers/
-├── json_cloudfiles_reader.py      # S3 JSON via Auto Loader
-└── streaming_table_reader.py      # DLT streaming tables
-```
-
-**Production Standard - Wakanda (Bronze Layer):**
-```python
-# Reads both JSON and Parquet from S3
-if ingest_type == "READ_S3":
-    full_load_files = f"{load_base_path}{table_name}/LOAD*.parquet"
-    source_df = spark.read.parquet(full_load_files).transform(self.with_current_ts())
-```
-
-**Why This Matters for Bronze:**
-- Some CDC tools (like DMS) write Parquet files, not JSON
-- Parquet is more efficient for large initial loads
-- **Low priority** since current sources use JSON
-
-**Recommended Action:**
-```python
-# readers/parquet_cloudfiles_reader.py
-class ParquetCloudFilesReader(BaseReader):
-    """Reads Parquet files from cloud storage using Auto Loader"""
-    
-    def __init__(self, config: PipelineConfig):
-        self.config = config
-        self.source_path = config.source_path
-        self.parquet_spec = config.parquet_spec
-    
-    def read(self) -> DataFrame:
-        return (self.config.spark.readStream
-                .format("cloudFiles")
-                .option("cloudFiles.format", "parquet")
-                .option("cloudFiles.schemaLocation", f"{self.source_path}/_schema")
-                .load(self.source_path))
-```
-
-**Priority:** Week 4-5 (if needed for DMS integration)
-
----
-
-### 2.2 Error Handling & Recovery (🟡 HIGH)
+### 2.1 Error Handling & Recovery (🟡 HIGH)
 
 **Current State - Alchemy:**
 ```python
