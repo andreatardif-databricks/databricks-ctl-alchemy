@@ -15,8 +15,8 @@ Alchemy's bronze pipeline framework has excellent **modularity and extensibility
 |----------|----------------|----------------|----------|----------------------|
 | **Multi-Table Configuration** | Processes 1 table per pipeline | Processes 100+ tables per job | 🔴 **CRITICAL** | ✅ **YES** |
 | **Table Metadata Management** | Embedded in YAML | Centralized data assets config | 🔴 **CRITICAL** | ✅ **YES** |
-| **Table Categorization** | None | Small/big table optimization | 🔴 **CRITICAL** | ✅ **YES** |
-| **Parallel Processing** | DLT DAG only | ThreadPoolExecutor + table categories | 🟡 **HIGH** | ✅ **YES** |
+| **Table Categorization** | DLT auto-optimization | Small/big table manual optimization | 🟢 **LOW** | ❌ **NO** - DLT handles automatically |
+| **Parallel Processing** | DLT DAG-based | Manual ThreadPoolExecutor | 🟢 **LOW** | ❌ **NO** - DLT handles automatically |
 | **VRD Redaction** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** | ✅ **YES** |
 | **Operational Monitoring** | None | Deep Datadog integration with metrics | 🔴 **CRITICAL** | ✅ **YES** |
 | **Error Handling** | Basic DLT retry | Comprehensive exception handling + alerting | 🟡 **HIGH** | ✅ **YES** |
@@ -186,7 +186,6 @@ for category in table_categories.keys():
 │  3. Multi-Table Coordinator                                 │
 │     pipeline_entry.py (Enhanced)                            │
 │     • Load job config + table metadata                      │
-│     • Categorize tables (small/big)                         │
 │     • Create DLT table definitions for ALL tables           │
 │     • DLT handles parallelization automatically             │
 └─────────────────────────────────────────────────────────────┘
@@ -219,14 +218,12 @@ tables:
     source_path: s3://redpanda-ingest-raw/public/conversations
     reader: json
     loader: append
-    big_table: true  # Flag for large tables
   
   messages:
     identity: [id]
     source_path: s3://redpanda-ingest-raw/public/messages
     reader: json
     loader: append
-    big_table: true
 ```
 
 **Step 2: Create Job Configuration**
@@ -244,11 +241,6 @@ job:
     - conversations
     - messages
     # ... add all tables here
-  
-  # Table categorization
-  big_tables:
-    - conversations
-    - messages
   
   # Table metadata source
   table_metadata_config: "config/table_metadata/chimera_bronze_tables.yaml"
@@ -332,12 +324,6 @@ def main(job_config_path: str, spark=None):
     print("Creating table configurations...")
     table_configs = create_table_configs(job_config, table_metadata)
     print(f"Found {len(table_configs)} tables to process")
-    
-    # Log table categories
-    big_tables = [t for t in table_configs if t.get('big_table')]
-    small_tables = [t for t in table_configs if not t.get('big_table')]
-    print(f"  Small tables: {len(small_tables)}")
-    print(f"  Big tables: {len(big_tables)}")
     
     # Execute each table pipeline
     # DLT will handle parallelization automatically based on DAG
@@ -669,7 +655,7 @@ class PipelineErrorHandler:
     def __init__(self, config: PipelineConfig, monitoring: OperationalMetric):
         self.config = config
         self.monitoring = monitoring
-    
+    t
     def execute_with_retry(self, func, max_retries=3):
         """Execute function with exponential backoff"""
         for attempt in range(max_retries):
@@ -691,13 +677,13 @@ class PipelineErrorHandler:
 
 ---
 
-## 3. MEDIUM PRIORITY GAPS - Optimization
+## 3. NOT NEEDED WITH DLT - Wakanda Patterns That DLT Handles Automatically
 
-### 3.1 Table Categorization & Parallelization (🟢 MEDIUM)
+### 3.1 Table Categorization & Parallel Processing (✅ DLT NATIVE)
 
-**Production Standard - Wakanda:**
+**Wakanda's Manual Approach:**
 ```python
-# Categorize tables by size for optimized processing
+# Wakanda manually categorizes tables and controls parallelization
 table_categories = {
     'small_tables': {
         'tables_for_processing': list(set(job_input["tables_for_processing"])
@@ -711,36 +697,102 @@ table_categories = {
     }
 }
 
-# Parallel processing with ThreadPoolExecutor
+# Manual parallelization with ThreadPoolExecutor
 for category in table_categories.keys():
     with ThreadPoolExecutor(max_workers=table_categories[category]['max_workers']) as executor:
-        futures = []
-        for table_name in table_categories[category]['tables_for_processing']:
-            feature = executor.submit(self._create_table, schema, table_name, ...)
-            futures.append(feature)
-        
-        # Wait for completion
+        futures = [executor.submit(self._create_table, schema, table_name, ...)]
         for future in futures:
             future.result()
 ```
 
-**Why This Matters:**
-- **Resource Optimization:** Small tables process quickly in parallel
-- **Cost Control:** Large tables don't overload cluster
-- **SLA Management:** Balance throughput vs resource consumption
+**Why Wakanda Needed This:**
+- **Batch Processing Model:** Each job run processes all tables from scratch
+- **Manual Resource Control:** ThreadPoolExecutor requires explicit worker limits
+- **Protection Against Resource Exhaustion:** Big tables could overwhelm cluster if all run in parallel
+- **No Native DAG:** Had to manually orchestrate execution order and concurrency
 
-**Current Approach - Alchemy:**
-- DLT handles parallelization automatically via DAG
-- No manual control over parallelization strategy
+**Why DLT Doesn't Need This:**
 
-**Recommendation:**
-- **Keep DLT auto-parallelization for most cases**
-- Add optional manual parallelization for edge cases (very large tables)
-- Use Databricks workflows for table-level parallelization if needed
+**1. Automatic DAG-Based Parallelization:**
+```python
+# Alchemy: Register all tables sequentially
+for table_config in table_configs:
+    coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
+    coordinator.run()  # Just registers the table
+
+# DLT automatically:
+# 1. Builds dependency DAG
+# 2. Identifies independent tables
+# 3. Executes them in parallel
+# 4. Respects dependencies (Silver waits for Bronze)
+```
+
+**2. Platform-Managed Resource Optimization:**
+- **Adaptive Execution:** DLT dynamically allocates resources based on workload
+- **Streaming Model:** Continuous processing vs batch-by-batch
+- **Cluster Autoscaling:** Automatically scales up/down based on demand
+- **Smart Scheduling:** DLT optimizes execution plan across all tables
+
+**3. No Manual Worker Management Needed:**
+```
+Wakanda Approach (Manual):
+┌─────────────────────────────────────────────────────┐
+│  Developer manually defines:                         │
+│  • Which tables are "big" vs "small"                 │
+│  • max_workers for each category                     │
+│  • ThreadPoolExecutor coordination                   │
+│  • Error handling for parallel execution             │
+└─────────────────────────────────────────────────────┘
+
+DLT Approach (Automatic):
+┌─────────────────────────────────────────────────────┐
+│  DLT platform automatically:                         │
+│  • Analyzes table dependencies                       │
+│  • Determines optimal parallelization                │
+│  • Manages cluster resources                         │
+│  • Handles failures and retries                      │
+└─────────────────────────────────────────────────────┘
+```
+
+**Real-World Example:**
+```yaml
+# 100 tables defined in config
+tables:
+  - callers        # Small, independent
+  - actors         # Small, independent
+  - messages       # Large, independent
+  - conversations  # Large, independent
+  # ... 96 more tables
+```
+
+**DLT Execution:**
+- All independent tables (Bronze layer) start **in parallel automatically**
+- DLT manages cluster resources to prevent overload
+- No need to pre-categorize as "big" or "small"
+- Autoscaling handles resource needs dynamically
+
+**Conclusion:**
+
+✅ **DO NOT implement manual table categorization**
+- DLT's native parallelization is superior to manual ThreadPoolExecutor
+- Platform handles optimization better than manual configuration
+- Reduces operational complexity and maintenance burden
+- Leverages Databricks' continuous platform improvements
+
+❌ **Remove from implementation plan:**
+- No `big_table` flags needed in config
+- No `parallelism_small_tables` / `parallelism_big_tables` settings
+- No manual ThreadPoolExecutor coordination
+- No table category logic in pipeline code
+
+**Monitoring Recommendation:**
+- Use DLT UI to observe actual parallelization patterns
+- Monitor cluster utilization to validate autoscaling effectiveness
+- If specific tables cause issues, address via DLT table properties (not categorization)
 
 ---
 
-### 3.2 Schema Evolution Control (🟢 MEDIUM)
+### 3.2 Schema Evolution Control (✅ DLT NATIVE)
 
 **Production Standard - Wakanda:**
 ```python
