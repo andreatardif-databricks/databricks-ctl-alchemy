@@ -1,9 +1,5 @@
 # Bronze Pipeline Production Readiness - Gap Analysis
 
-**Date:** November 26, 2025  
-**Scope:** Alchemy Bronze Layer (S3 Raw → Bronze Table Ingestion Only)  
-**Comparison:** Alchemy Bronze Pipeline vs Wakanda Raw-to-Landing Layer  
-**Objective:** Identify production-grade features needed for Bronze layer specifically
 
 ---
 
@@ -818,44 +814,3 @@ source_df.write.option("mergeSchema", "true").mode("overwrite").saveAsTable(targ
 - **Current approach is good for most cases**
 - Add explicit schema control for sensitive tables
 - Add schema validation transformer for critical fields
-
----
-
-## 4. Architecture Comparison Summary
-
-### Wakanda Raw-to-Landing (Batch-Oriented)
-
-**Strengths:**
-- ✅ **8+ proven transformation strategies** (decrypt, scrub, cast, redact, VRD, phone trim)
-- ✅ **Deep operational monitoring** (Datadog metrics, alerting)
-- ✅ **MD5-based data integrity validation**
-- ✅ **Multi-source support** (S3 Parquet, JDBC, Kafka, Salesforce)
-- ✅ **Comprehensive error handling**
-- ✅ **Table categorization** for optimized parallelization
-- ✅ **Explicit schema control**
-- ✅ **Battle-tested at scale** (300-400 lines of proven logic)
-
-**Limitations:**
-- ⚠️ Batch processing (higher latency)
-- ⚠️ Manual parallelization management
-- ⚠️ Monolithic file structure (~300 lines per file)
-
----
-
-### Alchemy Bronze Pipeline (Streaming-First)
-
-**Strengths:**
-- ✅ **Modular factory pattern** (easy to extend)
-- ✅ **YAML-driven configuration** (declarative)
-- ✅ **Streaming-first** (lower latency)
-- ✅ **Platform-native CDC** (DLT apply_changes)
-- ✅ **Auto Loader** (efficient cloud ingestion)
-- ✅ **DLT auto-parallelization** (simpler operations)
-- ✅ **Schema evolution** built-in
-
-**Critical Gaps:**
-- ❌ **Only 1 transformer** (vs Wakanda's 8+)
-- ❌ **No operational monitoring** (no Datadog integration)
-- ❌ **No MD5 validation** (data integrity)
-- ❌ **Limited source support** (only JSON + streaming tables)
-- ❌ **Basic error handling** (no alerting)
