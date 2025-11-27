@@ -154,7 +154,7 @@ for category in table_categories.keys():
 - **DRY Principle:** Table metadata defined once, used everywhere
 - **Operations:** Single job to monitor instead of 100+ jobs
 
-#### Recommended Solution for Alchemy
+#### Proposed Solution for Alchemy
 
 **Architecture:**
 ```
@@ -425,7 +425,7 @@ tables:
       - phone: "F.col('phone').isin(['555-1234', '555-5678'])"
 ```
 
-**Recommended Action:**
+**Proposed Action:**
 ```python
 # transformer/transformers/vrd_transformer.py
 from transformer.base_transformer import BaseTransformer
@@ -558,7 +558,7 @@ oms.send_metrics()  # Push to Datadog
 - **Debugging:** Historical metrics help diagnose issues
 - **Compliance:** Audit trail of data processing
 
-**Recommended Action:**
+**Proposed Action:**
 ```yaml
 Phase 1: Core Monitoring Infrastructure
   - Port OperationalMetric class
@@ -660,7 +660,7 @@ except Exception as e:
 - **Debugging:** Detailed error context for troubleshooting
 - **Operations:** Clear error messages for on-call engineers
 
-**Recommended Action:**
+**Proposed Action:**
 ```python
 # Add error handling wrapper
 class PipelineErrorHandler:
