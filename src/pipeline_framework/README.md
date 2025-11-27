@@ -252,8 +252,8 @@ pipeline_framework/
 │
 └── yaml/                            # Example configurations
     └── chimera/
-        ├── bronze.yml               # Bronze layer example
-        └── silver.yml               # Silver layer example
+        ├── bronze.yml               # Bronze layer configuration
+        └── silver.yml               # Silver layer configuration
 ```
 
 ## YAML Configuration

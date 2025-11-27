@@ -6,7 +6,7 @@ resources:
       # Silver layer pipeline
       catalog: ctl_${bundle.target}_silver
       schema: chimeradb
-      serverless: false
+      serverless: true
       edition: ADVANCED
       # clusters:
       #   - label: default
@@ -21,4 +21,4 @@ resources:
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass config path to pipeline framework
-        config_path: ${workspace.file_path}/src/pipeline_framework/yaml/chimera/silver.yml
+        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/silver.yml

@@ -37,15 +37,17 @@ def create_table_configs(config: dict) -> list:
     
     table_configs = []
     for table in tables:
-        # Create a copy of pipeline config for each table
-        table_pipeline = {
-            'pipeline': {
-                'catalog': pipeline_config.get('catalog'),
-                'schema': pipeline_config.get('schema'),
-                'table': table
-            }
-        }
-        table_configs.append(table_pipeline)
+        # Each table entry in YAML already has all needed config
+        # Just add catalog/schema from pipeline level if they exist
+        table_config = dict(table)  # Make a copy
+        
+        # Add pipeline-level catalog/schema if not already in table config
+        if 'catalog' not in table_config and 'catalog' in pipeline_config:
+            table_config['catalog'] = pipeline_config['catalog']
+        if 'schema' not in table_config and 'schema' in pipeline_config:
+            table_config['schema'] = pipeline_config['schema']
+            
+        table_configs.append(table_config)
     
     return table_configs
 
@@ -62,7 +64,7 @@ def main(config_path: str, spark: SparkSession = None):
     # Execute each table pipeline
     for idx, table_config in enumerate(table_configs):
         print(f"\n=== Processing table {idx + 1}/{len(table_configs)} ===")
-        coordinator = StreamingPipelineCoordinator(table_config, spark)
+        coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
         coordinator.run()
 
 
