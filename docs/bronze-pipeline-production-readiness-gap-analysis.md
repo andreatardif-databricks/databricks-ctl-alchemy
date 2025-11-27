@@ -374,7 +374,7 @@ resources:
 5. **DLT Optimization:** DLT handles parallelization automatically
 6. **Monitoring:** Single job to monitor instead of 100+
 
-**Implementation Priority:** **Week 1-2** (Foundational)
+**Implementation Priority:** Foundational
 
 ### 1.1 VRD (Voluntary Removal/Redaction) Transformer (🔴 CRITICAL)
 
@@ -494,7 +494,7 @@ pipeline:
         - user_id: "F.col('user_id') == F.lit('deleted_user')"
 ```
 
-**Implementation Priority:** **Week 1** (2-3 days)
+**Implementation Priority:** Critical
 - [ ] Create `VRDTransformer` class
 - [ ] Add `vrd_filters` to `PipelineConfig`
 - [ ] Register in `transformer_factory.py`
