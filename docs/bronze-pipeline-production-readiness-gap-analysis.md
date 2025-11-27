@@ -11,15 +11,17 @@ Alchemy's bronze pipeline framework has excellent **modularity and extensibility
 
 ### Key Findings - Bronze Layer Only
 
-| Category | Alchemy Status | Wakanda Status | Priority for Bronze |
-|----------|----------------|----------------|----------|
-| **Multi-Table Configuration** | Processes 1 table per pipeline | Processes 100+ tables per job | 🔴 **CRITICAL** |
-| **Table Metadata Management** | Embedded in YAML | Centralized data assets config | 🔴 **CRITICAL** |
-| **Table Categorization** | None | Small/big table optimization | 🔴 **CRITICAL** |
-| **Parallel Processing** | DLT DAG only | ThreadPoolExecutor + table categories | 🟡 **HIGH** |
-| **VRD Redaction** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** |
-| **Operational Monitoring** | None | Deep Datadog integration with metrics | 🔴 **CRITICAL** |
-| **Error Handling** | Basic DLT retry | Comprehensive exception handling + alerting | 🟡 **HIGH** |
+| Category | Alchemy Status | Wakanda Status | Priority for Bronze | Needs Implementation |
+|----------|----------------|----------------|----------|----------------------|
+| **Multi-Table Configuration** | Processes 1 table per pipeline | Processes 100+ tables per job | 🔴 **CRITICAL** | ✅ **YES** |
+| **Table Metadata Management** | Embedded in YAML | Centralized data assets config | 🔴 **CRITICAL** | ✅ **YES** |
+| **Table Categorization** | None | Small/big table optimization | 🔴 **CRITICAL** | ✅ **YES** |
+| **Parallel Processing** | DLT DAG only | ThreadPoolExecutor + table categories | 🟡 **HIGH** | ✅ **YES** |
+| **VRD Redaction** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** | ✅ **YES** |
+| **Operational Monitoring** | None | Deep Datadog integration with metrics | 🔴 **CRITICAL** | ✅ **YES** |
+| **Error Handling** | Basic DLT retry | Comprehensive exception handling + alerting | 🟡 **HIGH** | ✅ **YES** |
+| **Table Categorization & Parallelization** | DLT handles automatically | Manual ThreadPoolExecutor control | 🟢 **MEDIUM** | ❌ **NO** - DLT sufficient |
+| **Schema Evolution Control** | Auto Loader + DLT built-in | Explicit control per write | 🟢 **MEDIUM** | ❌ **NO** - Current approach good |
 
 **Out of Scope for Bronze Layer:**
 - ❌ Decryption (happens in Silver layer)
