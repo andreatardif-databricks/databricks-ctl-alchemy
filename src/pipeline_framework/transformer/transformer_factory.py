@@ -1,34 +1,38 @@
 """
 Factory for creating transformer instances
 """
+
+from config.pipeline_config import PipelineConfig
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
 from transformer.transformers.time_append_transformer import TimeAppendTransformer
-from config.pipeline_config import PipelineConfig
-from typing import List, Union
+from transformer.transformers.vrd_transformer import VRDTransformer
 
 
-def create_transformer_pipeline(transformer_list: List[str], config: PipelineConfig) -> Union[BaseTransformer, None]:
+def create_transformer_pipeline(
+    transformer_list: list[str], config: PipelineConfig
+) -> BaseTransformer | None:
     """
     Create transformer pipeline from list of transformer names
-    
+
     Args:
         transformer_list: List of transformer names (strings)
         config: PipelineConfig object
-        
+
     Returns:
         Single BaseTransformer, TransformerPipeline for multiple, or None if empty
     """
     if not transformer_list:
         return None
-    
+
     transformers = []
-    
+
     # Map transformer types to classes
     transformer_map = {
         "time_append": TimeAppendTransformer,
+        "vrd_filter": VRDTransformer,
     }
-    
+
     for transformer_name in transformer_list:
         transformer_type = transformer_name
         if transformer_type in transformer_map:
@@ -36,7 +40,7 @@ def create_transformer_pipeline(transformer_list: List[str], config: PipelineCon
             transformers.append(transformer_class(config))
         else:
             raise ValueError(f"Transformer type '{transformer_type}' not found")
-    
+
     if not transformers:
         return None
     elif len(transformers) == 1:
