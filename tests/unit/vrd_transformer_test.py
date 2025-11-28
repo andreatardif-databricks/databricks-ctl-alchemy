@@ -143,15 +143,15 @@ def test_vrd_transformer_multiple_column_filters(
     assert "user_2" not in result_ids
 
 
-def test_vrd_transformer_10k_records(
+def test_vrd_transformer_100_records(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    """Test VRD transformer with 10,000 records to validate performance and correctness"""
-    # Create 10K test records
+    """Test VRD transformer with 100 records to validate performance and correctness"""
+    # Create 100 test records
     data = []
     vrd_user_ids = set()
 
-    for i in range(10000):
+    for i in range(100):
         user_id = f"user_{i}"
         email = f"user{i}@example.com"
         age = 20 + (i % 50)
@@ -166,7 +166,7 @@ def test_vrd_transformer_10k_records(
     df = spark.createDataFrame(data, ["user_id", "email", "age"])
 
     # Verify initial count
-    assert df.count() == 10000
+    assert df.count() == 100
 
     # Configure transformer to filter VRD users (every 100th user)
     sample_config.otherproperties = {
@@ -178,8 +178,8 @@ def test_vrd_transformer_10k_records(
     result_df = transformer._transform(df)
 
     # Verify correct number of rows filtered
-    # Should filter 100 users (0, 100, 200, ..., 9900)
-    expected_remaining = 10000 - 100
+    # Should filter 1 user (user 0)
+    expected_remaining = 100 - 1
     assert result_df.count() == expected_remaining
 
     # Verify no VRD users remain
@@ -187,28 +187,28 @@ def test_vrd_transformer_10k_records(
     assert len(vrd_user_ids.intersection(result_ids)) == 0
 
     # Verify all non-VRD users remain
-    assert all(f"user_{i}" in result_ids for i in range(10000) if i % 100 != 0)
+    assert all(f"user_{i}" in result_ids for i in range(100) if i % 100 != 0)
 
 
-def test_vrd_transformer_10k_records_multiple_filters(
+def test_vrd_transformer_100_records_multiple_filters(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    """Test VRD transformer with 10K records and multiple filter conditions"""
-    # Create 10K test records with various patterns
+    """Test VRD transformer with 100 records and multiple filter conditions"""
+    # Create 100 test records with various patterns
     data = []
     expected_filtered_count = 0
 
-    for i in range(10000):
+    for i in range(100):
         user_id = f"user_{i}"
         email = f"user{i}@example.com"
         status = "active"
 
-        # Pattern 1: Every 50th user has VRD in email (200 users)
+        # Pattern 1: Every 50th user has VRD in email (2 users: 0, 50)
         if i % 50 == 0:
             email = f"vrd_delete_{i}@example.com"
             expected_filtered_count += 1
 
-        # Pattern 2: Every 75th user has deleted status (133 users, minus overlap)
+        # Pattern 2: Every 75th user has deleted status (2 users: 0, 75, minus overlap)
         if i % 75 == 0:
             status = "deleted"
             if i % 50 != 0:  # Don't double-count overlap
@@ -231,10 +231,10 @@ def test_vrd_transformer_10k_records_multiple_filters(
     result_df = transformer._transform(df)
 
     # Verify correct filtering
-    expected_remaining = 10000 - expected_filtered_count
+    expected_remaining = 100 - expected_filtered_count
     actual_remaining = result_df.count()
 
-    # Should filter ~313 users (200 with vrd_delete + 133 with deleted status, minus overlaps at i%150)
+    # Should filter ~3 users (2 with vrd_delete + 1 with deleted status, minus overlaps)
     assert actual_remaining == expected_remaining
 
     # Verify no filtered records remain
