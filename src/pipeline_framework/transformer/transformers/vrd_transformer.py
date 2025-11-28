@@ -4,6 +4,7 @@ VRD (Victory over Raw Data) transformer - filters out rows matching VRD criteria
 
 import logging
 
+import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
 from transformer.base_transformer import BaseTransformer
@@ -58,7 +59,10 @@ class VRDTransformer(BaseTransformer):
 
                 # Apply filter - remove rows matching the expression
                 # Use ~eval to negate the condition (keep rows that DON'T match)
-                df = df.filter(~eval(filter_expr))  # noqa: S307
+                # Provide controlled namespace with only F and df to limit eval scope
+                df = df.filter(
+                    ~eval(filter_expr, {"__builtins__": {}}, {"F": F, "df": df})  # noqa: S307
+                )
 
                 post_count = df.count()
                 logger.info(f"  Removed rows: {pre_count - post_count}")
