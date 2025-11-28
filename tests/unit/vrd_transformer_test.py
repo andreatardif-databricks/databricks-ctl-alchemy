@@ -7,6 +7,7 @@ import os
 import sys
 
 import pytest
+from chispa.dataframe_comparer import assert_df_equality
 from pyspark.sql import SparkSession
 
 # Add pipeline_framework to path for imports
@@ -43,14 +44,14 @@ def test_vrd_transformer_no_filters(spark: SparkSession, sample_config: Pipeline
 
     # Configure transformer with no filters
     sample_config.otherproperties = {}
-    transformer = VRDTransformer(sample_config)
+    transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
     result_df = transformer._transform(df)
 
     # Verify no rows were filtered
     assert result_df.count() == 3
-    assert df.collect() == result_df.collect()
+    assert_df_equality(df, result_df)
 
 
 def test_vrd_transformer_single_value_filter(
@@ -70,14 +71,14 @@ def test_vrd_transformer_single_value_filter(
     sample_config.otherproperties = {
         "vrd_filters": [{"user_id": "F.col('user_id') == F.lit('vrd_delete')"}]
     }
-    transformer = VRDTransformer(sample_config)
+    transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
     result_df = transformer._transform(df)
 
     # Verify one row was filtered out
     assert result_df.count() == 3
-    result_ids = [row.user_id for row in result_df.collect()]
+    result_ids = {row.user_id for row in result_df.select("user_id").collect()}
     assert "vrd_delete" not in result_ids
 
 
@@ -99,14 +100,14 @@ def test_vrd_transformer_multiple_values_filter(
     sample_config.otherproperties = {
         "vrd_filters": [{"user_id": "F.col('user_id').isin(['vrd_001', 'vrd_002'])"}]
     }
-    transformer = VRDTransformer(sample_config)
+    transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
     result_df = transformer._transform(df)
 
     # Verify two rows were filtered out
     assert result_df.count() == 3
-    result_ids = [row.user_id for row in result_df.collect()]
+    result_ids = {row.user_id for row in result_df.select("user_id").collect()}
     assert "vrd_001" not in result_ids
     assert "vrd_002" not in result_ids
 
@@ -131,14 +132,14 @@ def test_vrd_transformer_multiple_column_filters(
             {"phone": "F.col('phone').isin(['555-5678'])"},
         ]
     }
-    transformer = VRDTransformer(sample_config)
+    transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
     result_df = transformer._transform(df)
 
     # Verify two rows were filtered out
     assert result_df.count() == 2
-    result_ids = [row.user_id for row in result_df.collect()]
+    result_ids = {row.user_id for row in result_df.select("user_id").collect()}
     assert "vrd_user" not in result_ids
     assert "user_2" not in result_ids
 
@@ -172,7 +173,7 @@ def test_vrd_transformer_100_records(
     sample_config.otherproperties = {
         "vrd_filters": [{"user_id": "F.col('user_id').startswith('vrd_user_')"}]
     }
-    transformer = VRDTransformer(sample_config)
+    transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
     result_df = transformer._transform(df)
@@ -225,7 +226,7 @@ def test_vrd_transformer_100_records_multiple_filters(
             {"status": "F.col('status') == F.lit('deleted')"},
         ]
     }
-    transformer = VRDTransformer(sample_config)
+    transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
     result_df = transformer._transform(df)
@@ -237,8 +238,6 @@ def test_vrd_transformer_100_records_multiple_filters(
     # Should filter ~3 users (2 with vrd_delete + 1 with deleted status, minus overlaps)
     assert actual_remaining == expected_remaining
 
-    # Verify no filtered records remain
-    result_rows = result_df.collect()
-    for row in result_rows:
-        assert "vrd_delete" not in row.email
-        assert row.status != "deleted"
+    # Verify no filtered records remain using DataFrame operations
+    assert result_df.filter("email LIKE '%vrd_delete%'").count() == 0
+    assert result_df.filter("status = 'deleted'").count() == 0

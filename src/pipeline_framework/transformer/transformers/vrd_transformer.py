@@ -25,16 +25,19 @@ class VRDTransformer(BaseTransformer):
           - user_id: "F.col('user_id').isin(['deleted_user_1', 'deleted_user_2'])"
     """
 
-    def __init__(self, config: PipelineConfig):
+    def __init__(self, config: PipelineConfig, enable_logging: bool = True):
         """
         Initialize VRD transformer
 
         Args:
             config: PipelineConfig containing vrd_filters configuration
+            enable_logging: If False, disables logging and count operations for performance.
+                          Useful in test environments. Defaults to True.
         """
         self.config = config
         self.vrd_filters = config.otherproperties.get("vrd_filters", [])
         self.table = config.table
+        self.enable_logging = enable_logging
 
     def _transform(self, df: DataFrame) -> DataFrame:
         """
@@ -47,15 +50,18 @@ class VRDTransformer(BaseTransformer):
             DataFrame with VRD-filtered rows removed
         """
         if not self.vrd_filters:
-            logger.info(f"No VRD filters configured for table {self.table}")
+            if self.enable_logging:
+                logger.info(f"No VRD filters configured for table {self.table}")
             return df
 
-        logger.info(f"Filtering out rows for {self.table}")
+        if self.enable_logging:
+            logger.info(f"Filtering out rows for {self.table}")
 
         for filter_config in self.vrd_filters:
             for col_name, filter_expr in filter_config.items():
-                logger.info(f"  Column: {col_name}, Expression: {filter_expr}")
-                pre_count = df.count()
+                if self.enable_logging:
+                    logger.info(f"  Column: {col_name}, Expression: {filter_expr}")
+                    pre_count = df.count()
 
                 # Apply filter - remove rows matching the expression
                 # Use ~eval to negate the condition (keep rows that DON'T match)
@@ -64,7 +70,8 @@ class VRDTransformer(BaseTransformer):
                     ~eval(filter_expr, {"__builtins__": {}}, {"F": F, "df": df})  # noqa: S307
                 )
 
-                post_count = df.count()
-                logger.info(f"  Removed rows: {pre_count - post_count}")
+                if self.enable_logging:
+                    post_count = df.count()
+                    logger.info(f"  Removed rows: {pre_count - post_count}")
 
         return df
