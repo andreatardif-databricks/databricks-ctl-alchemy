@@ -1,0 +1,17 @@
+schema-version: v2.2
+dd-service: alchemy
+team: data-engineering
+application: hermes
+description: Datadog service configuration for the Alchemy Repository service used by Hermes.
+lifecycle: production
+tier: "2"
+contacts:
+  - type: slack
+    contact: https://crisistextline.slack.com/archives/C049JHX5XM1 #build-data-eng-internal
+links:
+  - name: GitHub Repo
+    type: repo
+    url: https://github.com/CrisisTextLine/alchemy
+  - name: Documentation
+    type: doc
+    url: https://github.com/CrisisTextLine/alchemy/tree/main/docs
