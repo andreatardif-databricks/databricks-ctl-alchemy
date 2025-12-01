@@ -15,7 +15,11 @@ ENDPOINT_TIMEOUT = 300
 
 class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigUtils):
     
+<<<<<<< HEAD
     def __init__(self, *, url: str, config: dict = {}, api_key: str = None, backoff_factor: int = 1, api_url: str = "/process/text", phone_number_region: str = "US", max_retries: int = 3):
+=======
+    def __init__(self, *, url: str, config: dict = {}, api_key: str = None, backoff_factor: int = 1, api_url: str = "v3/process/text", phone_number_region: str = "US", max_retries: int = 3):
+>>>>>>> 82d92309d8c70a3da0d537fc40e5d84e76ba4d2e
         """
         Initialize the scrubber.
         url: The URL of the Private AI REST API, e.g. https://api.private.ai:443/v3/process/text
@@ -151,7 +155,11 @@ class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigU
 
 class BatchScrubberPrivateAIRESTAPI(ScrubberPrivateAIRESTAPI):
 
+<<<<<<< HEAD
     def __init__(self, *, url, config = {}, api_key = None, backoff_factor = 2, api_url = "/process/text", phone_number_region = "US", max_retries = 3):
+=======
+    def __init__(self, *, url, config = {}, api_key = None, backoff_factor = 2, api_url = "v3/process/text", phone_number_region = "US", max_retries = 3):
+>>>>>>> 82d92309d8c70a3da0d537fc40e5d84e76ba4d2e
 
         super().__init__(url=url, config=config, api_key=api_key, backoff_factor=backoff_factor, api_url=api_url, phone_number_region=phone_number_region, max_retries=max_retries)
         

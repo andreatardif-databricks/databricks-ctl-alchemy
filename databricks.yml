@@ -10,7 +10,16 @@ artifacts:
     build: uv build --wheel
 
 include:
+<<<<<<< HEAD
   - resources/chimera/*.yml
   # Environment-specific configurations
   - environments/*.yml
 
+=======
+  # this file will include all the global variables which can be used across all target environments
+  - src/variables.yml
+  # this file will include all the variables which are environment specific
+  - src/env/*.yml
+  - resources/*.yml
+  - resources/*/*.yml
+>>>>>>> 82d92309d8c70a3da0d537fc40e5d84e76ba4d2e
