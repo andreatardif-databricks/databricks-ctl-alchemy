@@ -1,40 +1,52 @@
-# Bronze Pipeline Production Readiness - Gap Analysis
-
-
----
-
-## Executive Summary
-
-**Bronze Layer Focus:** This analysis focuses specifically on the **raw data ingestion layer** (S3 → Bronze tables). At this layer, data should remain largely **unchanged from source**, with minimal transformations. The primary requirement is **VRD (Voluntary Data Removal)** to filter out data before it enters the system.
-
-Alchemy's bronze pipeline framework has excellent **modularity and extensibility** through its YAML-driven factory pattern. For Bronze layer specifically, the gaps are much narrower than initially assessed.
-
-### Key Findings - Bronze Layer Only
-
-| Category | Alchemy Status | Wakanda Status | Priority for Bronze | Needs Implementation |
-|----------|----------------|----------------|----------|----------------------|
-| **Multi-Table Configuration** | Processes 1 table per pipeline | Processes 100+ tables per job | 🔴 **CRITICAL** | ✅ **YES** |
-| **Table Metadata Management** | Embedded in YAML | Centralized data assets config | 🔴 **CRITICAL** | ✅ **YES** |
-| **Table Categorization** | DLT auto-optimization | Small/big table manual optimization | 🟢 **LOW** | ❌ **NO** - DLT handles automatically |
-| **Parallel Processing** | DLT DAG-based | Manual ThreadPoolExecutor | 🟢 **LOW** | ❌ **NO** - DLT handles automatically |
-| **VRD (Voluntary Data Removal)** | Not implemented | VrdRedactionTransformationStrategy | 🔴 **CRITICAL** | ✅ **YES** |
-| **Operational Monitoring** | None | Deep Datadog integration with metrics | 🔴 **CRITICAL** | ✅ **YES** |
-| **Error Handling** | Basic DLT retry | Comprehensive exception handling + alerting | 🟡 **HIGH** | ✅ **YES** |
-| **Table Categorization & Parallelization** | DLT handles automatically | Manual ThreadPoolExecutor control | 🟢 **MEDIUM** | ❌ **NO** - DLT sufficient |
-| **Schema Evolution Control** | Auto Loader + DLT built-in | Explicit control per write | 🟢 **MEDIUM** | ❌ **NO** - Current approach good |
-
-**Out of Scope for Bronze Layer:**
-- ❌ Decryption (happens in Silver layer)
-- ❌ PII Scrubbing (happens in Silver layer)
-- ❌ Type Casting (happens in Silver layer)
-- ❌ Field Redaction (happens in Silver layer)
-- ❌ Phone Trimming (happens in Silver layer)
+# Alchemy Production Readiness - Gap Analysis & Implementation Roadmap
 
 ---
 
-## 1. CRITICAL GAPS - Production Blockers (Bronze Layer Only)
+## Summary
 
-### 1.0 Multi-Table Configuration & Orchestration (🔴 CRITICAL)
+This gap analysis compares production features between **Wakanda** (legacy) and **Alchemy** (DLT-based) data pipelines to establish a clear roadmap for achieving production readiness.
+
+**Pipeline Mapping:**
+- Wakanda `raw_to_landing` → Alchemy **Bronze Pipeline** (S3 → Bronze tables)
+- Wakanda `landing_to_transformation` → Alchemy **Silver Pipeline** (Bronze → Silver tables)
+
+### Alchemy Architecture Strengths
+✅ **Modern DLT-based framework** with declarative pipelines  
+✅ **YAML-driven configuration** with excellent modularity  
+✅ **Factory pattern** for readers, transformers, and loaders  
+✅ **Serverless execution** on Databricks  
+
+### Critical Gaps Identified
+
+| Feature Category | Bronze Status | Silver Status | Priority |
+|------------------|---------------|---------------|----------|
+| **Multi-Table Processing** | ❌ Single table per pipeline | ❌ Not implemented | 🔴 CRITICAL |
+| **Centralized Table Metadata** | ❌ Not implemented | ❌ Not implemented | 🔴 CRITICAL |
+| **VRD (Data Removal)** | ✅ **IMPLEMENTED** | ✅ **IMPLEMENTED** | ✅ COMPLETE |
+| **Operational Monitoring** | ❌ No Datadog integration | ❌ No Datadog integration | 🔴 CRITICAL |
+| **Decryption** | N/A (Bronze scope) | ❌ Not implemented | 🔴 CRITICAL |
+| **PII Scrubbing** | N/A (Bronze scope) | ❌ Not implemented | 🔴 CRITICAL |
+| **Type Casting** | N/A (Bronze scope) | ❌ Not implemented | 🟡 HIGH |
+| **Field Redaction** | N/A (Bronze scope) | ❌ Not implemented | 🟡 HIGH |
+| **Error Handling & Alerting** | ⚠️ Basic DLT retry only | ⚠️ Basic DLT retry only | 🟡 HIGH |
+
+---
+
+## PART 1: BRONZE PIPELINE (Raw → Bronze Layer)
+
+### Overview: Bronze Pipeline Scope
+The Bronze pipeline ingests raw data from S3 into Delta tables with **minimal transformation**. Data remains largely unchanged from source, with these core requirements:
+- ✅ Auto Loader for streaming ingestion
+- ✅ Timestamping (load metadata)
+- ✅ VRD filtering (right to be forgotten)
+- ⚠️ Multi-table orchestration
+- ⚠️ Operational monitoring
+
+---
+
+## 1. BRONZE PIPELINE GAPS
+
+### 1.1 Multi-Table Configuration & Orchestration (🔴 CRITICAL)
 
 **The Core Problem:** Alchemy's current Bronze pipeline is designed to process **one table at a time**, requiring separate pipeline runs for each table. Wakanda processes **100+ tables in a single job** with intelligent categorization and parallelization.
 
@@ -361,135 +373,72 @@ resources:
 6. **Monitoring:** Single job to monitor instead of 100+
 
 **Implementation Priority:** Foundational
+- [ ] Create centralized table metadata registry (`config/table_metadata/chimera_bronze_tables.yaml`)
+- [ ] Create job-level configuration with table lists (`environments/dev_bronze_job.yml`)
+- [ ] Enhance `pipeline_entry.py` to load multiple table configs
+- [ ] Update Databricks Asset Bundle for multi-table pipeline
+- [ ] Add unit tests for multi-table coordinator
 
-### 1.1 VRD (Voluntary Data Removal) Transformer (🔴 CRITICAL)
+---
 
-**Why VRD at Bronze Layer?**
-VRD (Voluntary Data Removal) filtering must happen **before data enters the system** to comply with GDPR/CCPA "right to be forgotten" requests. If a user requests data deletion, their data should be filtered out during ingestion, not stored and deleted later.
+### 1.2 VRD (Voluntary Data Removal) Transformer (✅ IMPLEMENTED)
 
-**Current State - Alchemy:**
+**STATUS: COMPLETE** - VRD transformer already exists in Alchemy!
+
+**File:** `/src/pipeline_framework/transformer/transformers/vrd_transformer.py`
+
+**Current Implementation:**
 ```python
-# Only 1 transformer available
-transformers/
-└── time_append_transformer.py  # Adds dbx_load_ts timestamp
-```
-
-**Production Standard - Wakanda (Bronze Layer):**
-```python
-class VrdRedactionTransformationStrategy(TransformationStrategy):
-    """
-    Voluntary Data Removal (VRD) soft delete strategy - If detect certain keyword then prevent 
-    the data from being processed (filtered out before storage)
-    """
-    def _transform(self, df: DataFrame, table_name: str) -> DataFrame:
-        vrd_filter = self._data_asset_util.get_vrd_filter_columns(table_name)
-        if vrd_filter:
-            logger.info(f"Filtering out rows for {table_name}")
-            for filter in vrd_filter:
-                for col, expr in filter.items():
-                    logger.info(f"  Column: {col}, Expression: {expr}")
-                    pre_filter_count = df.count()
-                    df = df.filter(~eval(expr))  # Filter OUT matching rows
-                    post_filter_count = df.count()
-                    logger.info("  Removed rows: %s", pre_filter_count - post_filter_count)
-        return df
-```
-
-**Example Use Case:**
-```yaml
-# User with id=12345 requested data deletion
-# Filter them out at ingestion time
-tables:
-  - table: callers
-    reader: json
-    transformers:
-      - time_append
-      - vrd_filter      # ← CRITICAL: Filter before storage
-    loader: append
-    vrd_filters:
-      - user_id: "F.col('user_id') == F.lit('12345')"
-      - phone: "F.col('phone').isin(['555-1234', '555-5678'])"
-```
-
-**Proposed Action:**
-```python
-# transformer/transformers/vrd_transformer.py
-from transformer.base_transformer import BaseTransformer
-from config.pipeline_config import PipelineConfig
-from pyspark.sql import DataFrame
-import pyspark.sql.functions as F
-import logging
-
-logger = logging.getLogger(__name__)
-
 class VRDTransformer(BaseTransformer):
     """
-    Voluntary Removal/Redaction transformer
-    Filters out rows matching VRD criteria before storage
+    Filters out rows matching VRD criteria before storage.
+    Critical for GDPR/CCPA "right to be forgotten" compliance.
     """
-    
-    def __init__(self, config: PipelineConfig):
-        self.config = config
-        self.vrd_filters = config.vrd_filters or []
     
     def _transform(self, df: DataFrame) -> DataFrame:
         if not self.vrd_filters:
             return df
         
-        logger.info(f"Applying VRD filters to {self.config.table}")
-        
         for filter_config in self.vrd_filters:
             for col_name, filter_expr in filter_config.items():
-                pre_count = df.count()
-                
-                # Apply filter (remove matching rows)
-                df = df.filter(~eval(filter_expr))
-                
-                post_count = df.count()
-                removed = pre_count - post_count
-                
-                logger.info(f"VRD Filter on {col_name}: Removed {removed} rows")
+                # Apply filter - remove rows matching the expression
+                df = df.filter(~eval(filter_expr, {"__builtins__": {}}, {"F": F, "df": df}))
         
         return df
 ```
 
-**YAML Configuration (Bronze Layer):**
+**YAML Configuration Example:**
 ```yaml
 pipeline:
-  catalog: ctl_dev_bronze
-  schema: chimeradb
-  
-  table_template: &table_template
-    reader: json
-    transformers:
-      - time_append   # Add load timestamp
-      - vrd_filter    # Filter VRD requests
-    loader: append
-  
   tables:
     - table: callers
       source_path: s3://redpanda-ingest-raw/public/callers
-      <<: *table_template
-      vrd_filters:
-        - caller_id: "F.col('caller_id').isin(['vrd_123', 'vrd_456'])"
-    
-    - table: actors
-      source_path: s3://redpanda-ingest-raw/public/actors
-      <<: *table_template
-      vrd_filters:
-        - user_id: "F.col('user_id') == F.lit('deleted_user')"
+      reader: json
+      loader: append
+      transformers:
+        - time_append
+        - vrd_filter      # ← Already available!
+      otherproperties:
+        vrd_filters:
+          - user_id: "F.col('user_id').isin(['deleted_user_1', 'deleted_user_2'])"
+          - phone: "F.col('phone') == F.lit('555-REDACT')"
 ```
 
-**Implementation Priority:** Critical
-- [ ] Create `VRDTransformer` class
-- [ ] Add `vrd_filters` to `PipelineConfig`
-- [ ] Register in `transformer_factory.py`
-- [ ] Add unit tests
-- [ ] Document VRD filter syntax
+**Why This Matters:**
+- ✅ Prevents storing data from users who requested deletion
+- ✅ Filters happen **before** data hits Bronze tables
+- ✅ GDPR/CCPA compliant data handling
+- ✅ No rework needed - feature complete
+
+**Action Items:**
+- [x] VRD transformer implementation - **COMPLETE**
+- [ ] Document VRD usage in team wiki
+- [ ] Add VRD filter examples to bronze pipeline templates
+- [ ] Add integration tests with VRD filters
 
 ---
 
-### 1.2 Operational Monitoring (🔴 CRITICAL)
+### 1.3 Operational Monitoring (🔴 CRITICAL)
 
 **Current State - Alchemy:**
 ```python
@@ -608,11 +557,20 @@ class AppendPipelineLoader(BasePipelineLoader):
         oms.send_metrics()
 ```
 
+**Implementation Priority:** CRITICAL
+- [ ] Port `OperationalMetric` class from Wakanda
+- [ ] Integrate Datadog API client
+- [ ] Add monitoring to `pipeline_coordinator.py`
+- [ ] Extract DLT event logs for tracking
+- [ ] Capture streaming checkpoint metrics
+- [ ] Monitor Auto Loader file discovery
+- [ ] Set up Datadog alerts for failures
+- [ ] Configure freshness SLAs
+- [ ] Dashboard creation
+
 ---
 
-## 2. HIGH PRIORITY GAPS - Production Enhancement
-
-### 2.1 Error Handling & Recovery (🟡 HIGH)
+### 1.4 Error Handling & Recovery (🟡 HIGH)
 
 **Current State - Alchemy:**
 ```python
@@ -675,11 +633,16 @@ class PipelineErrorHandler:
         # Send alert to Datadog/PagerDuty
 ```
 
+**Implementation Priority:** HIGH
+- [ ] Create `PipelineErrorHandler` class
+- [ ] Add error context collection
+- [ ] Integrate with monitoring system for alerts
+- [ ] Add exponential backoff retry logic
+- [ ] Document error handling patterns
+
 ---
 
-## 3. NOT NEEDED WITH DLT - Wakanda Patterns That DLT Handles Automatically
-
-### 3.1 Table Categorization & Parallel Processing (✅ DLT NATIVE)
+### 2.1 Table Categorization & Parallel Processing (✅ DLT NATIVE)
 
 **Wakanda's Manual Approach:**
 ```python
@@ -821,3 +784,471 @@ source_df.write.option("mergeSchema", "true").mode("overwrite").saveAsTable(targ
 - **Current approach is good for most cases**
 - Add explicit schema control for sensitive tables
 - Add schema validation transformer for critical fields
+
+---
+
+## PART 2: SILVER PIPELINE (Bronze → Silver Layer)
+
+### Overview: Silver Pipeline Scope
+The Silver pipeline transforms Bronze data into business-ready tables with:
+- ✅ CDC consolidation (merge/upsert logic)
+- ❌ Decryption of encrypted fields
+- ❌ PII scrubbing/redaction
+- ❌ Type casting and field transformations
+- ❌ Phone number normalization
+- ⚠️ Multi-table orchestration
+- ⚠️ Operational monitoring
+
+**Current State - Alchemy Silver:**
+- Basic CDC consolidation notebook exists (`cdc_consolidation_silver_etl.ipynb`)
+- Single DLT pipeline using `create_auto_cdc_flow()`
+- No transformation logic beyond CDC merge
+- No decryption, scrubbing, or type casting
+
+---
+
+## 3. SILVER PIPELINE GAPS
+
+### 3.1 Decryption Transformation (🔴 CRITICAL)
+
+**Current State - Alchemy:**
+```python
+# No decryption capability
+```
+
+**Production Standard - Wakanda:**
+```python
+class DecryptionAES256CBCTransformationStrategy(TransformationStrategy):
+    """AES256CBC decryption for encrypted fields"""
+    
+    def __init__(self, encryption_key_secret_arn: str, encryption_key_aws_region: str):
+        encryption_key = get_secret_from_aws_secret_manager(
+            encryption_key_secret_arn, 
+            encryption_key_aws_region
+        )
+        aes_dc = DecryptionContext(
+            strategy=AES256CBCDecryptStrategy(encryption_key=encryption_key)
+        )
+        
+        def decrypt(payload: str) -> str:
+            return aes_dc.decrypt_ctl_payload(encrypted_payload=payload)
+        
+        self._decrypt_udf = F.udf(decrypt, StringType())
+
+    def _transform(self, df: DataFrame, table_name: str) -> DataFrame:
+        columns_to_decrypt = self._data_asset_util.get_decrypt_columns(table_name)
+        if columns_to_decrypt:
+            for column in columns_to_decrypt:
+                df = df.withColumn(column, self._decrypt_udf(F.col(column)))
+        return df
+```
+
+**Wakanda Configuration:**
+```yaml
+# From ctl-dev-platform-db.yaml
+actor:
+  identity: [id]
+  decrypt: [address, city]    # ← Decrypt these fields
+  trim_phone_number: [address]
+  md5_check_sum: [address, city, state]
+
+conversation:
+  identity: [id]
+  decrypt: [supervisor_notes]  # ← Decrypt this field
+  scrubbing: [supervisor_notes]
+```
+
+**Implementation Priority:** CRITICAL (Silver layer)
+- [ ] Port CTL decryptor library as dependency
+- [ ] Create `DecryptionTransformer` class
+- [ ] Add AWS Secrets Manager integration
+- [ ] Add `decrypt` field to table metadata
+- [ ] Register in transformer factory
+- [ ] Add unit tests with test encryption keys
+
+---
+
+### 3.2 PII Scrubbing Transformation (🔴 CRITICAL)
+
+**Current State - Alchemy:**
+```python
+# No PII scrubbing capability
+```
+
+**Production Standard - Wakanda:**
+```python
+class ScrubbingTransformationStrategy(TransformationStrategy):
+    """
+    Applies PII scrubbing strategies (keyword-based or PrivateAI)
+    """
+    def __init__(self, scrub_strategy: ScrubberStrategy):
+        scrub_context = ScrubberContext(strategy=scrub_strategy)
+        
+        def scrub(payload: str) -> str:
+            return scrub_context.post(text=payload)
+        
+        self._scrub_udf = F.udf(scrub, StringType())
+    
+    def _transform(self, df: DataFrame, table_name: str) -> DataFrame:
+        columns_to_scrub = self._data_asset_util.get_scrubbing_columns(table_name)
+        scrubbing_filter = self._data_asset_util.get_scrubbing_filter_columns(table_name)
+        
+        if columns_to_scrub:
+            for column in columns_to_scrub:
+                if scrubbing_filter and column in scrubbing_filter.keys():
+                    # Conditional scrubbing
+                    df = df.withColumn(
+                        column, 
+                        F.when(eval(scrubbing_filter[column]), 
+                               self._scrub_udf(F.col(column)))
+                        .otherwise(F.col(column))
+                    )
+                else:
+                    df = df.withColumn(column, self._scrub_udf(F.col(column)))
+        return df
+
+# Batch processing variant for performance
+class BatchScrubbingTransformationStrategy(TransformationStrategy):
+    """Process multiple values at once to PrivateAI API"""
+    
+    def __init__(self, scrub_strategy: ScrubberStrategy, batch_size: int = 1000):
+        self._batch_size = batch_size
+        # ... implements mini-batch API calls for efficiency
+```
+
+**Scrubbing Strategies Available:**
+1. **Keyword-based** (`ScrubberBasedOnKeyWords`) - Pattern matching
+2. **PrivateAI** (`ScrubberPrivateAI`) - ML-based PII detection
+3. **PrivateAI REST API** (`ScrubberPrivateAIRESTAPI`) - REST endpoint
+4. **Batch PrivateAI** (`BatchScrubberPrivateAIRESTAPI`) - Optimized batch processing
+
+**Wakanda Configuration:**
+```yaml
+# Job config
+tables_for_scrubbing: [action_item, conversation, message]
+
+# Transformation strategies
+scrubbing: 
+  strategy: "privateai_restapi_batch"
+  strategy_params:
+    batch_size: 100
+    privateai_config:
+      url: "https://private-ai.private.ctl-dev.ctlinternal.org:443"
+      api_key: null
+      entity_types:
+        - ENABLE: [EMAIL_ADDRESS, PHONE_NUMBER, SSN, NAME]
+        - DISABLE: [DATE, LOCATION_CITY, GENDER]
+    tables_for_processing: [message, conversation]
+```
+
+**Implementation Priority:** CRITICAL (Silver layer)
+- [ ] Port PII scrubber library dependencies
+- [ ] Create `ScrubbingTransformer` class with strategy pattern
+- [ ] Implement keyword-based scrubbing (default)
+- [ ] Integrate PrivateAI REST API scrubber
+- [ ] Add batch processing optimization
+- [ ] Add `scrubbing` field to table metadata
+- [ ] Add conditional scrubbing filters
+- [ ] Add unit tests with sample PII data
+
+---
+
+### 3.3 Type Casting Transformation (🟡 HIGH)
+
+**Current State - Alchemy:**
+```python
+# No type casting capability
+```
+
+**Production Standard - Wakanda:**
+```python
+class DefaultCastColumnTypeStrategy(TransformationStrategy):
+    """Cast columns to specified data types"""
+    
+    def _transform(self, df: DataFrame, table_name: str) -> DataFrame:
+        columns_to_cast = self._data_asset_util.get_cast_expression(table_name)
+        if columns_to_cast:
+            for column, cast_type in columns_to_cast.items():
+                logger.info(f"Change column type of {column} to {cast_type}")
+                df = df.withColumn(column, F.col(column).cast(cast_type))
+        return df
+```
+
+**Wakanda Configuration:**
+```yaml
+survey_value:
+  identity: [id]
+  cast_expression:
+    value: "string"      # Cast value column to string type
+    created_at: "timestamp"
+```
+
+**Implementation Priority:** HIGH
+- [ ] Create `TypeCastTransformer` class
+- [ ] Add `cast_expression` to table metadata
+- [ ] Support all Spark data types
+- [ ] Add validation for cast operations
+- [ ] Add unit tests
+
+---
+
+### 3.4 Field Redaction Transformation (🟡 HIGH)
+
+**Current State - Alchemy:**
+```python
+# No field redaction capability
+```
+
+**Production Standard - Wakanda:**
+```python
+class RedactFieldsTransformationStrategy(TransformationStrategy):
+    """Redact sensitive fields by replacing with [redacted]"""
+    
+    def _transform(self, df: DataFrame, table_name: str) -> DataFrame:
+        columns_to_redact = self._data_asset_util.get_redact_columns(table_name)
+        redact_filter = self._data_asset_util.get_redact_filter_columns(table_name)
+        
+        if columns_to_redact:
+            for column in columns_to_redact:
+                if redact_filter and column in redact_filter.keys():
+                    # Conditional redaction
+                    df = df.withColumn(
+                        column, 
+                        F.when(eval(redact_filter[column]), F.lit('[redacted]'))
+                        .otherwise(F.col(column))
+                    )
+                else:
+                    # Full redaction
+                    df = df.withColumn(column, F.lit('[redacted]'))
+        return df
+```
+
+**Wakanda Configuration:**
+```yaml
+actor:
+  identity: [id]
+  redaction: [connection_id, ip_address]  # Always redact these
+  redact_filter:
+    phone_number: "F.col('phone_verified') == False"  # Conditional redaction
+```
+
+**Implementation Priority:** HIGH
+- [ ] Create `RedactionTransformer` class
+- [ ] Add `redaction` field to table metadata
+- [ ] Add conditional redaction filters
+- [ ] Add unit tests
+
+---
+
+### 3.5 Phone Number Normalization (🟡 MEDIUM)
+
+**Current State - Alchemy:**
+```python
+# No phone number normalization
+```
+
+**Production Standard - Wakanda:**
+```python
+class TrimPhoneNumberDefaultTransformationStrategy(TrimPhoneNumberTransformationStrategy):
+    """Default/legacy phone number trimming"""
+    
+    def trim_phone_number(payload: str) -> str:
+        if payload and len(payload) >= 10 and len(payload) <= 13:
+            offset = len(payload) - 10
+            length = 6
+            return payload[offset:offset + length]
+        else:
+            return 'NA'
+
+class TrimPhoneNumberForceTransformationStrategy(TrimPhoneNumberTransformationStrategy):
+    """Force trim using phonenumbers library"""
+    
+    def trim_phone_number(payload: str) -> str:
+        if not payload:
+            return None
+        text_clean = re.sub(r"[^A-Za-z0-9]", "", payload)
+        pattern = r"^(?![A-Za-z])\+?\d{7,12}$"
+        if bool(re.match(pattern, text_clean)):
+            phone_number_parsed = phonenumbers.parse(text_clean, "US")
+            parsed_text = geocoder.description_for_number(phone_number_parsed, 'en')
+            return [parsed_text]
+        return None
+```
+
+**Wakanda Configuration:**
+```yaml
+actor:
+  identity: [id]
+  trim_phone_number: [address, phone_number]
+
+# Strategy selection
+trim_phone_number:
+  strategy: "force"  # or "default", or "privateai_restapi"
+  strategy_params:
+    tables_for_processing: [actor, message]
+```
+
+**Implementation Priority:** MEDIUM
+- [ ] Create `PhoneNormalizationTransformer` class
+- [ ] Add default trimming strategy
+- [ ] Add phonenumbers library integration
+- [ ] Add `trim_phone_number` to table metadata
+- [ ] Add unit tests
+
+---
+
+### 3.6 Multi-Table Silver Pipeline (🔴 CRITICAL)
+
+**Current State - Alchemy:**
+- Single-table CDC consolidation notebook
+- No multi-table orchestration
+
+**Production Standard - Wakanda:**
+```python
+# landing_to_transformation/platformdb_job.py
+tables_for_processing = job_input["tables_for_processing"]
+tables_for_decryption = job_input["tables_for_decryption"]
+tables_for_scrubbing = job_input["tables_for_scrubbing"]
+
+# Process each category with parallelization
+table_categories = {
+    'small_tables': {
+        'tables_for_processing': list(set(tables) - set(big_tables)),
+        'max_workers': parallelism_small_tables
+    },
+    'big_tables': {
+        'tables_for_processing': big_tables,
+        'max_workers': parallelism_big_tables
+    }
+}
+
+for category in table_categories:
+    with ThreadPoolExecutor(max_workers=category['max_workers']) as executor:
+        futures = [executor.submit(
+            self._transform_and_create_table,
+            source_schema, target_schema, table_name,
+            decrypt_func, scrub_func, cast_func
+        ) for table_name in category['tables_for_processing']]
+```
+
+**Needed for Alchemy:**
+Similar to Bronze, Silver needs multi-table orchestration with:
+- Centralized table metadata (with transformation specs)
+- Job-level configuration
+- DLT native parallelization (no ThreadPoolExecutor needed)
+
+**Implementation Priority:** CRITICAL
+- [ ] Extend bronze multi-table pattern to silver
+- [ ] Add transformation specs to table metadata
+- [ ] Create silver job configuration
+- [ ] Update silver pipeline coordinator
+- [ ] Add integration tests
+
+---
+
+### 3.7 Silver Operational Monitoring (🔴 CRITICAL)
+
+Same monitoring gaps as Bronze - see Section 1.3.
+
+Additional Silver-specific metrics:
+- Records decrypted per table
+- PII entities detected and scrubbed
+- Type cast failures
+- Transformation errors per table
+- CDC merge statistics (inserts/updates/deletes)
+
+**Implementation Priority:** CRITICAL
+- [ ] Add transformation-specific metrics
+- [ ] Track PII scrubbing counts
+- [ ] Monitor decryption failures
+- [ ] Dashboard for Silver layer health
+
+---
+
+## 4. APPENDIX
+
+### A. Wakanda vs Alchemy Architecture Comparison
+
+**Wakanda Architecture:**
+```
+Raw S3 → Spark Batch Job → Landing Tables (merge/append)
+         ↓
+         ThreadPoolExecutor (manual parallelization)
+         ↓
+         Table-by-table processing
+         ↓
+Landing → Spark Batch Job → Transform Tables (decrypt/scrub/cast)
+         ↓
+         Manual schema evolution
+         ↓
+         Datadog metrics push
+```
+
+**Alchemy Architecture:**
+```
+Raw S3 → DLT Auto Loader → Bronze Tables (streaming append)
+         ↓
+         DLT DAG (automatic parallelization)
+         ↓
+         VRD filtering
+         ↓
+Bronze → DLT CDC Flow → Silver Tables (streaming merge)
+         ↓
+         Transformations (decrypt/scrub/cast)
+         ↓
+         DLT native monitoring + Datadog integration
+```
+
+### B. Table Metadata Example (Complete)
+
+```yaml
+# config/table_metadata/platform_db_silver.yaml
+tables:
+  actor:
+    # Identity
+    identity: [id]
+    
+    # Bronze → Silver transformations
+    decrypt: [address, city]
+    trim_phone_number: [address]
+    redaction: [connection_id, ip_address]
+    
+    # Conditional transformations
+    scrubbing_filter:
+      address: "F.col('address_verified') == True"
+    
+    # Type casting
+    cast_expression:
+      created_at: "timestamp"
+      updated_at: "timestamp"
+    
+    # VRD (Bronze layer)
+    vrd_filters:
+      - actor_id: "F.col('actor_id').isin(vrd_actor_ids)"
+    
+    # CDC configuration (Silver layer)
+    primary_keys: [id]
+    sequence_by: [updated_at]
+    
+    # Checksums
+    md5_check_sum: [address, city, state]
+
+  message:
+    identity: [id]
+    decrypt: [body]
+    scrubbing: [body, supervisor_notes]
+    cast_expression:
+      sent_at: "timestamp"
+    primary_keys: [id]
+    sequence_by: [sent_at]
+```
+
+### C. References
+
+- [Databricks DLT Documentation](https://docs.databricks.com/delta-live-tables/index.html)
+- [Auto Loader Guide](https://docs.databricks.com/ingestion/auto-loader/index.html)
+- [PrivateAI API Docs](https://docs.private-ai.com/)
+- Wakanda codebase: `/Users/Ankit/projects/wakanda/etl-jobs`
+- Alchemy codebase: `/Users/Ankit/projects/alchemy`
+
+---
