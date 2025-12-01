@@ -1,0 +1,7 @@
+nltk>=3.8.1
+scrubadub==1.2.2
+textblob==0.15.3
+pathlib2>=2.3.7.post1
+privateai-client>=3.9.0
+phonenumbers==8.13.52
+pyyaml>=6.0.2
