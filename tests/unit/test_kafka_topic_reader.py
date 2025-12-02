@@ -1,4 +1,22 @@
 
+
+import sys
+import os
+import importlib
+
+# Add src to sys.path globally for all tests
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+src_path = os.path.join(project_root, "src")
+sys.path.insert(0, src_path)
+
+# Alias pipeline_framework.reader as reader globally
+pipeline_reader = importlib.import_module("pipeline_framework.reader")
+sys.modules["reader"] = pipeline_reader
+pipeline_config = importlib.import_module("pipeline_framework.config")
+sys.modules["config"] = pipeline_config
+
+
+
 import pytest
 from unittest.mock import MagicMock, patch
 from pyspark.sql import DataFrame
