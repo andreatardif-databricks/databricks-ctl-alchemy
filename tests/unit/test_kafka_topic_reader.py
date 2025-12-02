@@ -39,7 +39,7 @@ def pipeline_config(kafka_spec):
     )
 
 
-@patch("reader.kafka_stream_reader.SparkSession")
+@patch("pipeline_framework.reader.readers.kafka_topic_reader.SparkSession")
 def test_kafka_reader_initialization(mock_spark, pipeline_config):
     # Mock SparkSession
     mock_spark.builder.getOrCreate.return_value = MagicMock()
@@ -48,22 +48,26 @@ def test_kafka_reader_initialization(mock_spark, pipeline_config):
     assert reader.kafka_spec.topic == "test-topic"
 
 
-@patch("reader.kafka_stream_reader.SparkSession")
+@patch("pipeline_framework.reader.readers.kafka_topic_reader.SparkSession")
 def test_kafka_reader_read(mock_spark, pipeline_config):
     # Mock SparkSession and DataFrame
+    
     mock_spark_instance = MagicMock()
     mock_reader = MagicMock()
     mock_df = MagicMock(spec=DataFrame)
 
-    mock_reader.load.return_value = mock_df
+    # Fix chain: .option() returns same mock_reader
+    mock_reader.option.return_value = mock_reader
+    mock_reader.load.return_value.selectExpr.return_value = mock_df
+
     mock_spark_instance.readStream.format.return_value = mock_reader
     mock_spark.builder.getOrCreate.return_value = mock_spark_instance
 
     reader = KafkaStreamReader(pipeline_config)
     df = reader.read()
 
-    # Validate DataFrame returned
-    assert df == mock_df
+    assert df is mock_df  
+
 
     # Validate Kafka options applied
     mock_reader.option.assert_any_call("kafka.bootstrap.servers", "localhost:9092")

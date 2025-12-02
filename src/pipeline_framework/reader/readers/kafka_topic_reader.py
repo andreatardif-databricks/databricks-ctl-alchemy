@@ -2,8 +2,8 @@
 """
 Kafka Cloud Stream Reader for streaming data from Kafka topics
 """
-from pipeline_framework.reader.base_reader import BaseReader
-from pipeline_framework.config.pipeline_config import PipelineConfig
+from reader.base_reader import BaseReader
+from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import col
 
