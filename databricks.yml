@@ -10,7 +10,6 @@ artifacts:
     build: uv build --wheel
 
 include:
-  - resources/chimera/*.yml
+  - src/pipeline_framework/pipelines/chimera/*.yml
   # Environment-specific configurations
   - environments/*.yml
-

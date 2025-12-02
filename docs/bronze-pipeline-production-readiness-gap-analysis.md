@@ -2,6 +2,10 @@
 
 ---
 
+> **📝 UPDATE (December 2025):** Multi-table processing has been implemented using the simplified YAML-based approach. See [IMPLEMENTATION_SUMMARY.md](./IMPLEMENTATION_SUMMARY.md) for details and [MULTI_TABLE_CONFIGURATION_GUIDE.md](./MULTI_TABLE_CONFIGURATION_GUIDE.md) for usage instructions.
+
+---
+
 ## Summary
 
 This gap analysis compares production features between **Wakanda** (legacy) and **Alchemy** (DLT-based) data pipelines to establish a clear roadmap for achieving production readiness.
@@ -20,8 +24,8 @@ This gap analysis compares production features between **Wakanda** (legacy) and 
 
 | Feature Category | Bronze Status | Silver Status | Priority |
 |------------------|---------------|---------------|----------|
-| **Multi-Table Processing** | ❌ Single table per pipeline | ❌ Not implemented | 🔴 CRITICAL |
-| **Centralized Table Metadata** | ❌ Not implemented | ❌ Not implemented | 🔴 CRITICAL |
+| **Multi-Table Processing** | ✅ **IMPLEMENTED** (Dec 2025) | ✅ **IMPLEMENTED** (Dec 2025) | ✅ COMPLETE |
+| **Centralized Table Metadata** | ✅ **IMPLEMENTED** (YAML-based) | ✅ **IMPLEMENTED** (YAML-based) | ✅ COMPLETE |
 | **VRD (Data Removal)** | ✅ **IMPLEMENTED** | ✅ **IMPLEMENTED** | ✅ COMPLETE |
 | **Operational Monitoring** | ❌ No Datadog integration | ❌ No Datadog integration | 🔴 CRITICAL |
 | **Decryption** | N/A (Bronze scope) | ❌ Not implemented | 🔴 CRITICAL |
