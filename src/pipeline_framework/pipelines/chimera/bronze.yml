@@ -15,3 +15,22 @@ pipeline:
     - table: callers
       source_path: s3://redpanda-ingest-raw/public/callers
       <<: *table_template
+    - table: counselors
+      source_path: s3://redpanda-ingest-raw/public/counselors
+      <<: *table_template
+    - table: queue_entries
+      source_path: s3://redpanda-ingest-raw/public/queue_entries
+      <<: *table_template
+    - table: silver_callers
+      source_path: ctl_external_contractors_v4c_bronze.chimeradb.callers
+      primary_keys: [id]
+      sequence_by: [enqueue_time]
+      reader: streaming_table
+      transformers: [time_append]
+      loader: merge
+
+      transformer_config: 
+        type_cast:
+          column_name: enqueue_time
+          target_type: timestamp
+    

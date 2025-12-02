@@ -1,6 +1,7 @@
 """
 Factory for creating transformer instances
 """
+from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
 from transformer.transformers.time_append_transformer import TimeAppendTransformer
@@ -27,6 +28,7 @@ def create_transformer_pipeline(transformer_list: List[str], config: PipelineCon
     # Map transformer types to classes
     transformer_map = {
         "time_append": TimeAppendTransformer,
+        "type_cast": TypeCastTransformer,
     }
     
     for transformer_name in transformer_list:

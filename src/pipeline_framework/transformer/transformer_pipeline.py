@@ -2,6 +2,7 @@
 Transformer Pipeline - chains multiple transformers in sequence
 """
 from typing import Callable
+from pyspark.sql import DataFrame
 from transformer.base_transformer import BaseTransformer
 
 
@@ -17,10 +18,9 @@ class TransformerPipeline(BaseTransformer):
         """Add a transformer to the pipeline"""
         self.transformers.append(transformer)
     
-    def _transform(self) -> Callable:
+    def _transform(self ,df: DataFrame) -> DataFrame:
         """Return a composite transformation function"""
-        def composite_transform(df):
-            for transformer in self.transformers:
-                df = transformer.transform()(df)
-            return df
-        return composite_transform
+        for transformer in self.transformers:
+            df = transformer.transform()(df)
+        return df
+        
