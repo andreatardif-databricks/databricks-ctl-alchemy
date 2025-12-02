@@ -111,28 +111,12 @@ class PipelineConfig:
         # Create KafkaSpec if reader is kafka and kafka config exists
         kafka_spec = None
         if reader == 'kafka' and 'kafka' in otherproperties:
-            kafka_config = otherproperties['kafka']
-            kafka_spec = KafkaSpec(
-                bootstrap_servers=kafka_config.get('bootstrap_servers', ["localhost:9092"]),
-                topic=kafka_config.get('topic', ''),
-                group_id=kafka_config.get('group_id', 'dlt-consumer'),
-                auto_offset_reset=kafka_config.get('auto_offset_reset', 'earliest'),
-                enable_auto_commit=kafka_config.get('enable_auto_commit', False),
-                value_deserializer=kafka_config.get('value_deserializer', 'json'),
-                key_deserializer=kafka_config.get('key_deserializer'),
-                security_protocol=kafka_config.get('security_protocol', 'PLAINTEXT'),
-                sasl_mechanism=kafka_config.get('sasl_mechanism'),
-                sasl_username=kafka_config.get('sasl_username'),
-                sasl_password=kafka_config.get('sasl_password')
-            )
+            kafka_spec = KafkaSpec.from_config(otherproperties)
         
         # Create JSONSpec if reader is json and json config exists
         json_spec = None
         if reader.lower() == 'json' and 'json' in otherproperties:
-            json_config = otherproperties['json']
-            json_spec = JSONSpec(
-                options=json_config.get('options', {})
-            )
+            json_spec = JSONSpec.from_config(otherproperties)
         
         return cls(
             catalog=catalog,

@@ -1,6 +1,7 @@
 """
 Factory for creating reader instances
 """
+from reader.readers.kafka_topic_reader import KafkaStreamReader
 from reader.base_reader import BaseReader
 from reader.readers.json_cloudfiles_reader import JSONCloudFilesReader
 from reader.readers.streaming_table_reader import StreamingTableReader
@@ -23,6 +24,7 @@ def create_reader(config: PipelineConfig) -> BaseReader:
     reader_map = {
         'json': JSONCloudFilesReader,
         'streaming_table': StreamingTableReader,
+        'kafka': KafkaStreamReader,
     }
     
     if reader_type not in reader_map:
