@@ -16,3 +16,9 @@ __pycache__/
 scratch/**
 !scratch/README.md
 .env
+
+# Testing
+.testmondata
+.pytest_cache/
+.coverage
+htmlcov/
