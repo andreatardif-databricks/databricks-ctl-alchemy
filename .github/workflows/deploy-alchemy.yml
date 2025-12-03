@@ -1,0 +1,75 @@
+name: Deploy Alchemy with DORA Tracking
+
+on:
+  push:
+    branches:
+      - dev
+  pull_request:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SERVICE_NAME: alchemy
+  DEPLOY_ENV: dev
+  DD_SITE: ${{ secrets.DATADOG_SITE || 'datadoghq.com' }}
+  REPO_URL: https://github.com/CrisisTextLine/alchemy
+
+jobs:
+  deploy-and-track:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Compute version
+        run: echo "VERSION=${GITHUB_SHA}" >> $GITHUB_ENV
+
+      - name: Notify Datadog deployment START
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+        run: |
+          npx --yes @datadog/datadog-ci@latest deployment start \
+            --service "${SERVICE_NAME}" \
+            --env "${DEPLOY_ENV}" \
+            --version "${VERSION}" \
+            --git-repository-url "${REPO_URL}" \
+            --git-commit-sha "${GITHUB_SHA}"
+
+      - name: Trigger actual deployment job
+        uses: ./.github/workflows/reusable-deploy.yml
+        with:
+          environment: ctl-external-contractors
+          dab_target: external-contractors
+          aws_region: us-east-1
+          github_environment: ctl-databricks/ctl-external-contractors
+        secrets: inherit
+
+      - name: Notify Datadog deployment FINISH (success)
+        if: success()
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+        run: |
+          npx --yes @datadog/datadog-ci@latest deployment finish \
+            --status success \
+            --service "${SERVICE_NAME}" \
+            --env "${DEPLOY_ENV}" \
+            --version "${VERSION}"
+
+      - name: Notify Datadog deployment FINISH (failure)
+        if: failure()
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+        run: |
+          npx --yes @datadog/datadog-ci@latest deployment finish \
+            --status failure \
+            --service "${SERVICE_NAME}" \
+            --env "${DEPLOY_ENV}" \
+            --version "${VERSION}"
