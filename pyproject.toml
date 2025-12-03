@@ -10,6 +10,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-xdist>=3.5.0",  # Parallel test execution
     # Code completion support for Lakeflow Declarative Pipelines, also install databricks-connect
     "databricks-dlt",
     # databricks-connect can be used to run parts of this project locally.
@@ -29,6 +30,17 @@ dev = [
 pythonpath = "src"
 testpaths = [
     "tests",
+]
+# Performance optimizations
+addopts = [
+    "--strict-markers",  # Fail on unknown markers
+    "--tb=short",  # Shorter traceback format
+    "--disable-warnings",  # Suppress warnings for faster output
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
 ]
 
 [build-system]
