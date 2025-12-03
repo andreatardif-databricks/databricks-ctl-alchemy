@@ -31,17 +31,6 @@ pythonpath = "src"
 testpaths = [
     "tests",
 ]
-# Performance optimizations
-addopts = [
-    "--strict-markers",  # Fail on unknown markers
-    "--tb=short",  # Shorter traceback format
-    "--disable-warnings",  # Suppress warnings for faster output
-]
-markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "integration: marks tests as integration tests",
-    "unit: marks tests as unit tests",
-]
 
 [build-system]
 requires = ["hatchling"]
