@@ -24,6 +24,3 @@ resources:
         config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: silver
         env: ${bundle.target}
-      # Enable development mode to allow schema changes
-      # IMPORTANT: Set to false after initial schema migration is complete
-      development: true
