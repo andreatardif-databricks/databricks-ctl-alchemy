@@ -1,5 +1,7 @@
 """This file configures pytest."""
 
+import os
+
 try:
     import pytest
     from databricks.connect import DatabricksSession
@@ -12,7 +14,27 @@ except ImportError as err:
 
 @pytest.fixture(scope="session")
 def spark() -> SparkSession:
-    """Creates a remote Spark session using Databricks Connect."""
-    # This will now automatically use your serverless configuration
-    # from the .env file.
-    return DatabricksSession.builder.getOrCreate()
+    """Creates a remote Spark session using Databricks Connect.
+
+    Configure authentication via environment variables:
+    - DATABRICKS_CONFIG_PROFILE: Profile name from ~/.databrickscfg
+    - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless or cluster ID
+    """
+    profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
+    serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
+
+    if not profile:
+        raise ValueError(
+            "DATABRICKS_CONFIG_PROFILE environment variable must be set. "
+            "Set it in .env or export it before running tests."
+        )
+
+    builder = DatabricksSession.builder
+
+    # Use serverless compute for tests if configured
+    if serverless == "auto":
+        builder = builder.serverless(True)
+    elif serverless:
+        builder = builder.clusterId(serverless)
+
+    return builder.getOrCreate()
