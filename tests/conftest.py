@@ -1,31 +1,40 @@
 """This file configures pytest."""
 
-import pathlib
+import os
 
 try:
-    from databricks.connect import DatabricksSession
-    from pyspark.sql import DataFrame, SparkSession
-    import pandas as pd
     import pytest
-except ImportError:
+    from databricks.connect import DatabricksSession
+    from pyspark.sql import SparkSession
+except ImportError as err:
     raise ImportError(
         "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
-    )
+    ) from err
 
 
 @pytest.fixture(scope="session")
 def spark() -> SparkSession:
-    """Creates a remote Spark session using Databricks Connect."""
-    # This will now automatically use your serverless configuration
-    # from the .env file.
-    return DatabricksSession.builder.getOrCreate()
+    """Creates a remote Spark session using Databricks Connect.
 
+    Configure authentication via environment variables:
+    - DATABRICKS_CONFIG_PROFILE: Profile name from ~/.databrickscfg
+    - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless or cluster ID
+    """
+    profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
+    serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
 
-@pytest.fixture()
-def users_df(spark: SparkSession) -> DataFrame:
-    """Example of a DataFrame fixture for tests based on local CSV file."""
-    csv_path = (
-        pathlib.Path(__file__).parent.joinpath("..", "fixtures", "users.csv").resolve()
-    )
-    df = pd.read_csv(csv_path)
-    return spark.createDataFrame(df)
+    if not profile:
+        raise ValueError(
+            "DATABRICKS_CONFIG_PROFILE environment variable must be set. "
+            "Set it in .env or export it before running tests."
+        )
+
+    builder = DatabricksSession.builder
+
+    # Use serverless compute for tests if configured
+    if serverless == "auto":
+        builder = builder.serverless(True)
+    elif serverless:
+        builder = builder.clusterId(serverless)
+
+    return builder.getOrCreate()

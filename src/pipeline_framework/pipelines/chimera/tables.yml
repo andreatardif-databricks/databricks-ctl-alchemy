@@ -1,0 +1,97 @@
+---
+# Unified table configuration for ChimeraDB source
+# Used by BOTH bronze and silver pipelines
+#
+# This single file defines all tables once, with layer-specific configurations.
+# Bronze pipeline reads 'bronze' section, Silver reads 'silver' section.
+
+# ============================================================================
+# PIPELINE DEFAULTS
+# ============================================================================
+
+layer_defaults:
+  bronze:
+    reader: json
+    loader: merge
+    source_prefix: s3://redpanda-ingest-raw/public/
+    identity: [id]
+    transformers:
+      - load_timestamp
+      - vrd_filter
+  
+  silver:
+    reader: streaming_table
+    loader: merge
+    source_catalog: ctl_${env}_bronze
+    source_schema: chimeradb
+    identity: [id]
+    transformers:
+      - load_timestamp
+
+# ============================================================================
+# TABLE DEFINITIONS
+# ============================================================================
+# Add new tables by copying an existing entry.
+# Each table is defined ONCE with both bronze and silver configurations.
+
+tables:
+  - table: callers
+    sequence_by: enqueue_time
+    bronze: {}
+    silver:
+      transformers_extend:
+        - type_cast
+      type_cast:
+        enqueue_time: timestamp
+  
+  - table: counselors
+    bronze: {}
+    silver: {}
+  
+  - table: queue_entries
+    sequence_by: assign_time
+    bronze: {}
+    silver: {}
+  
+  # --------------------------------------------------------------------------
+  # ADD MORE TABLES HERE
+  # --------------------------------------------------------------------------
+  # Follow the pattern above. Most tables will use empty bronze/silver sections
+  # to inherit all defaults. Add layer-specific overrides only when needed:
+  #
+  # - table: example_table
+  #   identity: [id]
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}
+  #
+  # Example with transformations (when needed):
+  # - table: example_with_transformations
+  #   identity: [id]
+  # Example with transformations (when needed):
+  # - table: example_with_transformations
+  #   sequence_by: updated_at
+  #   bronze:
+  #     vrd_filters:
+  #       - user_id: "F.col('user_id').isin(vrd_user_ids)"
+  #   silver:
+  #     transformers_extend:
+  #       - type_cast
+  #     type_cast:
+  #       created_at: timestamp
+  #       updated_at: timestamp
+  #       age: int
+  #       score: double
+  #     vrd_filters:
+  #       - user_id: "F.col('user_id').isin(vrd_user_ids)"
+  #     decrypt:
+  #       columns: [phone_number, email]
+  #     scrub:
+  #       columns: [notes, comments]
+  #
+  # For tables with different primary keys:
+  # - table: composite_key_table
+  #   identity: [user_id, session_id]  # Override default
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}

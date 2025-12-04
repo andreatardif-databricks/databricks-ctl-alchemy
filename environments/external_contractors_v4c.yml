@@ -1,8 +1,9 @@
 targets:
   external_contractors_v4c:
-    mode: development
+    mode: production
     workspace:
       host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+      root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
@@ -47,4 +48,3 @@ targets:
               service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
     presets:
       artifacts_dynamic_version: true
-

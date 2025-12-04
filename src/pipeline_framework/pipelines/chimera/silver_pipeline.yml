@@ -1,10 +1,10 @@
-# DLT Pipeline for Hermes data processing using the DLT framework
+# DLT Pipeline for Chimera Silver layer data processing using the DLT framework
 resources:
   pipelines:
-    chimeradb_bronze_dlt_pipeline:
-      name: chimeradb-bronze-dlt-pipeline
-      # DLT pipelines can specify catalog/schema at pipeline level
-      catalog: ctl_${bundle.target}_bronze
+    chimeradb_silver_dlt_pipeline:
+      name: chimeradb-silver-dlt-pipeline
+      # Silver layer pipeline
+      catalog: ctl_${bundle.target}_silver
       schema: chimeradb
       serverless: true
       edition: ADVANCED
@@ -20,6 +20,7 @@ resources:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
       configuration:
         bundle.sourcePath: ${workspace.file_path}
-        # Pass config path to pipeline framework
-        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/bronze.yml
-      
+        # Pass unified config path, layer, and environment to pipeline framework
+        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
+        layer: silver
+        env: ${bundle.target}
