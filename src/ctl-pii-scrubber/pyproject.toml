@@ -27,11 +27,27 @@ authors = [
 ]
 dependencies = [
     "nltk>=3.8.1",
+    "pytest-cov",
     "scrubadub==1.2.2",
     "textblob==0.15.3",
     "pathlib2>=2.3.7.post1",
     "privateai-client>=3.9.0",
+        "databricks-connect==17.*",
+    "ipython>=8.37.0",
+    "ipykernel>=7.0.1",
+    "databricks-sdk>=0.68.0",
+    "chispa>=0.11.1",
+    "pre-commit>=4.3.0",
+    "ruff>=0.14.2",
 ]
+
+
+[tool.pytest.ini_options]
+pythonpath = "src"
+testpaths = [
+    "test/pii_scrubber/",
+]
+
 requires-python = ">=3.9"
 license = {text = "None"}
 
