@@ -79,9 +79,14 @@ def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dic
         config["source_path"] = layer_config["source_path"]
 
     # Add identity/primary_keys (used by both layers for merge/CDC)
+    # Priority: table-level identity > layer-specific identity > defaults identity
     if "identity" in table_def:
         config["primary_keys"] = table_def["identity"]
-        config["identity"] = table_def["identity"]
+    elif "identity" in layer_config:
+        # Layer-specific identity (including empty list for append loaders)
+        config["primary_keys"] = layer_config["identity"]
+    elif "identity" in layer_defaults:
+        config["primary_keys"] = layer_defaults["identity"]
 
     # Add CDC sequence_by (used by both layers for merge/CDC)
     if "sequence_by" in table_def:
@@ -90,8 +95,25 @@ def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dic
 
     # Merge layer-specific overrides (vrd_filters, transformers, etc.)
     for key, value in layer_config.items():
-        if key not in ["source_path"]:  # Don't override auto-generated values
+        if key not in [
+            "source_path",
+            "transformers_extend",
+            "primary_keys",
+            "sequence_by",
+            "identity",  # Already handled above
+        ]:  # Don't override auto-generated or table-level values
             config[key] = value
+
+    # Handle transformers_extend: add to existing transformers from defaults
+    if "transformers_extend" in layer_config:
+        default_transformers = config.get("transformers", [])
+        extended_transformers = layer_config["transformers_extend"]
+        # Combine defaults + extended, removing duplicates while preserving order
+        combined = list(default_transformers)
+        for transformer in extended_transformers:
+            if transformer not in combined:
+                combined.append(transformer)
+        config["transformers"] = combined
 
     return config
 
@@ -144,16 +166,20 @@ def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = N
             len(table_configs),
             table_name,
         )
+        logger.info("Table config primary_keys: %s", table_config.get("primary_keys"))
+        logger.info("Table config identity: %s", table_config.get("identity"))
         coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
         coordinator.run()
 
 
 if __name__ == "__main__":
-    # spark is provided as a global variable in Databricks notebooks
-    spark = None
+    # spark is provided as a global variable in Databricks/DLT notebooks
+    # Try to use the existing spark session, or create one if it doesn't exist
     try:
+        # Check if spark is already defined (DLT context)
         spark  # noqa: B018
     except NameError:
+        # Not in DLT context, create SparkSession
         from pyspark.sql import SparkSession
 
         spark = SparkSession.builder.getOrCreate()

@@ -14,6 +14,7 @@ layer_defaults:
     reader: json
     loader: merge
     source_prefix: s3://redpanda-ingest-raw/public/
+    identity: [id]
     transformers:
       - load_timestamp
       - vrd_filter
@@ -23,6 +24,7 @@ layer_defaults:
     loader: merge
     source_catalog: ctl_${env}_bronze
     source_schema: chimeradb
+    identity: [id]
     transformers:
       - load_timestamp
 
@@ -34,18 +36,19 @@ layer_defaults:
 
 tables:
   - table: callers
-    identity: [id]
     sequence_by: enqueue_time
     bronze: {}
-    silver: {}
+    silver:
+      transformers_extend:
+        - type_cast
+      type_cast:
+        enqueue_time: timestamp
   
   - table: counselors
-    identity: [id]
     bronze: {}
     silver: {}
   
   - table: queue_entries
-    identity: [id]
     sequence_by: assign_time
     bronze: {}
     silver: {}
@@ -65,17 +68,30 @@ tables:
   # Example with transformations (when needed):
   # - table: example_with_transformations
   #   identity: [id]
+  # Example with transformations (when needed):
+  # - table: example_with_transformations
   #   sequence_by: updated_at
   #   bronze:
   #     vrd_filters:
   #       - user_id: "F.col('user_id').isin(vrd_user_ids)"
   #   silver:
+  #     transformers_extend:
+  #       - type_cast
+  #     type_cast:
+  #       created_at: timestamp
+  #       updated_at: timestamp
+  #       age: int
+  #       score: double
   #     vrd_filters:
   #       - user_id: "F.col('user_id').isin(vrd_user_ids)"
   #     decrypt:
   #       columns: [phone_number, email]
   #     scrub:
   #       columns: [notes, comments]
-  #     type_cast:
-  #       created_at: timestamp
-  #       updated_at: timestamp
+  #
+  # For tables with different primary keys:
+  # - table: composite_key_table
+  #   identity: [user_id, session_id]  # Override default
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}
