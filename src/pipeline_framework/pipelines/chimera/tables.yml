@@ -14,6 +14,7 @@ layer_defaults:
     reader: json
     loader: merge
     source_prefix: s3://redpanda-ingest-raw/public/
+    identity: [id]
     transformers:
       - load_timestamp
       - vrd_filter
@@ -23,6 +24,7 @@ layer_defaults:
     loader: merge
     source_catalog: ctl_${env}_bronze
     source_schema: chimeradb
+    identity: [id]
     transformers:
       - load_timestamp
 
@@ -34,7 +36,6 @@ layer_defaults:
 
 tables:
   - table: callers
-    identity: [id]
     sequence_by: enqueue_time
     bronze: {}
     silver:
@@ -44,34 +45,12 @@ tables:
         enqueue_time: timestamp
   
   - table: counselors
-    identity: [id]
     bronze: {}
     silver: {}
   
   - table: queue_entries
-    identity: [id]
     sequence_by: assign_time
     bronze: {}
-    silver: {}
-  
-  # Kafka raw table (special configuration)
-  - table: raw_kafka
-    bronze:
-      reader: kafka
-      loader: append
-      otherproperties:
-        kafka:
-          topic: callers_cdc_test_1
-          bootstrap_servers:
-            - seed-e2f0a64c.d3s1m116d6ke8a40a370.byoc.prd.cloud.redpanda.com:9092
-          group_id: dlt-consumer
-          auto_offset_reset: earliest
-          enable_auto_commit: false
-          value_deserializer: json
-          security_protocol: SASL_SSL
-          sasl_mechanism: SCRAM-SHA-256
-          sasl_username: redpanda_connect
-          sasl_password: test
     silver: {}
   
   # --------------------------------------------------------------------------
@@ -89,6 +68,8 @@ tables:
   # Example with transformations (when needed):
   # - table: example_with_transformations
   #   identity: [id]
+  # Example with transformations (when needed):
+  # - table: example_with_transformations
   #   sequence_by: updated_at
   #   bronze:
   #     vrd_filters:
@@ -107,3 +88,10 @@ tables:
   #       columns: [phone_number, email]
   #     scrub:
   #       columns: [notes, comments]
+  #
+  # For tables with different primary keys:
+  # - table: composite_key_table
+  #   identity: [user_id, session_id]  # Override default
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}
