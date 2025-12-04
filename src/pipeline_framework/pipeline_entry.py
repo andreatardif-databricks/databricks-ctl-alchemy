@@ -4,6 +4,7 @@ Loads YAML config and creates table configurations for pipeline execution
 """
 
 import inspect
+import logging
 import os
 import sys
 
@@ -24,6 +25,8 @@ sys.path.insert(0, current_dir)
 import yaml
 from pipeline_coordinator import StreamingPipelineCoordinator
 
+logger = logging.getLogger(__name__)
+
 
 def load_yaml_config(config_path: str, env: str = "dev") -> dict:
     """
@@ -42,19 +45,19 @@ def load_yaml_config(config_path: str, env: str = "dev") -> dict:
     return yaml.safe_load(content)
 
 
-def build_table_config(table_def: dict, defaults: dict, layer: str) -> dict:
+def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dict:
     """
     Build layer-specific configuration from unified table definition
 
     Args:
         table_def: Table definition from YAML
-        defaults: Layer defaults from YAML
+        layer_defaults: Layer defaults from YAML
         layer: 'bronze' or 'silver'
     """
     layer_config = table_def.get(layer, {})
 
-    # Start with defaults
-    config = dict(defaults)
+    # Start with layer defaults
+    config = dict(layer_defaults)
 
     # Add table name
     config["table"] = table_def["table"]
@@ -63,28 +66,27 @@ def build_table_config(table_def: dict, defaults: dict, layer: str) -> dict:
     if "source_path" not in layer_config:
         if layer == "bronze":
             # Bronze: read from S3
-            source_prefix = defaults.get("source_prefix", "")
+            source_prefix = layer_defaults.get("source_prefix", "")
             config["source_path"] = f"{source_prefix}{table_def['table']}"
         else:  # silver
             # Silver: read from bronze catalog
-            source_catalog = defaults["source_catalog"]
-            source_schema = defaults["source_schema"]
+            source_catalog = layer_defaults["source_catalog"]
+            source_schema = layer_defaults["source_schema"]
             config["source_path"] = (
                 f"{source_catalog}.{source_schema}.{table_def['table']}"
             )
     else:
         config["source_path"] = layer_config["source_path"]
 
-    # Add identity (used by both layers)
+    # Add identity/primary_keys (used by both layers for merge/CDC)
     if "identity" in table_def:
-        if layer == "bronze":
-            config["identity"] = table_def["identity"]
-        else:  # silver needs it as primary_keys for CDC
-            config["primary_keys"] = table_def["identity"]
+        config["primary_keys"] = table_def["identity"]
+        config["identity"] = table_def["identity"]
 
-    # Add CDC sequence_by for silver layer
-    if layer == "silver" and "sequence_by" in table_def:
-        config["sequence_by"] = [table_def["sequence_by"]]
+    # Add CDC sequence_by (used by both layers for merge/CDC)
+    if "sequence_by" in table_def:
+        seq_val = table_def["sequence_by"]
+        config["sequence_by"] = seq_val if isinstance(seq_val, list) else [seq_val]
 
     # Merge layer-specific overrides (vrd_filters, transformers, etc.)
     for key, value in layer_config.items():
@@ -102,12 +104,12 @@ def create_table_configs(config: dict, layer: str) -> list:
         config: Loaded YAML configuration
         layer: 'bronze' or 'silver' - determines which config to build
     """
-    defaults = config.get("defaults", {}).get(layer, {})
+    layer_defaults = config.get("layer_defaults", {}).get(layer, {})
     tables = config.get("tables", [])
 
     table_configs = []
     for table_def in tables:
-        table_config = build_table_config(table_def, defaults, layer)
+        table_config = build_table_config(table_def, layer_defaults, layer)
         table_configs.append(table_config)
 
     return table_configs
@@ -123,20 +125,24 @@ def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = N
         env: Environment name (dev, stg, prod) for variable substitution
         spark: SparkSession instance
     """
-    print(f"Loading config from {config_path}")
-    print(f"Layer: {layer}")
-    print(f"Environment: {env}")
+    logger.info("Loading config from %s", config_path)
+    logger.info("Layer: %s", layer)
+    logger.info("Environment: %s", env)
     config = load_yaml_config(config_path, env)
 
-    print("Creating table configurations...")
+    logger.info("Creating table configurations...")
     table_configs = create_table_configs(config, layer)
-    print(f"Found {len(table_configs)} tables to process for {layer} layer")
+    logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
 
     # Execute each table pipeline
     for idx, table_config in enumerate(table_configs):
         table_name = table_config.get("table", "unknown")
-        print(
-            f"\n=== Processing {layer} table {idx + 1}/{len(table_configs)}: {table_name} ==="
+        logger.info(
+            "\n=== Processing %s table %d/%d: %s ===",
+            layer,
+            idx + 1,
+            len(table_configs),
+            table_name,
         )
         coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
         coordinator.run()
@@ -144,8 +150,9 @@ def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = N
 
 if __name__ == "__main__":
     # spark is provided as a global variable in Databricks notebooks
+    spark = None
     try:
-        spark
+        spark  # noqa: B018
     except NameError:
         from pyspark.sql import SparkSession
 
@@ -161,7 +168,7 @@ if __name__ == "__main__":
             "Config path not provided. Set 'config_path' in Spark configuration"
         )
 
-    print(f"Using config path: {config_path}")
-    print(f"Using layer: {layer}")
-    print(f"Using environment: {env}")
+    logger.info("Using config path: %s", config_path)
+    logger.info("Using layer: %s", layer)
+    logger.info("Using environment: %s", env)
     main(config_path, layer, env, spark)

@@ -9,13 +9,13 @@
 # PIPELINE DEFAULTS
 # ============================================================================
 
-defaults:
+layer_defaults:
   bronze:
     reader: json
-    loader: append
+    loader: merge
     source_prefix: s3://redpanda-ingest-raw/public/
     transformers:
-      - time_append
+      - load_timestamp
       - vrd_filter
   
   silver:
@@ -24,7 +24,7 @@ defaults:
     source_catalog: ctl_${env}_bronze
     source_schema: chimeradb
     transformers:
-      - time_append
+      - load_timestamp
 
 # ============================================================================
 # TABLE DEFINITIONS
@@ -35,19 +35,18 @@ defaults:
 tables:
   - table: callers
     identity: [id]
-    sequence_by: updated_at
+    sequence_by: enqueue_time
     bronze: {}
     silver: {}
   
   - table: counselors
     identity: [id]
-    sequence_by: last_active
     bronze: {}
     silver: {}
   
   - table: queue_entries
     identity: [id]
-    sequence_by: enqueue_time
+    sequence_by: assign_time
     bronze: {}
     silver: {}
   
