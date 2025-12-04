@@ -1,12 +1,12 @@
 """
 Factory for creating transformer instances
 """
-from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 
 from config.pipeline_config import PipelineConfig
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
-from transformer.transformers.time_append_transformer import TimeAppendTransformer
+from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
+from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
 
 
@@ -30,7 +30,7 @@ def create_transformer_pipeline(
 
     # Map transformer types to classes
     transformer_map = {
-        "time_append": TimeAppendTransformer,
+        "load_timestamp": LoadTimestampTransformer,
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
     }

@@ -1,9 +1,0 @@
-operation,original_timestamp,id,first_name,last_name,email
-insert,2024-06-01T09:00:00Z,1,John,Doe,john.doe@example.com
-insert,2024-06-01T09:01:00Z,2,Jane,Smith,jane.smith@example.com
-insert,2024-06-01T09:02:00Z,3,Bob,Brown,bob.brown@example.com
-update,2024-06-01T10:00:00Z,2,Jane,Johnson,jane.johnson@example.com
-delete,2024-06-01T11:00:00Z,3,Bob,Brown,bob.brown@example.com
-insert,2024-06-01T12:00:00Z,4,Alice,White,alice.white@example.com
-update,2024-06-01T13:00:00Z,1,John,Doe,john.doe@newdomain.com
-delete,2024-06-01T14:00:00Z,1,John,Doe,john.doe@newdomain.com

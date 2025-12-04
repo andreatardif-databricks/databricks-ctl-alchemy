@@ -2,11 +2,16 @@
 Streaming Pipeline Coordinator
 Main coordinator that orchestrates the pipeline execution flow
 """
+
+import logging
+
 from config.pipeline_config import PipelineConfig
 from loader.loader_factory import create_pipeline_loader
 from pyspark.sql import SparkSession
 from reader.reader_factory import create_reader
 from transformer.transformer_factory import create_transformer_pipeline
+
+logger = logging.getLogger(__name__)
 
 
 class StreamingPipelineCoordinator:
@@ -21,7 +26,7 @@ class StreamingPipelineCoordinator:
         yaml_path: str | None = None,
         catalog: str = "",
         schema: str = "",
-        spark: SparkSession = None
+        spark: SparkSession = None,
     ):
         """
         Initialize the pipeline coordinator
@@ -48,7 +53,7 @@ class StreamingPipelineCoordinator:
 
     def run(self):
         """Execute the complete pipeline flow"""
-        print("Building pipeline configuration...")
+        logger.info("Building pipeline configuration...")
 
         if self.yaml_path:
             # New simplified path: directly parse YAML using from_yaml()
@@ -56,29 +61,28 @@ class StreamingPipelineCoordinator:
                 self.yaml_path,
                 catalog=self.catalog,
                 schema=self.schema,
-                spark=self.spark
+                spark=self.spark,
             )
         else:
             # Backward compatibility: use from_dict() for dict-based configs
             # This supports pipeline_entry.py which creates table configs programmatically
             pipeline_config = PipelineConfig.from_dict(
-                self.config,
-                catalog=self.catalog,
-                schema=self.schema,
-                spark=self.spark
+                self.config, catalog=self.catalog, schema=self.schema, spark=self.spark
             )
 
-        print("Initializing data reader...")
+        logger.info("Initializing data reader...")
         reader = create_reader(pipeline_config)
 
-        print("Creating transformer pipeline...")
-        transformer = create_transformer_pipeline(pipeline_config.transformers, pipeline_config)
+        logger.info("Creating transformer pipeline...")
+        transformer = create_transformer_pipeline(
+            pipeline_config.transformers, pipeline_config
+        )
 
-        print("Initializing pipeline loader...")
+        logger.info("Initializing pipeline loader...")
         loader = create_pipeline_loader(pipeline_config)
 
-        print("Building and registering streaming tables...")
+        logger.info("Building and registering streaming tables...")
         loader.build_and_register(reader, transformer)
 
-        print("Pipeline execution complete!")
+        logger.info("Pipeline execution complete!")
         return loader

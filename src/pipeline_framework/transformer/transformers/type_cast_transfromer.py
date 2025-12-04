@@ -1,41 +1,45 @@
 """
-Typecasting Transformer - casts a specified column to a target data type
+Typecasting Transformer - casts specified columns to target data types
 """
-from transformer.base_transformer import BaseTransformer
-from pyspark.sql import DataFrame
-from pyspark.sql.functions import to_timestamp,col, coalesce, current_timestamp
 
+from pyspark.sql import DataFrame
+from pyspark.sql.functions import col
+from transformer.base_transformer import BaseTransformer
 
 
 class TypeCastTransformer(BaseTransformer):
-    """Transformer that casts a specified column to a target data type."""
+    """Transformer that casts specified columns to target data types."""
 
     def __init__(self, config=None):
         """
         Initialize the TypeCastTransformer.
 
+        Args:
+            config: PipelineConfig object with type_cast_config dict
+                    Format: {column_name: target_type, ...}
+                    Example: {'enqueue_time': 'timestamp', 'age': 'int'}
         """
-        self.config=config
+        self.config = config
+        self.type_cast_config = config.type_cast_config if config else {}
 
     def _transform(self, df: DataFrame) -> DataFrame:
         """
-        Casts the specified column to the target data type.
+        Casts specified columns to their target data types.
 
         Returns:
-            DataFrame with the specified column type-casted.
+            DataFrame with columns type-casted according to configuration.
         """
-        format_string="yyyy-MM-dd HH:mm:ss"
+        if not self.type_cast_config:
+            return df
 
-        return df.withColumn(
-            'enqueue_time', 
-            
-            coalesce(
-                to_timestamp(col("enqueue_time"), "yyyy-MM-dd'T'HH:mm:ss.SSSXXX"),
-                to_timestamp(col("enqueue_time"), "yyyy-MM-dd'T'HH:mm:ssXXX"),
-                to_timestamp(col("enqueue_time"), "yyyy-MM-dd HH:mm:ss"),
-                to_timestamp(col("enqueue_time"), "yyyy-MM-dd"),
-                current_timestamp()
+        result_df = df
 
+        for column_name, target_type in self.type_cast_config.items():
+            if column_name not in df.columns:
+                continue
+
+            result_df = result_df.withColumn(
+                column_name, col(column_name).cast(target_type)
             )
- 
-        )
+
+        return result_df

@@ -1,27 +1,28 @@
 """
 Merge loader using streaming tables and CDC flows
 """
+
+from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
-from config.pipeline_config import PipelineConfig
 
 
 class MergeLoader(BaseLoader):
     """Loader that uses streaming tables and CDC flows for merge operations"""
-    
+
     def __init__(self, config: PipelineConfig):
         """
         Initialize merge loader
-        
+
         Args:
             config: PipelineConfig object containing table settings
         """
         self.config = config
-        
+
     def build_and_register(self, reader, transformer):
         """
         Build and register streaming table, view, and CDC flow for merging
-        
+
         Args:
             reader: Reader instance to get data
             transformer: Optional transformer to apply
@@ -29,27 +30,35 @@ class MergeLoader(BaseLoader):
         # Construct view name once
         view_name = f"{self.config.table}_view"
         if self.config.catalog and self.config.schema:
-            full_view_name = f"{self.config.catalog}.{self.config.schema}.{view_name}".replace(".", "_")
+            full_view_name = (
+                f"{self.config.catalog}.{self.config.schema}.{view_name}".replace(
+                    ".", "_"
+                )
+            )
         else:
             full_view_name = view_name.replace(".", "_")
-        
+
         # First register the streaming table
         StreamingTableBuilder.register_streaming_table(self.config)
-        
+
         # Then register a view with the processed data
-        StreamingTableBuilder.register_view(self.config, reader, transformer, full_view_name)
-        
+        StreamingTableBuilder.register_view(
+            self.config, reader, transformer, full_view_name
+        )
+
         # Construct target table name
         if self.config.catalog and self.config.schema:
-            target_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
+            target_table = (
+                f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
+            )
         else:
             target_table = self.config.table
-        
+
         # Finally register CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
         StreamingTableBuilder.register_cdc_flow(
             target=target_table,
             source=full_view_name,
-            keys=self.config.primary_keys,
-            sequence_by=self.config.sequence_by
+            primary_keys=self.config.primary_keys,
+            sequence_by=self.config.sequence_by,
         )
