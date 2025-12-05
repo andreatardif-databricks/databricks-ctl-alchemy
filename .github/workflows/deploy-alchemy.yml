@@ -29,6 +29,15 @@ jobs:
       - name: Compute version
         run: echo "VERSION=${GITHUB_SHA}" >> $GITHUB_ENV
 
+      - name: Upload Git metadata to Datadog
+
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+        run: |
+          npx --yes @datadog/datadog-ci@latest git-metadata upload \
+            --repository-url "${REPO_URL}"
+            
       - name: Notify Datadog deployment START
         env:
           DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
