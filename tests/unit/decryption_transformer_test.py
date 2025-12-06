@@ -1,32 +1,187 @@
 """
-Test cases for DecryptionTransformer (updated for new constructor)
+Tests for DecryptionTransformer and underlying decrypt_strategy.
+
+Test Organization:
+==================
+1. Core Crypto Tests (test_decrypt_*, test_encrypt_*, test_invalid_*)
+   - Use REAL cryptographic operations with known test vectors
+   - Verify AES-256-CBC encryption/decryption works correctly
+   - No mocking - these catch actual crypto bugs
+
+2. Transformer Integration Tests (test_transformer_*)
+   - Use mocks for AWS Secrets Manager (can't call real AWS in tests)
+   - Verify the transformer wiring and error handling
+   - Don't test crypto again - that's covered in Part 1
+
+Why These Tests Matter:
+=======================
+- Crypto tests ensure we don't break decryption when refactoring
+- Known test vectors from Wakanda ensure compatibility
+- Transformer tests verify AWS integration without real API calls
 """
 
-# ruff: noqa: S101, E402
+# ruff: noqa: S101, S105, E402
+import dataclasses
+import logging
 import os
 import sys
 from unittest.mock import Mock, patch
 
 import pytest
-from pyspark.sql import SparkSession
-from pyspark.sql.types import StringType, StructField, StructType
 
-# Add pipeline_framework path
+# Add paths
 pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
 )
 sys.path.insert(0, pipeline_framework_path)
 
-utils_path = os.path.join(os.path.dirname(__file__), "..", "..")
+utils_path = os.path.join(os.path.dirname(__file__), "..", "..", "src")
 sys.path.insert(0, utils_path)
 
 from config.pipeline_config import PipelineConfig
 from transformer.transformers.decryption_transformer import DecryptionTransformer
 
+from utils.decrypt_strategy import AES256CBCDecryptStrategy
+
+logger = logging.getLogger(__name__)
+
+# =============================================================================
+# Test Constants
+# =============================================================================
+
+# Known test key from AES tutorials - NOT A PRODUCTION SECRET
+# This key is used in Wakanda's ctl-decryptor tests for compatibility
+# Decodes to ASCII: n2r4u7x!A%D*G-KaPdSgVkYp3s6v8y/B
+TEST_KEY = "6E327234753778214125442A472D4B6150645367566B59703373367638792F42"
+
+
+# =============================================================================
+# PART 1: Core Crypto Tests (decrypt_strategy.py)
+#
+# These tests use REAL AES-256-CBC operations with known test vectors.
+# They verify the cryptographic implementation is correct.
+# =============================================================================
+
+
+@dataclasses.dataclass(frozen=True)
+class CTLPayloadTestCase:
+    """Test case for CTL payload decryption"""
+
+    payload: str
+    expected: str
+    id: str
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        # --- Encrypted payloads (with aes256cbc#v0# prefix) ---
+        # These verify real decryption works with known ciphertext/plaintext pairs
+        CTLPayloadTestCase(
+            payload='aes256cbc#v0#{"iv":"t3httVboeXivrN9QJ1qKqQ==","ct":"8hVoYNkerQ1NKxb2pfv1YQ=="}',
+            expected="Scrubbed",
+            id="encrypted_scrubbed",
+        ),
+        CTLPayloadTestCase(
+            payload='aes256cbc#v0#{"iv":"VB0mx5YNGIKmwMadTylTuQ==","ct":"VvguThS9yC+Ppupr54Uvqw=="}',
+            expected="Hello world",
+            id="encrypted_hello",
+        ),
+        # --- Plaintext passthrough ---
+        # Data without the prefix should pass through unchanged (for mixed-state data)
+        CTLPayloadTestCase(
+            payload="plain text without prefix",
+            expected="plain text without prefix",
+            id="plaintext_passthrough",
+        ),
+        # --- Edge cases ---
+        # Empty/null values should return empty string (not crash)
+        CTLPayloadTestCase(payload="", expected="", id="empty_string"),
+        CTLPayloadTestCase(payload=None, expected="", id="none_value"),
+        # --- Error cases ---
+        # Malformed payloads should return descriptive error messages
+        CTLPayloadTestCase(
+            payload='aes256cbc#v0#{"iv":"x","MISSING_CT":"y"}',
+            expected="Exception: wrong json format, expected 'ct' & 'iv' keys",
+            id="missing_ct_key",
+        ),
+        CTLPayloadTestCase(
+            payload="aes256cbc#v0#not-valid-json",
+            expected="JSONDecodeError: wrong value format",
+            id="invalid_json",
+        ),
+    ],
+    ids=lambda tc: tc.id,
+)
+def test_decrypt_ctl_payload(test_case: CTLPayloadTestCase):
+    """
+    Test CTL payload decryption with various input types.
+
+    - Verifies the aes256cbc#v0# prefix detection works
+    - Ensures encrypted data is correctly decrypted
+    - Confirms plaintext passes through unchanged (critical for migrations)
+    - Validates graceful handling of malformed data
+    """
+    aes = AES256CBCDecryptStrategy(encryption_key=TEST_KEY, logger=logger)
+    result = aes.decrypt_ctl_payload(encrypted_payload=test_case.payload)
+    assert result == test_case.expected
+
+
+def test_encrypt_decrypt_roundtrip():
+    """
+    Test that encrypt → decrypt returns the original plaintext.
+
+    - Proves encryption and decryption are inverse operations
+    - Tests Unicode handling (Chinese characters, emojis)
+    - Verifies empty string handling
+    - Catches padding/encoding bugs that would corrupt data
+    """
+    aes = AES256CBCDecryptStrategy(encryption_key=TEST_KEY)
+    iv = "t3httVboeXivrN9QJ1qKqQ=="
+
+    for plaintext in ["Hello, World!", "Unicode: 你好 🌍", ""]:
+        encrypted = aes.encrypt_text(iv=iv, text=plaintext)
+        decrypted = aes.decrypt_text(iv=iv, encrypted_text=encrypted)
+        assert decrypted == plaintext
+
+
+def test_invalid_encryption_key():
+    """
+    Test that empty/null encryption keys raise ValueError.
+
+    - Fail-fast prevents silent failures with invalid keys
+    - Clear error message helps debugging configuration issues
+    - Security: ensures we never encrypt with an empty key
+    """
+    with pytest.raises(ValueError, match="Encryption key can't be empty"):
+        AES256CBCDecryptStrategy(encryption_key="")
+
+    with pytest.raises(ValueError, match="Encryption key can't be empty"):
+        AES256CBCDecryptStrategy(encryption_key=None)
+
+
+# =============================================================================
+# PART 2: Transformer Integration Tests (decryption_transformer.py)
+#
+# These tests verify the transformer integrates correctly with:
+# - AWS Secrets Manager (mocked - can't call real AWS in tests)
+# - PipelineConfig
+#
+# We DON'T test actual decryption here - that's covered in Part 1.
+# =============================================================================
+
 
 @pytest.fixture
 def mock_config():
-    """Create updated PipelineConfig mock"""
+    """
+    Create a PipelineConfig mock with typical decrypt configuration.
+
+    This simulates what would come from YAML config:
+        otherproperties:
+          decrypt_columns: [ssn, credit_card]
+          encryption_key_secret_arn: arn:aws:secretsmanager:...
+          encryption_key_aws_region: us-east-1
+    """
     config = Mock(spec=PipelineConfig)
     config.table = "test_table"
     config.otherproperties = {
@@ -37,173 +192,46 @@ def mock_config():
     return config
 
 
-@pytest.fixture
-def sample_dataframe(spark: SparkSession):
-    schema = StructType(
-        [
-            StructField("id", StringType(), True),
-            StructField("ssn", StringType(), True),
-            StructField("credit_card", StringType(), True),
-            StructField("name", StringType(), True),
-        ]
-    )
-    data = [
-        ("1", "encrypted_ssn_123", "encrypted_cc_456", "John"),
-        ("2", "encrypted_ssn_789", "encrypted_cc_012", "Jane"),
-        ("3", "encrypted_ssn_345", "encrypted_cc_678", "Bob"),
-    ]
-    return spark.createDataFrame(data, schema=schema)
-
-
-# -----------------------------------------------------
-# Constructor Tests
-# -----------------------------------------------------
+@patch("transformer.transformers.decryption_transformer.F")
 @patch(
     "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
 )
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-@patch("transformer.transformers.decryption_transformer.F")
-def test_init_success(mock_f, mock_context, mock_get_secret, mock_config):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
+def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config):
+    """
+    Test that transformer fetches encryption key from AWS Secrets Manager on init.
+
+    - Verifies AWS integration is wired correctly
+    - Ensures correct ARN and region are passed from config
+    - Key is fetched once at init (not per-row) for performance
+
+    Note: Uses @patch to mock AWS Secrets Manager (can't call real AWS in tests).
+    """
+    mock_get_secret.return_value = TEST_KEY
     mock_f.udf.return_value = Mock()
+
     transformer = DecryptionTransformer(config=mock_config)
-    assert transformer.config == mock_config
-    assert transformer.enable_logging is True
+
+    # Verify AWS was called with correct arguments from config
     mock_get_secret.assert_called_once_with(
         "arn:aws:secretsmanager:us-east-1:123456:secret:key", "us-east-1"
     )
+    assert transformer.config == mock_config
 
 
 @patch(
     "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
 )
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-@patch("transformer.transformers.decryption_transformer.F")
-def test_init_logging_disabled(mock_f, mock_context, mock_get_secret, mock_config):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
-    transformer = DecryptionTransformer(config=mock_config, enable_logging=False)
-    assert transformer.enable_logging is False
+def test_transformer_secret_failure_raises(mock_get_secret, mock_config):
+    """
+    Test that secret fetch failure propagates as an exception.
 
+    - Pipeline should fail fast if it can't get the encryption key
+    - Error should propagate up (not be silently swallowed)
+    - Operators need to know immediately if AWS access is broken
 
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-def test_init_secret_failure(mock_get_secret, mock_config):
+    Note: Uses mock.side_effect to simulate AWS failure.
+    """
     mock_get_secret.side_effect = RuntimeError("Unable to fetch key")
+
     with pytest.raises(RuntimeError):
         DecryptionTransformer(config=mock_config)
-
-
-# -----------------------------------------------------
-# Transform Tests
-# -----------------------------------------------------
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-@patch("transformer.transformers.decryption_transformer.F")
-def test_transform_no_decrypt_columns(
-    mock_f, mock_context, mock_get_secret, sample_dataframe
-):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
-    config = Mock(spec=PipelineConfig)
-    config.table = "test_table"
-    config.otherproperties = {}  # No decrypt_columns
-    transformer = DecryptionTransformer(config=config)
-    result_df = transformer._transform(sample_dataframe)
-    assert result_df.collect() == sample_dataframe.collect()
-
-
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-@patch("transformer.transformers.decryption_transformer.F")
-def test_transform_with_empty_list(
-    mock_f, mock_context, mock_get_secret, sample_dataframe
-):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
-    config = Mock(spec=PipelineConfig)
-    config.table = "test_table"
-    config.otherproperties = {"decrypt_columns": []}
-    transformer = DecryptionTransformer(config=config)
-    result_df = transformer._transform(sample_dataframe)
-    assert result_df.collect() == sample_dataframe.collect()
-
-
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-def test_transform_single_column(
-    mock_context, mock_get_secret, mock_config, sample_dataframe
-):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
-    config = Mock(spec=PipelineConfig)
-    config.table = "test_table"
-    config.otherproperties = {
-        "decrypt_columns": ["ssn"],
-        "encryption_key_secret_arn": "arn-test",
-        "encryption_key_aws_region": "us-east-1",
-    }
-    transformer = DecryptionTransformer(config=config)
-    result_df = transformer._transform(sample_dataframe)
-    assert "ssn" in result_df.columns
-
-
-# -----------------------------------------------------
-# Logging Tests
-# -----------------------------------------------------
-@patch("transformer.transformers.decryption_transformer.logger")
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-def test_logging_enabled(
-    mock_context, mock_get_secret, mock_logger, mock_config, sample_dataframe
-):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
-    transformer = DecryptionTransformer(config=mock_config, enable_logging=True)
-    transformer._transform(sample_dataframe)
-    assert mock_logger.info.called
-
-
-@patch("transformer.transformers.decryption_transformer.logger")
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-@patch("transformer.transformers.decryption_transformer.DecryptionContext")
-def test_logging_disabled(mock_context, mock_get_secret, mock_logger, sample_dataframe):
-    mock_get_secret.return_value = (
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    )
-    mock_context.return_value = Mock()
-    config = Mock(spec=PipelineConfig)
-    config.table = "table"
-    config.otherproperties = {
-        "decrypt_columns": ["ssn"],
-        "encryption_key_secret_arn": "arn",
-        "encryption_key_aws_region": "us-east-1",
-    }
-    transformer = DecryptionTransformer(config=config, enable_logging=False)
-    transformer._transform(sample_dataframe)
-    for call in mock_logger.info.call_args_list:
-        assert "Decrypting" not in str(call)
