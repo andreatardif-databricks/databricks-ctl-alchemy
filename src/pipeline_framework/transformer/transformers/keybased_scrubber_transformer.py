@@ -35,6 +35,12 @@ class KeyBasedScrubberTransformer(BaseTransformer):
             if self.enable_logging:
                 logger.info("No columns configured for keyword scrubbing")
             return df
+
+        if self.enable_logging:
+            logger.info(
+                f"Starting keyword-based scrubbing for {len(self.scrub_columns)} columns"
+            )
+
         for column in self.scrub_columns:
             if self.enable_logging:
                 logger.info(f"Scrubbing column (keyword-based): {column}")
