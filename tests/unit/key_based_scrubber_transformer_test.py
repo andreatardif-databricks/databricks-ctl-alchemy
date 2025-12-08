@@ -194,32 +194,32 @@ def test_null_values_in_scrub_column(spark):
         assert result.count() == 3
 
 
-def test_transformer_with_enable_logging_true(config_mock):
+def test_transformer_with_enable_logging_true(spark, config_mock):
     """Test that enable_logging=True is stored correctly."""
     transformer = KeyBasedScrubberTransformer(config_mock, enable_logging=True)
     assert transformer.enable_logging is True
 
 
-def test_transformer_with_enable_logging_false(config_mock):
+def test_transformer_with_enable_logging_false(spark, config_mock):
     """Test that enable_logging=False is stored correctly."""
     transformer = KeyBasedScrubberTransformer(config_mock, enable_logging=False)
     assert transformer.enable_logging is False
 
 
-def test_transformer_stores_config(config_mock):
+def test_transformer_stores_config(spark, config_mock):
     """Test that transformer stores the config object."""
     transformer = KeyBasedScrubberTransformer(config_mock)
     assert transformer.config is config_mock
 
 
-def test_scrub_columns_extracted_from_otherproperties(config_mock):
+def test_scrub_columns_extracted_from_otherproperties(spark, config_mock):
     """Test that scrub_columns are correctly extracted from otherproperties."""
     transformer = KeyBasedScrubberTransformer(config_mock)
     assert transformer.scrub_columns == ["message"]
     assert isinstance(transformer.scrub_columns, list)
 
 
-def test_scrub_columns_default_to_empty_list():
+def test_scrub_columns_default_to_empty_list(spark):
     """Test that scrub_columns defaults to empty list if not in otherproperties."""
 
     class ConfigNoScrubColumns:
@@ -230,7 +230,7 @@ def test_scrub_columns_default_to_empty_list():
     assert transformer.scrub_columns == []
 
 
-def test_udf_return_type_is_string(config_mock):
+def test_udf_return_type_is_string(spark, config_mock):
     """Test that the UDF is configured to return string type."""
     transformer = KeyBasedScrubberTransformer(config_mock)
     # Verify the UDF exists and is callable
@@ -254,7 +254,7 @@ def test_transform_with_single_column(spark):
         assert mock_with_col.called
 
 
-def test_scrubber_instance_created(config_mock):
+def test_scrubber_instance_created(spark, config_mock):
     """Test that ScrubberBasedOnKeyWords instance is created in __init__."""
     transformer = KeyBasedScrubberTransformer(config_mock)
     assert transformer.scrubber is not None
