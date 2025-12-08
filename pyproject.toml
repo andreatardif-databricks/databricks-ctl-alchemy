@@ -12,6 +12,9 @@ dev = [
     "pytest",
     "pytest-cov",
     "pycryptodome",
+    "nltk",
+    "scrubadub",
+    "pathlib2",
     "pytest-xdist>=3.5.0",  # Parallel test execution
     # Code completion support for Lakeflow Declarative Pipelines, also install databricks-connect
     "databricks-dlt",
