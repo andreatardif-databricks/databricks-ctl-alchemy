@@ -26,13 +26,13 @@ class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigU
         config: dict | None = None,
         api_key: str | None = None,
         backoff_factor: int = 1,
-        api_url: str = "v3/process/text",
+        api_url: str = "process/text",
         phone_number_region: str = "US",
         max_retries: int = 3,
     ):
         """
         Initialize the scrubber.
-        url: The URL of the Private AI REST API, e.g. https://api.private.ai:443/v3/process/text
+        url: The URL of the Private AI REST API, e.g. https://api.private.ai:443/process/text
         config: A dictionary of configuration options for the scrubber.
         api_key: The API key to use for authentication.
         backoff_factor: The backoff factor to use for REST API requests.
@@ -212,7 +212,7 @@ class BatchScrubberPrivateAIRESTAPI(ScrubberPrivateAIRESTAPI):
         config: dict | None = None,
         api_key=None,
         backoff_factor=2,
-        api_url="v3/process/text",
+        api_url="process/text",
         phone_number_region="US",
         max_retries=3,
     ):
