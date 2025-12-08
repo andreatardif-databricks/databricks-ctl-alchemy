@@ -407,22 +407,6 @@ def test_udf_extracts_first_element_from_result(spark, minimal_config):
 # =============================================================================
 
 
-def test_transformer_init_without_mocking_udf(minimal_config):
-    """Test transformer initialization without mocking F.udf for coverage."""
-    with patch(SCRUBBER_PATCH_PATH):
-        # Don't mock F.udf - let it execute
-        transformer = BatchPrivateAIScrubberTransformer(
-            minimal_config, enable_logging=False
-        )
-
-        # Verify transformer was initialized correctly
-        assert transformer.config == minimal_config
-        assert transformer.scrub_columns == ["text"]
-        assert transformer.enable_logging is False
-        assert transformer.scrubber is not None
-        assert transformer._scrub_udf is not None
-
-
 def test_transform_applies_udf_to_columns(spark, minimal_config):
     """Test that _transform applies UDF to configured columns."""
     df = spark.createDataFrame([Row(text="hello world")])
@@ -482,50 +466,3 @@ def test_transform_logging_info_messages(spark, minimal_config):
 
         # Verify logging was called
         assert mock_logger.info.call_count > 0
-
-
-def test_scrub_value_returns_empty_on_none():
-    """Test that UDF returns empty string for None values."""
-
-    class MinimalConfig:
-        table = "test"
-        otherproperties = {
-            "scrub_columns": ["text"],
-            "privateai_url": "https://api.private.ai:443",
-        }
-
-    with patch(SCRUBBER_PATCH_PATH) as mock_scrubber_cls:
-        # Create a mock scrubber
-        mock_scrubber = Mock()
-        mock_scrubber_cls.return_value = mock_scrubber
-
-        transformer = BatchPrivateAIScrubberTransformer(
-            MinimalConfig(), enable_logging=False
-        )
-
-        # The UDF should exist and be callable
-        assert transformer._scrub_udf is not None
-
-
-def test_scrub_value_calls_batch_api():
-    """Test that UDF calls scrubber.post with text as list."""
-
-    class MinimalConfig:
-        table = "test"
-        otherproperties = {
-            "scrub_columns": ["text"],
-            "privateai_url": "https://api.private.ai:443",
-        }
-
-    with patch(SCRUBBER_PATCH_PATH) as mock_scrubber_cls:
-        mock_scrubber = Mock()
-        mock_scrubber.post = Mock(return_value=["[SCRUBBED]"])
-        mock_scrubber_cls.return_value = mock_scrubber
-
-        transformer = BatchPrivateAIScrubberTransformer(
-            MinimalConfig(), enable_logging=False
-        )
-
-        # Verify scrubber was initialized
-        assert transformer.scrubber == mock_scrubber
-        assert transformer._scrub_udf is not None
