@@ -5,6 +5,9 @@ Factory for creating transformer instances
 from config.pipeline_config import PipelineConfig
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
+from transformer.transformers.batch_privateai_scrubber_transformer import (
+    BatchPrivateAIScrubberTransformer,
+)
 from transformer.transformers.decryption_transformer import DecryptionTransformer
 from transformer.transformers.keybased_scrubber_transformer import (
     KeyBasedScrubberTransformer,
@@ -39,6 +42,7 @@ def create_transformer_pipeline(
         "vrd_filter": VRDTransformer,
         "decryption": DecryptionTransformer,
         "keybased_scrubber": KeyBasedScrubberTransformer,
+        "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
     }
 
     for transformer_name in transformer_list:
