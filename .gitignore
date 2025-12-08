@@ -22,7 +22,3 @@ scratch/**
 .pytest_cache/
 .coverage
 htmlcov/
-
-
-
-*.src/utils/scrub_files/names.txt
