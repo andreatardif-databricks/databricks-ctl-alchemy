@@ -90,8 +90,40 @@ def apply(df: DataFrame, config: TableConfig) -> DataFrame:
 | Output | Base64 encoded | Safe to store in STRING columns |
 | Deterministic | No | GCM mode prevents pattern analysis attacks |
 
+### Why GCM Mode?
+
+| Mode | Authenticated? | Deterministic? | Use Case |
+|------|---------------|----------------|----------|
+| **GCM** ✅ | Yes | No | General encryption (our choice) |
+| **CBC** | No | With fixed IV | Legacy systems, encrypted JOINs |
+| **ECB** | No | Yes | Never use (insecure) |
+
+**GCM provides:**
+- **Integrity** — Tampered ciphertext fails decryption (doesn't return garbage)
+- **Confidentiality** — Same plaintext → different ciphertext each time
+- **Industry standard** — Used in TLS 1.3, AWS encryption, NIST recommended
+
+### GCM Tradeoffs
+
+| Limitation | Impact | Workaround |
+|------------|--------|------------|
+| Cannot filter on encrypted columns | Must decrypt before WHERE | Use CTE to decrypt first |
+| Cannot JOIN on encrypted columns | Must decrypt before JOIN | Use CTE to decrypt first |
+| No useful indexes | Full table scan required | Avoid frequent filtered queries on encrypted columns |
+| Storage overhead (+16 bytes/value) | ~20-30% for small values | Negligible for most workloads |
+
+**Example workaround for filtering:**
+```sql
+-- Instead of: SELECT * FROM raw_secure.callers WHERE phone_number = '555-1234'
+WITH decrypted AS (
+    SELECT *, secure.decrypt_mask(phone_number) AS phone_clear
+    FROM raw_secure.callers
+)
+SELECT * FROM decrypted WHERE phone_clear = '555-1234';
+```
+
 > [!WARNING]
-> GCM mode means the same input encrypts to different outputs each time. You **cannot** use encrypted columns in JOIN or WHERE clauses without decrypting first.
+> For PII protection (phone, email, SSN), these tradeoffs are acceptable—you typically display these values, not filter or join on them. If encrypted JOINs are required, consider deterministic encryption (CBC + fixed IV) with documented security tradeoffs.
 
 ---
 
