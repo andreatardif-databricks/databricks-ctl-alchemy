@@ -119,6 +119,72 @@ When `secret()` is called, Databricks uses an **IAM role** to access the secret:
 - `secretsmanager:GetSecretValue` on the secret
 - `kms:Decrypt` on the KMS key (only if using CMK; default key works automatically)
 
+#### Key Generation and Sync (Terraform-Managed)
+
+The encryption key is generated once and managed via Terraform:
+
+```hcl
+# terraform/modules/databricks/secret-scope/main.tf
+
+# 1. Store key in AWS Secrets Manager
+resource "aws_secretsmanager_secret" "encryption_key" {
+  name = "ctl-encryption-keys/column-encryption-key"
+}
+
+resource "aws_secretsmanager_secret_version" "encryption_key" {
+  secret_id     = aws_secretsmanager_secret.encryption_key.id
+  secret_string = var.encryption_key  # Generated once, passed via CI/CD
+}
+
+# 2. Create Databricks secret scope
+resource "databricks_secret_scope" "encryption" {
+  name = "ctl-encryption-keys"
+}
+
+# 3. Sync secret to Databricks scope
+resource "databricks_secret" "column_key" {
+  scope        = databricks_secret_scope.encryption.name
+  key          = "column-encryption-key"
+  string_value = aws_secretsmanager_secret_version.encryption_key.secret_string
+}
+```
+
+**Triggered via**: `terraform apply` (one-time initial setup)
+
+#### How Secret Caching Works
+
+Databricks does **not** use a live link to AWS Secrets Manager. Instead, secrets are copied and cached:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│   SECRET STORAGE LAYERS                                                     │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│   AWS Secrets Manager          Databricks Secret          Cluster Memory    │
+│   (source of truth)            Scope (encrypted DB)       (runtime cache)   │
+│   ┌─────────────────┐          ┌─────────────────┐        ┌──────────────┐  │
+│   │ AES key         │ ──copy──▶│ AES key         │ ─load─▶│ AES key      │  │
+│   │ (KMS encrypted) │  (sync)  │ (DB encrypted)  │        │ (plaintext)  │  │
+│   └─────────────────┘          └─────────────────┘        └──────────────┘  │
+│                                                                              │
+│   Updated via Terraform        Persistent storage          Per-cluster,     │
+│   or CI/CD                     in Databricks               loaded on start  │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Layer | Encryption State | Persistence |
+|-------|------------------|-------------|
+| AWS Secrets Manager | ✅ Encrypted (KMS) | Permanent |
+| Databricks Secret Scope | ✅ Encrypted (Databricks DB) | Permanent |
+| Cluster Memory Cache | ⚠️ Plaintext | Until cluster terminates |
+
+**Cache behavior:**
+- Secret loaded into memory on first `secret()` call or cluster start
+- No automatic refresh from Databricks scope during cluster lifetime
+- Cluster restart guarantees fresh read from scope
+- `secret()` output is **auto-redacted** from logs, notebooks, and query plans
+
 > [!IMPORTANT]
 > The key is accessed **only** via the `secret()` SQL function. This ensures the key never materializes in Spark logs, query plans, or driver memory.
 
@@ -325,7 +391,7 @@ This script runs in CI/CD after table creation. It's **idempotent**—safe to ru
 | Create KMS-backed secret scope | `ctl-encryption-keys` via Terraform |
 | Generate AES-256 key | Store in AWS Secrets Manager, reference in scope |
 | Grant permissions | Pipeline SP gets MANAGE via Terraform |
-| Document key rotation | Runbook for future rotations |
+
 
 ### PR 2: Encrypt Transformer
 
