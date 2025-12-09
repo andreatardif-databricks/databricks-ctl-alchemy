@@ -45,11 +45,79 @@ A pipeline that encrypts sensitive columns (PII, PHI, PCI) when moving data from
 ### Step 1: The Key is Stored Securely
 
 ```
-Secret Scope: ctl-encryption-keys (KMS-backed)
+Secret Scope: ctl-encryption-keys
+├── Backend: AWS Secrets Manager (not Databricks-managed)
 ├── Secret: column-encryption-key
 ├── Key Type: AES-256
 └── Access: Only Pipeline Service Principal has MANAGE
 ```
+
+#### Why AWS Secrets Manager?
+
+| Databricks-Backed | AWS Secrets Manager-Backed |
+|-------------------|----------------------------|
+| Key in Databricks-managed database | Key in AWS with enterprise controls |
+| Limited recovery options | Versioning + soft-delete + multi-region |
+| ❌ Key loss = data loss | ✅ Full recovery capabilities |
+
+#### Key Recovery & Backup Strategy
+
+| Safeguard | Protection |
+|-----------|------------|
+| **AWS SM versioning** | Previous key versions retained; rollback if corrupted |
+| **Soft-delete (30-day)** | Recovery window before permanent deletion |
+| **Multi-region replication** | Key replicated to DR region |
+| **Deletion protection** | Require MFA/approvals to delete |
+| **One-time offline backup** | Key exported to secure physical storage at creation |
+
+#### Performance: No Impact
+
+The `secret()` function does **not** call AWS Secrets Manager on every query:
+
+```
+┌─────────────────────┐      Sync (on change)     ┌────────────────────┐
+│   AWS Secrets       │ ────────────────────────▶ │   Databricks       │
+│   Manager           │                           │   Secret Cache     │
+└─────────────────────┘                           └─────────┬──────────┘
+                                                            │ secret() reads
+                                                            │ from cache
+                                                            ▼
+                                                  ┌────────────────────┐
+                                                  │   Spark Query      │
+                                                  └────────────────────┘
+```
+
+| Concern | Reality |
+|---------|---------|
+| API call per row? | ❌ No—key resolved once per query |
+| API call per query? | ❌ No—Databricks caches internally |
+| AWS SM throttling? | ❌ No—no direct SM calls during execution |
+
+#### How Databricks Accesses KMS-Protected Secrets
+
+When `secret()` is called, Databricks uses an **IAM role** to access the secret:
+
+```
+┌──────────────┐      ┌─────────────────────┐      ┌───────────────────┐      ┌─────────────┐
+│  Spark SQL   │ ──▶  │  Databricks Secret  │ ──▶  │  AWS Secrets      │ ──▶  │  AWS KMS    │
+│  secret()    │      │  Service            │      │  Manager          │      │  (decrypt)  │
+└──────────────┘      └─────────────────────┘      └───────────────────┘      └─────────────┘
+       │                      │                           │                          │
+       │ 1. Request secret    │ 2. AssumeRole +           │ 3. KMS Decrypt           │
+       │    from scope        │    GetSecretValue         │    (transparent)         │
+```
+
+| Step | What Happens |
+|------|--------------|
+| 1 | Spark calls `secret('scope', 'key')` |
+| 2 | Databricks assumes configured **IAM role** |
+| 3 | Databricks calls Secrets Manager `GetSecretValue` API |
+| 4 | Secrets Manager automatically calls KMS to decrypt |
+| 5 | Plaintext secret returned to Databricks (never logged) |
+
+**Required IAM permissions for the role:**
+- `secretsmanager:GetSecretValue` on the secret
+- `kms:Decrypt` on the KMS key (only if using CMK; default key works automatically)
 
 > [!IMPORTANT]
 > The key is accessed **only** via the `secret()` SQL function. This ensures the key never materializes in Spark logs, query plans, or driver memory.
