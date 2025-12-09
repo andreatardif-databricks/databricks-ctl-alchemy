@@ -78,13 +78,14 @@ src/pipeline_framework/pipelines/
 # PIPELINE DEFAULTS
 # ============================================================================
 
-defaults:
+layer_defaults:
   bronze:
     reader: json
-    loader: append
+    loader: merge
     source_prefix: s3://redpanda-ingest-raw/public/
+    identity: [id]
     transformers:
-      - time_append
+      - load_timestamp
       - vrd_filter
   
   silver:
@@ -92,8 +93,9 @@ defaults:
     loader: merge
     source_catalog: ctl_${env}_bronze
     source_schema: chimeradb
+    identity: [id]
     transformers:
-      - time_append
+      - load_timestamp
 
 # ============================================================================
 # TABLE DEFINITIONS
@@ -101,35 +103,36 @@ defaults:
 
 tables:
   - table: callers
-    identity: [id]          # Primary key (used by both layers)
-    sequence_by: updated_at # For CDC ordering in silver
-    bronze: {}              # Empty = inherit all defaults
-    silver: {}              # Empty = inherit all defaults
+    sequence_by: enqueue_time
+    bronze: {}
+    silver:
+      transformers_extend:
+        - type_cast
+      type_cast:
+        enqueue_time: timestamp
   
   - table: counselors
-    identity: [id]
-    sequence_by: last_active
     bronze: {}
     silver: {}
   
   - table: queue_entries
-    identity: [id]
-    sequence_by: enqueue_time
+    sequence_by: assign_time
     bronze: {}
     silver: {}
 ```
 
 ### Key Concepts
 
-#### 1. **Defaults Section**
-- `bronze` and `silver` subsections define common settings
+#### 1. **Layer Defaults Section**
+- `layer_defaults.bronze` and `layer_defaults.silver` define common settings
 - Tables inherit these unless they override
+- Default `identity: [id]` is set at layer level (can be overridden per table)
 
 #### 2. **Auto-Generation**
 - **Bronze source_path**: `{source_prefix}{table}` → `s3://redpanda-ingest-raw/public/callers`
 - **Silver source_path**: `{source_catalog}.{source_schema}.{table}` → `ctl_dev_bronze.chimeradb.callers`
-- **Silver primary_keys**: Copied from `identity`
-- **Silver sequence_by**: Wrapped in list `[updated_at]`
+- **Primary keys**: Inherited from `layer_defaults.identity` or table-level `identity`
+- **Sequence_by**: Wrapped in list if provided as string
 
 #### 3. **Environment Substitution**
 - `${env}` in YAML is replaced at runtime
@@ -147,38 +150,43 @@ tables:
 
 ```yaml
 - table: new_table_name
-  identity: [id]
   sequence_by: updated_at
   bronze: {}
   silver: {}
 ```
 
 That's it! This creates:
-- Bronze: Reads from `s3://redpanda-ingest-raw/public/new_table_name`
-- Silver: Reads from `ctl_dev_bronze.chimeradb.new_table_name`, CDC on `id` + `updated_at`
+- Bronze: Reads from `s3://redpanda-ingest-raw/public/new_table_name`, uses default `identity: [id]`
+- Silver: Reads from `ctl_dev_bronze.chimeradb.new_table_name`, CDC merge on `id` + `updated_at`
+
+**Note:** `identity: [id]` is inherited from `layer_defaults`, so you don't need to specify it unless your table uses a different primary key.
 
 ### Table with Transformations
 
 ```yaml
 - table: sensitive_table
-  identity: [id]
   sequence_by: updated_at
   
   bronze:
-    vrd_filters:
-      - user_id: "F.col('user_id').isin(vrd_user_ids)"
+    otherproperties:
+      vrd_filters:
+        - user_id: "F.col('user_id').isin(vrd_user_ids)"
   
   silver:
-    vrd_filters:
-      - user_id: "F.col('user_id').isin(vrd_user_ids)"
-    decrypt:
-      columns: [phone_number, email]
-    scrub:
-      columns: [notes, comments]
+    transformers_extend:
+      - type_cast
     type_cast:
       created_at: timestamp
       updated_at: timestamp
+    otherproperties:
+      vrd_filters:
+        - user_id: "F.col('user_id').isin(vrd_user_ids)"
 ```
+
+**Note:** 
+- Use `transformers_extend` to add transformers beyond defaults
+- `vrd_filters` go in `otherproperties` section
+- Decryption and PII scrubbing transformers are not yet implemented (coming soon)
 
 ### Table with Custom Source Path
 
@@ -284,15 +292,16 @@ config = load_yaml_config(config_path, env)
 
 # For each table in config['tables']:
 for table_def in tables:
-    table_config = build_table_config(table_def, defaults['bronze'], 'bronze')
+    table_config = build_table_config(table_def, layer_defaults['bronze'], 'bronze')
     # Result for 'callers':
     {
         'table': 'callers',
         'source_path': 's3://redpanda-ingest-raw/public/callers',
-        'identity': ['id'],
+        'primary_keys': ['id'],
+        'sequence_by': ['enqueue_time'],
         'reader': 'json',
-        'loader': 'append',
-        'transformers': ['time_append', 'vrd_filter']
+        'loader': 'merge',
+        'transformers': ['load_timestamp', 'vrd_filter']
     }
     
     coordinator = StreamingPipelineCoordinator(config=table_config)
@@ -309,11 +318,11 @@ env = "dev"
 {
     'table': 'callers',
     'source_path': 'ctl_dev_bronze.chimeradb.callers',  # Auto-generated
-    'primary_keys': ['id'],                               # From identity
-    'sequence_by': ['updated_at'],                        # Wrapped in list
+    'primary_keys': ['id'],                               # From layer_defaults.identity
+    'sequence_by': ['enqueue_time'],                      # Wrapped in list
     'reader': 'streaming_table',
     'loader': 'merge',
-    'transformers': ['time_append']
+    'transformers': ['load_timestamp', 'type_cast']
 }
 ```
 
@@ -329,19 +338,16 @@ tables:
   
   # Add 10 more in one go
   - table: messages
-    identity: [id]
     sequence_by: sent_at
     bronze: {}
     silver: {}
   
   - table: conversations
-    identity: [id]
     sequence_by: updated_at
     bronze: {}
     silver: {}
   
   - table: users
-    identity: [id]
     sequence_by: last_login
     bronze: {}
     silver: {}
@@ -384,19 +390,28 @@ cp -r src/pipeline_framework/pipelines/chimera src/pipeline_framework/pipelines/
 
 **Step 2:** Update `tables.yml`
 ```yaml
-defaults:
+layer_defaults:
   bronze:
+    reader: json
+    loader: merge
     source_prefix: s3://phoenix-raw-data/public/  # Change S3 path
-    # ... rest same
+    identity: [id]
+    transformers:
+      - load_timestamp
+      - vrd_filter
   
   silver:
+    reader: streaming_table
+    loader: merge
     source_catalog: ctl_${env}_bronze
     source_schema: phoenixdb                       # Change schema name
-    # ... rest same
+    identity: [id]
+    transformers:
+      - load_timestamp
 
 tables:
   - table: phoenix_users
-    identity: [user_id]  # Different primary key name
+    identity: [user_id]  # Override default [id] with different primary key
     sequence_by: modified_at
     bronze: {}
     silver: {}

@@ -10,6 +10,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-cov",
+    "pycryptodome",
     "pytest-xdist>=3.5.0",  # Parallel test execution
     # Code completion support for Lakeflow Declarative Pipelines, also install databricks-connect
     "databricks-dlt",
