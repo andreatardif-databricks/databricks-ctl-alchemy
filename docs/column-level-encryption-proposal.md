@@ -1,0 +1,287 @@
+# Column-Level Encryption: Bronze to Secure Layer Pipeline
+
+## 1. Introduction
+
+### What We're Building
+
+A pipeline that encrypts sensitive columns (PII, PHI, PCI) when moving data from the **Bronze** layer to a new **Raw Secure** layer. Authorized users can query the data transparently—they see cleartext. Unauthorized users see `***REDACTED***`.
+
+### Why We Need It
+
+| Requirement | How We Solve It |
+|-------------|-----------------|
+| Encryption at rest | AES-256-GCM encryption during pipeline write |
+| Controlled access | Unity Catalog Column Masking with group-based authorization |
+| Audit trail | Unity Catalog logs all access automatically |
+| Zero friction for analysts | Transparent decryption—no explicit function calls needed |
+
+---
+
+## 2. Architecture Overview
+
+### Data Flow
+
+```
+┌─────────────┐     Pipeline (encrypt)    ┌──────────────────┐     Column Mask      ┌────────────┐
+│   BRONZE    │ ────────────────────────▶ │   RAW SECURE     │ ──────────────────▶  │   QUERY    │
+│  (cleartext)│   secret() function       │   (encrypted)    │   (auto-decrypt)     │ (cleartext)│
+└─────────────┘                           └──────────────────┘                      └────────────┘
+                                                  │
+                                                  ▼
+                                          Authorized → cleartext
+                                          Unauthorized → REDACTED
+```
+
+### Three Core Components
+
+1. **Secret Scope** — Stores the AES-256 encryption key (KMS-backed, never exposed)
+2. **Encrypt Transformer** — Pipeline component that encrypts columns using `secret()` SQL function
+3. **Column Mask** — Unity Catalog function that auto-decrypts for authorized users
+
+---
+
+## 3. How Encryption Works
+
+### Step 1: The Key is Stored Securely
+
+```
+Secret Scope: ctl-encryption-keys (KMS-backed)
+├── Secret: column-encryption-key
+├── Key Type: AES-256
+└── Access: Only Pipeline Service Principal has MANAGE
+```
+
+> [!IMPORTANT]
+> The key is accessed **only** via the `secret()` SQL function. This ensures the key never materializes in Spark logs, query plans, or driver memory.
+
+### Step 2: The Pipeline Encrypts During Write
+
+When data moves from Bronze to Raw Secure, the `encrypt` transformer encrypts configured columns:
+
+```python
+# transformer/encrypt.py
+def apply(df: DataFrame, config: TableConfig) -> DataFrame:
+    for col in config.encrypt_columns:
+        df = df.withColumn(
+            col,
+            F.expr(f"""
+                base64(aes_encrypt(
+                    CAST({col} AS STRING), 
+                    secret('ctl-encryption-keys', 'column-encryption-key'), 
+                    'GCM'
+                ))
+            """)
+        )
+    return df
+```
+
+**Why `secret()` instead of `dbutils.secrets.get()`?**
+
+| Approach | Security |
+|----------|----------|
+| ❌ `dbutils.secrets.get()` | Key becomes a Python string → can appear in Spark logs |
+| ✅ `secret()` SQL function | Key evaluated at runtime inside Databricks → never exposed |
+
+### Step 3: Encryption Settings
+
+| Setting | Value | Why |
+|---------|-------|-----|
+| Algorithm | AES-256-GCM | Industry standard authenticated encryption |
+| Output | Base64 encoded | Safe to store in STRING columns |
+| Deterministic | No | GCM mode prevents pattern analysis attacks |
+
+> [!WARNING]
+> GCM mode means the same input encrypts to different outputs each time. You **cannot** use encrypted columns in JOIN or WHERE clauses without decrypting first.
+
+---
+
+## 4. How Decryption Works
+
+### The Column Mask Function
+
+A Unity Catalog function attached to encrypted columns. It runs automatically on every query and checks if the user is authorized:
+
+```sql
+CREATE OR REPLACE FUNCTION secure.decrypt_mask(encrypted_value STRING)
+RETURNS STRING
+COMMENT 'Auto-decrypts for authorized users, returns REDACTED otherwise'
+RETURN CASE 
+    WHEN is_member('pii-authorized-users') THEN 
+        CAST(aes_decrypt(
+            unbase64(encrypted_value), 
+            secret('ctl-encryption-keys', 'column-encryption-key'), 
+            'GCM'
+        ) AS STRING)
+    ELSE '***REDACTED***'
+END;
+```
+
+### Attaching the Mask to Columns
+
+```sql
+ALTER TABLE raw_secure.callers 
+    ALTER COLUMN phone_number SET MASK secure.decrypt_mask;
+    
+ALTER TABLE raw_secure.callers 
+    ALTER COLUMN email SET MASK secure.decrypt_mask;
+```
+
+### The User Experience
+
+Analysts query normally—no special syntax required:
+
+```sql
+SELECT phone_number, email, name FROM raw_secure.callers;
+```
+
+| User Type | phone_number | email | name |
+|-----------|--------------|-------|------|
+| Authorized (in `pii-authorized-users`) | 555-1234 | alice@example.com | Alice |
+| Unauthorized | ***REDACTED*** | ***REDACTED*** | Alice |
+
+---
+
+## 5. Configuration
+
+All encryption settings are driven by `tables.yml`:
+
+```yaml
+layer_defaults:
+  secure:
+    reader: streaming_table
+    loader: merge
+    source_catalog: ctl_${env}_bronze
+    source_schema: chimeradb
+    transformers:
+      - load_timestamp
+      - encrypt                    # Encryption transformer
+
+tables:
+  - table: callers
+    secure:
+      encrypt_columns: [phone_number, email]   # Columns to encrypt
+    bronze: {}
+    silver: {}
+    
+  - table: counselors
+    secure:
+      encrypt_columns: [ssn, date_of_birth]
+    bronze: {}
+    silver: {}
+```
+
+**To add encryption to a new column**: Add it to `encrypt_columns` in the config. That's it.
+
+---
+
+## 6. Automation: Applying Masks at Scale
+
+Since `tables.yml` already defines which columns need encryption, we automate mask application:
+
+```python
+# scripts/apply_masks.py
+config = load_yaml('tables.yml')
+
+for table in config['tables']:
+    for col in table.get('secure', {}).get('encrypt_columns', []):
+        spark.sql(f"""
+            ALTER TABLE raw_secure.{table['table']} 
+            ALTER COLUMN {col} SET MASK secure.decrypt_mask
+        """)
+```
+
+This script runs in CI/CD after table creation. It's **idempotent**—safe to run repeatedly.
+
+---
+
+## 7. Access Control Model
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              Who Can Access What                             │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                              │
+│  ENCRYPTION KEY                  DECRYPTED DATA                              │
+│  ──────────────                  ──────────────                              │
+│  Pipeline SP only                Members of 'pii-authorized-users' only      │
+│  (via secret scope MANAGE)       (via is_member() check in mask)             │
+│                                                                              │
+│  ┌─────────────────────────────────────────────────────────────────────┐    │
+│  │ KEY INSIGHT: No one ever sees the encryption key directly.           │    │
+│  │ The key is only accessed inside the secret() function at runtime.    │    │
+│  └─────────────────────────────────────────────────────────────────────┘    │
+│                                                                              │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 8. Implementation Plan
+
+### PR 1: Infrastructure & Key Management
+
+| Task | Deliverable |
+|------|-------------|
+| Create KMS-backed secret scope | `ctl-encryption-keys` via Terraform |
+| Generate AES-256 key | Store in AWS Secrets Manager, reference in scope |
+| Grant permissions | Pipeline SP gets MANAGE via Terraform |
+| Document key rotation | Runbook for future rotations |
+
+### PR 2: Encrypt Transformer
+
+| Task | Deliverable |
+|------|-------------|
+| Create `transformer/encrypt.py` | Core encryption logic using `secret()` |
+| Add unit tests | Mock secret scope, verify encryption output |
+| Add integration test | End-to-end test with sample table |
+
+### PR 3: Secure Layer Configuration
+
+| Task | Deliverable |
+|------|-------------|
+| Add `secure` layer to `layer_defaults` | Pipeline framework config |
+| Define `encrypt_columns` per table | `tables.yml` updates |
+| Create `raw_secure` schema | Terraform or DDL |
+
+### PR 4: Column Masking & Automation
+
+| Task | Deliverable |
+|------|-------------|
+| Create `decrypt_mask` function | SQL script deployed via CI/CD |
+| Create `apply_masks.py` | Reads config, applies masks to all columns |
+| Integrate into CI/CD | Run after each deployment |
+| Create `pii-authorized-users` group | Terraform |
+
+### PR 5: Testing & Validation
+
+| Task | Deliverable |
+|------|-------------|
+| Run pipeline: Bronze → Secure | Verified in dev environment |
+| Test authorized access | User in group sees cleartext |
+| Test unauthorized access | User outside group sees REDACTED |
+| Measure performance | Benchmark encryption overhead |
+
+---
+
+## Appendix: Verification Queries
+
+```sql
+-- 1. Confirm data is encrypted at rest (run as unauthorized user)
+SELECT phone_number FROM raw_secure.callers LIMIT 5;
+-- Expected: ***REDACTED***
+
+-- 2. Confirm authorized users see cleartext
+SELECT phone_number FROM raw_secure.callers LIMIT 5;
+-- Expected: 555-1234 (actual phone number)
+
+-- 3. Check your group membership
+SELECT is_member('pii-authorized-users');
+-- Returns: true or false
+
+-- 4. Test mask function directly
+SELECT secure.decrypt_mask(
+    base64(aes_encrypt('test-value', secret('ctl-encryption-keys', 'column-encryption-key'), 'GCM'))
+);
+-- Authorized: 'test-value'
+-- Unauthorized: '***REDACTED***'
+```
