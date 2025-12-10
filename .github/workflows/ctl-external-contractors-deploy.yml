@@ -10,7 +10,13 @@ on:
   workflow_dispatch:              # Allow manual deployment
 
 jobs:
+  test:
+    name: Run Tests
+    uses: ./.github/workflows/pytest.yml
+    secrets: inherit
+
   deploy-external-contractors:
+    needs: test
     uses: ./.github/workflows/reusable-deploy.yml
     with:
       environment: ctl-external-contractors

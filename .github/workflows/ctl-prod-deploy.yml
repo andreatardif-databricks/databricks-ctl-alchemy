@@ -11,7 +11,13 @@ on:
         type: string
 
 jobs:
+  test:
+    name: Run Tests
+    uses: ./.github/workflows/pytest.yml
+    secrets: inherit
+
   deploy-ctl-prod:
+    needs: test
     uses: ./.github/workflows/reusable-deploy.yml
     with:
       environment: ctl-prod
