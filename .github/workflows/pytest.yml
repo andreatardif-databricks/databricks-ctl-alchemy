@@ -32,7 +32,7 @@ jobs:
   test:
     name: Run Tests
     runs-on: ubuntu-latest
-    environment: ctl-databricks/ctl-dev
+    environment: ctl-databricks/ctl-dev-tests
     permissions:
       id-token: write
       contents: read
