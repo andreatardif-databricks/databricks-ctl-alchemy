@@ -1,11 +1,10 @@
-
 """
 Kafka Cloud Stream Reader for streaming data from Kafka topics
 """
-from reader.base_reader import BaseReader
+
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import col
+from reader.base_reader import BaseReader
 
 
 class KafkaStreamReader(BaseReader):
@@ -35,16 +34,22 @@ class KafkaStreamReader(BaseReader):
         # Build the streaming reader for Kafka
         reader = (
             spark.readStream.format("kafka")
-            .option("kafka.bootstrap.servers", ",".join(self.kafka_spec.bootstrap_servers))
+            .option(
+                "kafka.bootstrap.servers", ",".join(self.kafka_spec.bootstrap_servers)
+            )
             .option("subscribe", self.kafka_spec.topic)
             .option("startingOffsets", self.kafka_spec.auto_offset_reset)
         )
 
         # Security options if provided
         if self.kafka_spec.security_protocol != "PLAINTEXT":
-            reader = reader.option("kafka.security.protocol", self.kafka_spec.security_protocol)
+            reader = reader.option(
+                "kafka.security.protocol", self.kafka_spec.security_protocol
+            )
             if self.kafka_spec.sasl_mechanism:
-                reader = reader.option("kafka.sasl.mechanism", self.kafka_spec.sasl_mechanism)
+                reader = reader.option(
+                    "kafka.sasl.mechanism", self.kafka_spec.sasl_mechanism
+                )
             if self.kafka_spec.sasl_username and self.kafka_spec.sasl_password:
                 jaas_config = (
                     f"kafkashaded.org.apache.kafka.common.security.scram.ScramLoginModule required "
@@ -61,8 +66,10 @@ class KafkaStreamReader(BaseReader):
         df = df.selectExpr(
             "CAST(key AS STRING) AS key",
             "CAST(value AS STRING) AS value",
-            "topic", "partition", "offset", "timestamp AS enqueue_time"
+            "topic",
+            "partition",
+            "offset",
+            "timestamp AS enqueue_time",
         )
 
-        print(f"Kafka reader initialized for topic: {self.kafka_spec.topic}")
         return df

@@ -1,8 +1,6 @@
-
-
-import sys
-import os
 import importlib
+import os
+import sys
 
 # Add src to sys.path globally for all tests
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -16,13 +14,15 @@ pipeline_config = importlib.import_module("pipeline_framework.config")
 sys.modules["config"] = pipeline_config
 
 
+from unittest.mock import MagicMock, patch
 
 import pytest
-from unittest.mock import MagicMock, patch
 from pyspark.sql import DataFrame
-from pipeline_framework.reader.readers.kafka_topic_reader import KafkaStreamReader
+
 from pipeline_framework.config.pipeline_config import PipelineConfig
 from pipeline_framework.config.specs.kafka_spec import KafkaSpec
+from pipeline_framework.reader.readers.kafka_topic_reader import KafkaStreamReader
+
 
 @pytest.fixture
 def kafka_spec():
@@ -34,7 +34,7 @@ def kafka_spec():
         security_protocol="SASL_SSL",
         sasl_mechanism="SCRAM-SHA-256",
         sasl_username="user",
-        sasl_password="pass"
+        sasl_password="pass",
     )
 
 
@@ -53,7 +53,7 @@ def pipeline_config(kafka_spec):
         primary_keys=[],
         sequence_by=[],
         metadata={},
-        spark=None
+        spark=None,
     )
 
 
@@ -69,7 +69,7 @@ def test_kafka_reader_initialization(mock_spark, pipeline_config):
 @patch("pipeline_framework.reader.readers.kafka_topic_reader.SparkSession")
 def test_kafka_reader_read(mock_spark, pipeline_config):
     # Mock SparkSession and DataFrame
-    
+
     mock_spark_instance = MagicMock()
     mock_reader = MagicMock()
     mock_df = MagicMock(spec=DataFrame)
@@ -84,8 +84,7 @@ def test_kafka_reader_read(mock_spark, pipeline_config):
     reader = KafkaStreamReader(pipeline_config)
     df = reader.read()
 
-    assert df is mock_df  
-
+    assert df is mock_df
 
     # Validate Kafka options applied
     mock_reader.option.assert_any_call("kafka.bootstrap.servers", "localhost:9092")
@@ -93,7 +92,9 @@ def test_kafka_reader_read(mock_spark, pipeline_config):
     mock_reader.option.assert_any_call("startingOffsets", "earliest")
     mock_reader.option.assert_any_call("kafka.security.protocol", "SASL_SSL")
     mock_reader.option.assert_any_call("kafka.sasl.mechanism", "SCRAM-SHA-256")
-    mock_reader.option.assert_any_call("kafka.ssl.endpoint.identification.algorithm", "HTTPS")
+    mock_reader.option.assert_any_call(
+        "kafka.ssl.endpoint.identification.algorithm", "HTTPS"
+    )
 
     # Validate JAAS config applied
     jaas_config = (
@@ -121,7 +122,7 @@ def test_kafka_reader_without_spec():
         primary_keys=[],
         sequence_by=[],
         metadata={},
-        spark=None
+        spark=None,
     )
     with pytest.raises(ValueError, match="KafkaSpec is required for Kafka reader"):
         KafkaStreamReader(config)

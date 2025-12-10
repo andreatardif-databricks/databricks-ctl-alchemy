@@ -26,12 +26,15 @@ on:
 
 env:
   PYTHON_VERSION: "3.12"
+  AWS_REGION: us-east-1
 
 jobs:
   test:
     name: Run Tests
     runs-on: ubuntu-latest
+    environment: ctl-databricks/ctl-dev
     permissions:
+      id-token: write
       contents: read
 
     steps:
@@ -51,7 +54,30 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-Pytest
+
+      - name: Get Databricks credentials from Secrets Manager
+        id: get-databricks-creds
+        run: |
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "ctl-dev-us-east-1/ctl-dev-us-east-1-github-actions/credentials" \
+            --query SecretString \
+            --output text)
+
+          DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')
+          TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
+          echo "::add-mask::$TOKEN"
+          echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
+
       - name: Run tests with coverage
+        env:
+          DATABRICKS_SERVERLESS_COMPUTE_ID: auto
         run: |
           uv run pytest tests/unit \
             -v \
