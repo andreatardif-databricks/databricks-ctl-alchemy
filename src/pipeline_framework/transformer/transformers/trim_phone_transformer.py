@@ -3,10 +3,10 @@ import re
 
 import pyspark.sql.functions as F
 from pyspark.sql.types import StringType
-from transformer.base_transformer import BaseTransformer
 
 # Use the correct PipelineConfig import
 from pipeline_framework.config.pipeline_config import PipelineConfig
+from pipeline_framework.transformer.base_transformer import BaseTransformer
 
 # phonenumbers is optional; we check availability for graceful fallback
 try:
