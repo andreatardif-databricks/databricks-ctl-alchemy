@@ -3,7 +3,8 @@ name: Deploy Alchemy with DORA Tracking
 on:
   push:
     branches:
-      - dev
+      - 'dev'
+      - 'DATA-1444/Build_Dashboards_for_DORA_Metrics'
   pull_request:
     branches:
       - dev
@@ -15,7 +16,7 @@ permissions:
 env:
   SERVICE_NAME: alchemy
   DEPLOY_ENV: dev
-  DD_SITE: ${{ secrets.DATADOG_SITE || 'datadoghq.com' }}
+  DD_SITE: datadoghq.com
   REPO_URL: https://github.com/CrisisTextLine/alchemy
 
 jobs:
@@ -38,28 +39,25 @@ jobs:
           npx --yes @datadog/datadog-ci@latest git-metadata upload \
             --repository-url "${REPO_URL}"
             
+      - name: Set Deployment start time
+        run: echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV   
+
       - name: Notify Datadog deployment START
         env:
           DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
           DD_SITE: ${{ env.DD_SITE }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
-          npx --yes @datadog/datadog-ci@latest deployment start \
-            --service "${SERVICE_NAME}" \
-            --env "${DEPLOY_ENV}" \
-            --version "${VERSION}" \
-            --git-repository-url "${REPO_URL}" \
-            --git-commit-sha "${GITHUB_SHA}"
+          npx --yes @datadog/datadog-ci@latest dora deployment \
+          --service "${SERVICE_NAME}" \
+          --env "${DEPLOY_ENV}" \
+          --version "${VERSION}" \
+          --git-repository-url "${REPO_URL}" \
+          --git-commit-sha "${GITHUB_SHA}" \
+          --started-at "${DEPLOY_START_TIME}"
 
-      - name: Trigger actual deployment job
-        uses: ./.github/workflows/reusable-deploy.yml
-        with:
-          environment: ctl-external-contractors
-          dab_target: external-contractors
-          aws_region: us-east-1
-          github_environment: ctl-databricks/ctl-external-contractors
-        secrets: inherit
 
+     
       - name: Notify Datadog deployment FINISH (success)
         if: success()
         env:
@@ -67,21 +65,70 @@ jobs:
           DD_SITE: ${{ env.DD_SITE }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
-          npx --yes @datadog/datadog-ci@latest deployment finish \
-            --status success \
-            --service "${SERVICE_NAME}" \
-            --env "${DEPLOY_ENV}" \
-            --version "${VERSION}"
+          npx --yes @datadog/datadog-ci@latest dora deployment \
+          --service "${SERVICE_NAME}" \
+          --env "${DEPLOY_ENV}" \
+          --version "${VERSION}" \
+          --started-at "${DEPLOY_START_TIME}" 
 
-      - name: Notify Datadog deployment FINISH (failure)
-        if: failure()
+
+      - name: Report Datadog Deployment Failure via npx
+        if: always()
         env:
           DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
-          DD_SITE: ${{ env.DD_SITE }}
-          DD_BETA_COMMAND_ENABLED: true
+          GITHUB_SHA: ${{ github.sha }}
+          REPO_URL: https://github.com/${{ github.repository }}
+          SERVICE_NAME: alchemy
+          TEAM_NAME: data-engineering
+          
         run: |
-          npx --yes @datadog/datadog-ci@latest deployment finish \
-            --status failure \
-            --service "${SERVICE_NAME}" \
-            --env "${DEPLOY_ENV}" \
-            --version "${VERSION}"
+          npx node -e "
+          const https = require('https');
+
+          const payload = {
+            data: {
+              attributes: {
+                services: [process.env.SERVICE_NAME],
+                team: process.env.TEAM_NAME,
+                env: process.env.DEPLOY_ENV,
+                name: 'Deployment failed',
+                severity: 'High',
+                started_at: Date.now() * 1000,
+                git: {
+                  commit_sha: process.env.GITHUB_SHA,
+                  repository_url: process.env.REPO_URL
+                }
+              }
+            }
+          };
+
+          const data = JSON.stringify(payload);
+
+          const options = {
+            hostname: 'api.datadoghq.com',
+            path: '/api/v2/dora/failure',
+            method: 'POST',
+            headers: {
+              'DD-API-KEY': process.env.DD_API_KEY,
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(data)
+            }
+          };
+
+          const req = https.request(options, res => {
+            let body = '';
+            res.on('data', chunk => body += chunk);
+            res.on('end', () => {
+              console.log('Datadog response:', body);
+              if (res.statusCode >= 400) process.exit(1);
+            });
+          });
+
+          req.on('error', e => {
+            console.error('Request error:', e);
+            process.exit(1);
+          });
+
+          req.write(data);
+          req.end();
+          "
