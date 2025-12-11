@@ -9,6 +9,7 @@ from transformer.transformers.decryption_transformer import DecryptionTransforme
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
+from transformers.trim_phone_transformers import TrimPhoneTransformer
 
 
 def create_transformer_pipeline(
@@ -35,6 +36,7 @@ def create_transformer_pipeline(
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
         "decryption": DecryptionTransformer,
+        "trim_phone": TrimPhoneTransformer,
     }
 
     for transformer_name in transformer_list:
