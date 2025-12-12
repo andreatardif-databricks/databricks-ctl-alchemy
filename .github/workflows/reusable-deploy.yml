@@ -30,7 +30,7 @@ env:
   DD_SITE: datadoghq.com
   REPO_URL: https://github.com/CrisisTextLine/alchemy
 
-  
+
 jobs:
   validate:
     name: Validate ${{ inputs.environment }} Credentials
@@ -123,9 +123,8 @@ jobs:
             exit 1
           fi
 
-      - name: Set Databricks deployment start time
-        id: set-start
-        run: echo "DEPLOY_START_TIME=$(($(date +%s) * 1000000000))" >> $GITHUB_ENV
+      - name: Set Deployment start time
+        run: echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV   
       
       - name: Notify Datadog deployment START
         env:
