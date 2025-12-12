@@ -6,7 +6,7 @@ on:
       - 'DATA-1444/Build_Dashboards_for_DORA_Metrics'                       # Auto-deploy to ctl-external-contractors when code is pushed to dev
   pull_request:
     branches:
-      - dev                       # Validate for PRs to dev
+      - dev                       # Validate for PRs to devs
   workflow_dispatch:              # Allow manual deployment
 
 jobs:
