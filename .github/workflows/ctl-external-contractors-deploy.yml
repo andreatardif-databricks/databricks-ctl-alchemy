@@ -19,46 +19,4 @@ jobs:
       github_environment: ctl-databricks/ctl-external-contractors
     secrets: inherit
     
-  track-deploy-status:
-    name: Track Deploy Status in Datadog
-    runs-on: ubuntu-latest
-    needs: deploy-external-contractors
-    if: always()  # run regardless of success/failure
-    env:
-      SERVICE_NAME: ctl-external-contractors
-      DEPLOY_ENV: dev
-      DD_SITE: datadoghq.com
-      REPO_URL: https://github.com/CrisisTextLine/alchemy
-      DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
-      DD_BETA_COMMAND_ENABLED: true
-
-    steps:
-      - name: Set Deployment start time
-        run: echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV
-
-      - name: Set finished timestamp
-        run: echo "FINISHED_AT=$(date +%s)" >> $GITHUB_ENV
-
-      - name: Notify Datadog of deployment result
-        run: |
-          if [ "${{ needs.deploy-external-contractors.result }}" = "success" ]; then
-            echo "✅ Deployment succeeded. Sending Datadog deployment event..."
-            npx --yes @datadog/datadog-ci@latest dora deployment \
-              --service "${SERVICE_NAME}" \
-              --env "${DEPLOY_ENV}" \
-              --version "${GITHUB_SHA}" \
-              --git-repository-url "${REPO_URL}" \
-              --git-commit-sha "${GITHUB_SHA}" \
-              --finished-at "${FINISHED_AT}"
-          else
-            echo "❌ Deployment failed. Sending Datadog failure event..."
-            npx --yes @datadog/datadog-ci@latest dora failure \
-              --service "${SERVICE_NAME}" \
-              --env "${DEPLOY_ENV}" \
-              --version "${GITHUB_SHA}" \
-              --git-repository-url "${REPO_URL}" \
-              --git-commit-sha "${GITHUB_SHA}" \
-              --finished-at "${FINISHED_AT}" \
-              --name "Databricks deployment failed" \
-              --severity "high"
-          fi
+ 

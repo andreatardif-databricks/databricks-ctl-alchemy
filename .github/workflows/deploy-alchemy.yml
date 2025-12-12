@@ -42,15 +42,7 @@ jobs:
       - name: Set Deployment start time
         run: echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV   
 
-      - name: Trigger actual deployment job
-        uses: ./.github/workflows/reusable-deploy.yml
-        with:
-          environment: ctl-external-contractors
-          dab_target: external_contractors_v4c
-          aws_region: us-east-1
-          github_environment: ctl-databricks/ctl-external-contractors
 
-          
       - name: Notify Datadog deployment START
         env:
           DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
