@@ -117,6 +117,24 @@ jobs:
             exit 1
           fi
 
+      - name: Set Databricks deployment start time
+        id: set-start
+        run: echo "DEPLOY_START_TIME=$(($(date +%s) * 1000000000))" >> $GITHUB_ENV
+      
+      - name: Notify Datadog deployment START
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+          DD_BETA_COMMAND_ENABLED: true
+        run: |
+          npx --yes @datadog/datadog-ci@latest dora deployment \
+          --service "${SERVICE_NAME}" \
+          --env "${DEPLOY_ENV}" \
+          --version "${VERSION}" \
+          --git-repository-url "${REPO_URL}" \
+          --git-commit-sha "${GITHUB_SHA}" \
+          --started-at "${DEPLOY_START_TIME}"
+
   deploy:
     name: Deploy to ${{ inputs.environment }}
     runs-on: ubuntu-latest
@@ -180,6 +198,29 @@ jobs:
         run: |
           databricks bundle deploy -t ${{ inputs.dab_target }}
 
+      - name: Notify Datadog deployment FINISH (success)
+        if: success()
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+          DD_BETA_COMMAND_ENABLED: true
+        run: |
+          npx --yes @datadog/datadog-ci@latest dora deployment \
+          --service "${SERVICE_NAME}" \
+          --env "${DEPLOY_ENV}" \
+          --version "${VERSION}" \
+          --started-at "${DEPLOY_START_TIME}" 
+          
+      - name: Report Datadog Deployment Failure via npx
+        if: always()
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          GITHUB_SHA: ${{ github.sha }}
+          REPO_URL: https://github.com/${{ github.repository }}
+          SERVICE_NAME: alchemy
+          TEAM_NAME: data-engineering
+          DEPLOY_ENV: dev
+        run: npx --yes node .github/scripts/report_failure_events.js
       - name: Summary
         run: |
           echo "### 🚀 Deployment Successful" >> $GITHUB_STEP_SUMMARY
