@@ -24,7 +24,13 @@ on:
         description: 'GitHub environment name for protection rules (e.g., ctl-databricks/ctl-dev)'
         required: true
         type: string
+env:
+  SERVICE_NAME: alchemy
+  DEPLOY_ENV: dev
+  DD_SITE: datadoghq.com
+  REPO_URL: https://github.com/CrisisTextLine/alchemy
 
+  
 jobs:
   validate:
     name: Validate ${{ inputs.environment }} Credentials
@@ -210,7 +216,7 @@ jobs:
           --env "${DEPLOY_ENV}" \
           --version "${VERSION}" \
           --started-at "${DEPLOY_START_TIME}" 
-          
+
       - name: Report Datadog Deployment Failure via npx
         if: always()
         env:
