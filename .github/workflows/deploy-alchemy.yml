@@ -51,14 +51,7 @@ jobs:
             --git-repository-url "${REPO_URL}" \
             --git-commit-sha "${GITHUB_SHA}"
 
-      - name: Trigger actual deployment job
-        uses: ./.github/workflows/reusable-deploy.yml
-        with:
-          environment: ctl-external-contractors
-          dab_target: external-contractors
-          aws_region: us-east-1
-          github_environment: ctl-databricks/ctl-external-contractors
-        secrets: inherit
+
 
       - name: Notify Datadog deployment FINISH (success)
         if: success()

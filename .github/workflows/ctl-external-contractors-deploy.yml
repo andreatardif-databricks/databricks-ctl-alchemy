@@ -3,8 +3,8 @@ name: Deploy Databricks Bundle to External Contractors
 on:
   push:
     branches:
-      - dev  
-      - 'bugfix/service_principal'  
+      # - dev  
+      - 'bugfix/service_principle'  
       - 'DATA-1579/Build_CICD_through_DAB_deployment'
                          # Auto-deploy to ctl-external-contractors when code is pushed to dev
   pull_request:
