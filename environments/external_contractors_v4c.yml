@@ -9,6 +9,8 @@ targets:
         level: CAN_MANAGE
       - group_name: databricks-ctl-external-contractors-us-east-1-data-eng
         level: CAN_MANAGE
+      - service_principal_name: '407850fe-3c66-4a50-9cee-eb87842d4cc1'
+        level: CAN_MANAGE
     run_as:
       service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
     resources:
