@@ -21,7 +21,7 @@ const payload = {
       env: process.env.DEPLOY_ENV || "unknown",
       name: "Deployment failed",
       severity: "High",
-      started_at: Date.now() * 1000,
+      started_at: Date.now() * 1e6,
       git: {
         commit_sha: process.env.GITHUB_SHA,
         repository_url: process.env.REPO_URL
