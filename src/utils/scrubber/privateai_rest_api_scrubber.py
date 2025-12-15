@@ -3,9 +3,12 @@ import sys
 
 import requests
 
-from utils.privatai_config_utils import PrivateAIConfigUtils
-from utils.privateai_utils import PrivateAIResponseReplaceStrategyFactory, ScrubberUtils
-from utils.scrubber import ScrubberStrategy
+from utils.scrubber.privatai_config_utils import PrivateAIConfigUtils
+from utils.scrubber.privateai_utils import (
+    PrivateAIResponseReplaceStrategyFactory,
+    ScrubberUtils,
+)
+from utils.scrubber.scrubber import ScrubberStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +167,9 @@ class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigU
             payload["text"] = [text]
         else:
             payload["text"] = text
+
+        # Log batch size to identify row-based vs batch processing
+        logger.info(f"🔍 API call with batch size: {len(payload['text'])} items")
 
         return self._make_api_request(payload=payload)
 

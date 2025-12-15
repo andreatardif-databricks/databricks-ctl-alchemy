@@ -21,11 +21,11 @@ import requests
 utils_path = os.path.join(os.path.dirname(__file__), "..", "..", "src")
 sys.path.insert(0, utils_path)
 
-from utils.privateai_rest_api_scrubber import (
+from utils.scrubber.privateai_rest_api_scrubber import (
     BatchScrubberPrivateAIRESTAPI,
     ScrubberPrivateAIRESTAPI,
 )
-from utils.privateai_utils import (
+from utils.scrubber.privateai_utils import (
     AgeReplaceStrategy,
     NoOpReplaceStrategy,
     PhoneNumberReplaceStrategy,

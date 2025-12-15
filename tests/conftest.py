@@ -6,7 +6,6 @@ try:
     import pytest
     from databricks.connect import DatabricksSession
     from pyspark.sql import SparkSession
-    from pyspark.sql.types import StringType, StructField, StructType
 except ImportError as err:
     raise ImportError(
         "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
@@ -39,22 +38,3 @@ def spark() -> SparkSession:
         builder = builder.clusterId(serverless)
 
     return builder.getOrCreate()
-
-
-@pytest.fixture
-def sample_scrubber_dataframe(spark: SparkSession):
-    """Creates a sample DataFrame for scrubber transformer tests with PII data."""
-    schema = StructType(
-        [
-            StructField("id", StringType(), True),
-            StructField("message", StringType(), True),
-            StructField("comments", StringType(), True),
-            StructField("notes", StringType(), True),
-        ]
-    )
-    data = [
-        ("1", "Hello John Doe", "Contact Jane Smith", "Call Bob Wilson"),
-        ("2", "Message to Alice Brown", "Email Charlie Davis", "Note for Eve Taylor"),
-        ("3", "Hi Michael Johnson", "See Grace Lee", "Talk to Henry Martinez"),
-    ]
-    return spark.createDataFrame(data, schema=schema)

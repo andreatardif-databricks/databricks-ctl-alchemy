@@ -2,17 +2,17 @@
 Transformer for batch Private AI PII scrubbing using REST API.
 
 This transformer applies Private AI's batch processing endpoint to scrub PII
-from multiple columns in a DataFrame.
+from multiple columns in a DataFrame using pandas UDF for true batch processing.
 """
 
 import logging
 
+import pandas as pd
 import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
+from pyspark.sql.functions import pandas_udf
 from transformer.base_transformer import BaseTransformer
-
-from utils.privateai_rest_api_scrubber import BatchScrubberPrivateAIRESTAPI
 
 logger = logging.getLogger(__name__)
 
@@ -41,47 +41,76 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
             config: Pipeline configuration object
             enable_logging: Whether to enable logging output
         """
-        self.config = config
-        self.scrub_columns = config.otherproperties.get("scrub_columns", [])
+        self.config = config.get("batch_privateai_scrubber", {})
+        self.scrub_columns = self.config.get("scrub_columns", [])
         self.enable_logging = enable_logging
 
         # Extract Private AI configuration
-        url = config.otherproperties.get("privateai_url")
-        if not url:
-            raise ValueError("privateai_url is required in otherproperties")
+        self.url = self.config.get("privateai_url")
+        if not self.url:
+            raise ValueError(
+                "privateai_url is required in batch_privateai_scrubber config"
+            )
 
-        privateai_config = config.otherproperties.get("privateai_config", {})
-        phone_region = config.otherproperties.get("privateai_phone_region", "US")
-        max_retries = config.otherproperties.get("privateai_max_retries", 3)
-        backoff_factor = config.otherproperties.get("privateai_backoff_factor", 2)
+        self.privateai_config = self.config.get("privateai_config", {})
+        self.phone_region = self.config.get("privateai_phone_region", "US")
+        self.max_retries = self.config.get("privateai_max_retries", 3)
+        self.backoff_factor = self.config.get("privateai_backoff_factor", 2)
+        self._scrub_batch_udf = None
 
-        # Initialize batch scrubber
-        self.scrubber = BatchScrubberPrivateAIRESTAPI(
-            url=url,
-            config=privateai_config,
-            backoff_factor=backoff_factor,
-            phone_number_region=phone_region,
-            max_retries=max_retries,
-        )
+    def _get_scrub_udf(self):
+        if self._scrub_batch_udf is not None:
+            return self._scrub_batch_udf
 
-        # Create UDF that wraps the batch scrubber
-        def scrub_value(text):
-            """UDF to scrub a single text value."""
-            if text is None:
-                return ""
+        # Capture config for closure
+        url = self.url
+        privateai_config = self.privateai_config
+        phone_region = self.phone_region
+        max_retries = self.max_retries
+        backoff_factor = self.backoff_factor
+
+        # Create pandas UDF
+        @pandas_udf("string")
+        def scrub_batch(texts: pd.Series) -> pd.Series:
+            """Pandas UDF that processes a batch of texts."""
+            from utils.scrubber.privateai_rest_api_scrubber import (
+                BatchScrubberPrivateAIRESTAPI,
+            )
+
+            # Create scrubber once per batch
+            scrubber = BatchScrubberPrivateAIRESTAPI(
+                url=url,
+                config=privateai_config,
+                backoff_factor=backoff_factor,
+                phone_number_region=phone_region,
+                max_retries=max_retries,
+            )
+
+            # Convert series to list, handling nulls
+            text_list = texts.fillna("").tolist()
+
             try:
-                # Use batch API with single item
-                result = self.scrubber.post(text=[text])
-                return result[0] if result else ""
-            except Exception as e:
-                logger.error(f"Error scrubbing text: {str(e)}")
-                return "[SCRUBBING ERROR]"
+                # TRUE BATCH PROCESSING - send all texts in one API call
+                scrubbed = scrubber.post(text=text_list)
 
-        self._scrub_udf = F.udf(scrub_value, "string")
+                if scrubbed and len(scrubbed) == len(text_list):
+                    return pd.Series(scrubbed)
+                else:
+                    logger.warning(
+                        f"Batch scrubbing returned unexpected count: "
+                        f"expected {len(text_list)}, got {len(scrubbed) if scrubbed else 0}"
+                    )
+                    return pd.Series(["[SCRUBBING ERROR]"] * len(text_list))
+            except Exception as e:
+                logger.error(f"Error in batch scrubbing: {str(e)}")
+                return pd.Series(["[SCRUBBING ERROR]"] * len(text_list))
+
+        self._scrub_batch_udf = scrub_batch
+        return self._scrub_batch_udf
 
     def _transform(self, df: DataFrame) -> DataFrame:
         """
-        Apply Private AI batch scrubbing to configured columns.
+        Apply Private AI batch scrubbing to configured columns using pandas UDF.
 
         Args:
             df: Input DataFrame
@@ -99,10 +128,14 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 f"Starting Private AI batch scrubbing for {len(self.scrub_columns)} columns"
             )
 
+        # Get or create pandas UDF (lazy initialization)
+        scrub_udf = self._get_scrub_udf()
+
+        # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:
                 logger.info(f"Scrubbing column (Private AI batch): {column}")
-            df = df.withColumn(column, self._scrub_udf(F.col(column)))
+            df = df.withColumn(column, scrub_udf(F.col(column)))
 
         if self.enable_logging:
             logger.info("Private AI batch scrubbing completed")

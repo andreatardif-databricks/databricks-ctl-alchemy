@@ -41,8 +41,28 @@ tables:
     silver:
       transformers_extend:
         - type_cast
+        - batch_privateai_scrubber
       type_cast:
         enqueue_time: timestamp
+
+      batch_privateai_scrubber:
+        scrub_columns: [first_name, last_name, phone]
+        privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"  # Use Databricks secrets
+        privateai_config:
+          entity_detection:
+            entity_types:
+              - type: "ENABLE"
+                value: 
+                  - PHONE_NUMBER
+                  - EMAIL
+                  - SSN
+                  - NAME
+                  - ADDRESS
+                  - DATE_OF_BIRTH
+            return_entity: true
+        privateai_phone_region: "US"
+        privateai_max_retries: 3
+        privateai_backoff_factor: 2
   
   - table: counselors
     bronze: {}
