@@ -77,6 +77,7 @@ tables:
   #   silver:
   #     transformers_extend:
   #       - type_cast
+  #       - redaction
   #     type_cast:
   #       created_at: timestamp
   #       updated_at: timestamp
@@ -88,6 +89,12 @@ tables:
   #       columns: [phone_number, email]
   #     scrub:
   #       columns: [notes, comments]
+  #     redaction:
+  #       redaction_rules:
+  #         - email: null
+  #         - phone_number: 'F.col("country") == "US" '
+  #       redaction_value: "[redacted]"
+  # ===========================================================================
   #
   # For tables with different primary keys:
   # - table: composite_key_table
