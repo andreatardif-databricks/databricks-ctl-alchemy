@@ -3,7 +3,7 @@ name: Deploy Databricks Bundle to External Contractors
 on:
   push:
     branches:
-      - 'DATA-1444/Build_Dashboards_for_DORA_Metrics'                       # Auto-deploy to ctl-external-contractors when code is pushed to dev
+      - 'dev'                       # Auto-deploy to ctl-external-contractors when code is pushed to dev
   pull_request:
     branches:
       - dev                       # Validate for PRs to devs
@@ -15,6 +15,7 @@ jobs:
     with:
       environment: ctl-external-contractors
       dab_target: external_contractors_v4c
+      DEPLOY_ENV: dev
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
     secrets: inherit

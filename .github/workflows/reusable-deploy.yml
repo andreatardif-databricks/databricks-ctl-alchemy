@@ -26,7 +26,7 @@ on:
         type: string
 env:
   SERVICE_NAME: alchemy
-  DEPLOY_ENV: dev
+  # DEPLOY_ENV: dev
   DD_SITE: datadoghq.com
   REPO_URL: https://github.com/CrisisTextLine/alchemy
 
@@ -152,7 +152,7 @@ jobs:
         run: |
           npx --yes @datadog/datadog-ci@latest dora deployment \
           --service "${SERVICE_NAME}" \
-          --env "${DEPLOY_ENV}" \
+          --env "${{ inputs.DEPLOY_ENV }}" \
           --version "${VERSION}" \
           --git-repository-url "${REPO_URL}" \
           --git-commit-sha "${GITHUB_SHA}" \
@@ -215,7 +215,7 @@ jobs:
         run: |
           npx --yes @datadog/datadog-ci@latest dora deployment \
           --service "${SERVICE_NAME}" \
-          --env "${DEPLOY_ENV}" \
+          --env "${{ inputs.DEPLOY_ENV }}" \
           --version "${VERSION}" \
           --started-at "${DEPLOY_START_TIME}" 
 
@@ -227,7 +227,7 @@ jobs:
           REPO_URL: https://github.com/${{ github.repository }}
           SERVICE_NAME: alchemy
           TEAM_NAME: data-engineering
-          DEPLOY_ENV: dev
+          
         run: npx --yes node .github/scripts/report_failure_events.js
 
       - name: Summary
