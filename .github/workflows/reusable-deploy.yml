@@ -28,7 +28,7 @@ on:
         description: 'Deployment environment for Datadog (e.g., dev, stage, prod)'
         required: true
         type: string
-        
+
 env:
   SERVICE_NAME: alchemy
   # DEPLOY_ENV: dev
@@ -216,6 +216,7 @@ jobs:
         env:
           DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
           DD_SITE: ${{ env.DD_SITE }}
+          DEPLOY_ENV: ${{ inputs.DEPLOY_ENV }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
           npx --yes @datadog/datadog-ci@latest dora deployment \
@@ -231,6 +232,7 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           REPO_URL: https://github.com/${{ github.repository }}
           SERVICE_NAME: alchemy
+          DEPLOY_ENV: ${{ inputs.DEPLOY_ENV }}
           TEAM_NAME: data-engineering
           
         run: npx --yes node .github/scripts/report_failure_events.js
