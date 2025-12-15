@@ -3,7 +3,9 @@ import os
 import sys
 
 import pytest
+from chispa.dataframe_comparer import assert_df_equality
 from pyspark.sql import SparkSession
+from pyspark.sql.types import StringType, StructField, StructType
 
 # Make pipeline_framework importable
 pipeline_framework_path = os.path.join(
@@ -46,10 +48,7 @@ def test_no_trim_rules_configured(spark: SparkSession, sample_config: PipelineCo
 
     result_df = transformer._transform(df)
 
-    assert result_df.count() == df.count()
-    assert {row.phone for row in result_df.collect()} == {
-        row.phone for row in df.collect()
-    }
+    assert_df_equality(result_df, df)
 
 
 def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfig):
@@ -71,7 +70,6 @@ def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfi
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
     result_df = transformer._transform(df)
-    results = [row.phone for row in result_df.collect()]
 
     expected = [
         "567890",
@@ -82,8 +80,8 @@ def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfi
         "NA",
         "NA",
     ]
-
-    assert results == expected
+    expected_df = spark.createDataFrame(expected, ["phone"])
+    assert_df_equality(result_df, expected_df)
 
 
 def test_legacy_trim_columns_list_defaults_to_default_mode(
@@ -98,8 +96,9 @@ def test_legacy_trim_columns_list_defaults_to_default_mode(
     sample_config.otherproperties = {"trim_columns": ["phone"]}
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
-    result = transformer._transform(df).collect()
-    assert [row.phone for row in result] == ["567890"]
+    result = transformer._transform(df)
+    expected_df = spark.createDataFrame([("567890",)], ["phone"])
+    assert_df_equality(expected_df, result)
 
 
 def test_multiple_columns_mixed_modes(
@@ -190,9 +189,11 @@ def test_force_mode_invalid_lengths(spark: SparkSession, sample_config: Pipeline
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
     result = transformer._transform(df)
-    results = [row.phone for row in result.collect()]
 
-    assert results == [None, None]
+    schema = StructType([StructField("phone", StringType(), nullable=True)])
+    expected_df = spark.createDataFrame([(None,), (None,)], schema=schema)
+
+    assert_df_equality(result, expected_df)
 
 
 @pytest.mark.skipif(
@@ -243,6 +244,7 @@ def test_force_mode_leading_letters_rejected(
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
     result = transformer._transform(df)
-    results = [row.phone for row in result.collect()]
 
-    assert results == [None, None]
+    schema = StructType([StructField("phone", StringType(), nullable=True)])
+    expected_df = spark.createDataFrame([(None,), (None,)], schema=schema)
+    assert_df_equality(result, expected_df)
