@@ -24,6 +24,11 @@ on:
         description: 'GitHub environment name for protection rules (e.g., ctl-databricks/ctl-dev)'
         required: true
         type: string
+      DEPLOY_ENV:
+        description: 'Deployment environment for Datadog (e.g., dev, stage, prod)'
+        required: true
+        type: string
+        
 env:
   SERVICE_NAME: alchemy
   # DEPLOY_ENV: dev
