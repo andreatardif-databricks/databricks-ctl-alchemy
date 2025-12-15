@@ -39,24 +39,42 @@ const options = {
   headers: {
     "DD-API-KEY": DD_API_KEY,
     "Content-Type": "application/json",
-    "Content-Length": Buffer.byteLength(data)
+    "Content-Length": Buffer.byteLength(data),
+    "User-Agent": `Datadog failure Agent/${process.env.SERVICE_NAME || "unknown"}`
   }
 }
 
-const req = https.request(options, (res) => {
-  let body = ""
-  res.on("data", (chunk) => (body += chunk))
-  res.on("end", () => {
-    console.log("Datadog status:", res.statusCode)
-    console.log("Datadog response:", body)
-    if (res.statusCode >= 400) process.exit(1)
+// Retry wrapper
+function sendRequest(retries = 3) {
+  const req = https.request(options, (res) => {
+    let body = ""
+    res.on("data", (chunk) => (body += chunk))
+    res.on("end", () => {
+      console.log("Datadog status:", res.statusCode)
+      console.log("Datadog response:", body)
+      if (res.statusCode >= 400) {
+        if (retries > 0) {
+          console.warn(`Retrying request... attempts left: ${retries}`)
+          sendRequest(retries - 1)
+        } else {
+          process.exit(1)
+        }
+      }
+    })
   })
-})
 
-req.on("error", (e) => {
-  console.error("Request error:", e)
-  process.exit(1)
-})
+  req.on("error", (e) => {
+    console.error("Request error occurred:", e.message || e)
+    if (retries > 0) {
+      console.warn(`Retrying request... attempts left: ${retries}`)
+      sendRequest(retries - 1)
+    } else {
+      process.exit(1)
+    }
+  })
 
-req.write(data)
-req.end()
+  req.write(data)
+  req.end()
+}
+
+sendRequest()
