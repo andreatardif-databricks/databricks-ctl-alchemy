@@ -57,10 +57,10 @@ def sample_privateai_batch_response():
             ],
         },
         {
-            "processed_text": "Email me at [EMAIL], age [AGE].",
+            "processed_text": "Email me at [PHONE_NUMBER], age [AGE].",
             "entities": [
                 {
-                    "best_label": "EMAIL",
+                    "best_label": "PHONE_NUMBER",
                     "text": "user@example.com",
                     "start": 12,
                     "end": 28,
