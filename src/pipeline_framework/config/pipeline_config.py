@@ -142,7 +142,7 @@ class PipelineConfig:
             json_spec=json_spec,
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
-            redaction_config=config.get("field_redaction", {}),
+            redaction_config=config.get("redaction", {}),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),
