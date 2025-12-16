@@ -3,7 +3,8 @@ name: Deploy Databricks Bundle to External Contractors
 on:
   push:
     branches:
-      - dev                       # Auto-deploy to ctl-external-contractors when code is pushed to dev
+      - dev
+      - 'DATA-1579/DAB-Deployment-fixes'   # Auto-deploy to ctl-external-contractors when code is pushed to this feature branch
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev
@@ -14,7 +15,7 @@ jobs:
     uses: ./.github/workflows/reusable-deploy.yml
     with:
       environment: ctl-external-contractors
-      dab_target: external-contractors
+      dab_target: external_contractors_v4c
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
     secrets: inherit

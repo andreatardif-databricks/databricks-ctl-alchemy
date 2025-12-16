@@ -1,0 +1,12 @@
+targets:
+  dev_local:
+    mode: development
+    workspace:
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      root_path: ~/.bundle/${bundle.name}/${var.bundle_env}
+    variables:
+      bundle_env: dev   # This is actually used as the target for deployment
+    permissions:
+      - group_name: databricks-ctl-dev-us-east-1-data-eng
+        level: CAN_MANAGE
+    

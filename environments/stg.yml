@@ -6,6 +6,8 @@ targets:
       root_path: /Workspace/Shared/DABs/${bundle.name}
     run_as:
       service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    variables:
+      bundle_env: stg  # This is actually used as the target for deployment
     permissions:
       - group_name: users
         level: CAN_MANAGE
@@ -33,4 +35,3 @@ targets:
     presets:
       artifacts_dynamic_version: true
       name_prefix: '[stg]'
-

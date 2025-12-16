@@ -4,6 +4,10 @@ bundle:
   name: alchemy
   uuid: 63b7feeb-49d7-4139-8975-2ea761d9e9b3
 
+variables:
+  bundle_env:
+    description: "The target environment for the bundle deployment."
+
 artifacts:
   python_artifact:
     type: whl
