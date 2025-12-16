@@ -12,7 +12,7 @@ on:
 
 jobs:
   deploy-ctl-prod:
-    uses: ./.github/workflows/reusable-deploy.yml
+    uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-prod
       dab_target: prod
