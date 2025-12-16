@@ -10,9 +10,9 @@
 
 ## High-level functional flow
 
-1. Workflow trigger is configured to run on specific events (`workflow_call` for reusability).
-2. Checkout repository to get code.
-3. Validate Databricks credentials and connectivity for the target environment (validate job).
+- Workflow trigger is configured to run on specific events (`workflow_call` for reusability).
+- Checkout repository to get code.
+- Validate Databricks credentials and connectivity for the target environment (validate job).
 - Deploy a Databricks bundle to the configured DAB target (deploy job).
 - Notify Datadog at deploy START and FINISH (using datadog-ci).
 - Report failures via a repository script on failure.
