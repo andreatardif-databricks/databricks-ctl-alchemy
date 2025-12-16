@@ -1,0 +1,42 @@
+targets:
+  external_contractors_v4c_copy:
+    mode: development
+    workspace:
+      host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+      # root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
+    permissions:
+      - group_name: databricks-ctl-external-contractors-us-east-1-v4c
+        level: CAN_MANAGE
+      - group_name: databricks-ctl-external-contractors-us-east-1-data-eng
+        level: CAN_MANAGE
+    run_as:
+      service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+    resources:
+      pipelines:
+        chimeradb_bronze_dlt_pipeline:
+          permissions:
+            - level: CAN_MANAGE
+              group_name: databricks-ctl-external-contractors-us-east-1-v4c
+            - level: CAN_MANAGE
+              group_name: databricks-ctl-external-contractors-us-east-1-data-eng
+            - level: CAN_RUN
+              service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+        chimeradb_silver_dlt_pipeline:
+          permissions:
+            - level: CAN_MANAGE
+              group_name: databricks-ctl-external-contractors-us-east-1-v4c
+            - level: CAN_MANAGE
+              group_name: databricks-ctl-external-contractors-us-east-1-data-eng
+            - level: CAN_RUN
+              service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+      jobs:
+        chimeradb_etl_job:
+          permissions:
+            - level: CAN_MANAGE_RUN
+              group_name: databricks-ctl-external-contractors-us-east-1-v4c
+            - level: CAN_MANAGE_RUN
+              group_name: databricks-ctl-external-contractors-us-east-1-data-eng
+            - level: CAN_MANAGE_RUN
+              service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+    presets:
+      artifacts_dynamic_version: true

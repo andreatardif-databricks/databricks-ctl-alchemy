@@ -47,7 +47,7 @@ tables:
 
       batch_privateai_scrubber:
         scrub_columns: [first_name, last_name, phone]
-        privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"  # Use Databricks secrets
+        privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"  
         privateai_config:
           entity_detection:
             entity_types:

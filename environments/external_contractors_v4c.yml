@@ -3,7 +3,7 @@ targets:
     mode: production
     workspace:
       host: https://dbc-54cc3f2b-a776.cloud.databricks.com
-      root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
+      # root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
