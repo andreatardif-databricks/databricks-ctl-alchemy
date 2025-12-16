@@ -27,6 +27,7 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
+    default_redaction_value: "[redacted]"
 
 # ============================================================================
 # TABLE DEFINITIONS

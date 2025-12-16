@@ -44,6 +44,7 @@ class FieldRedactionTransformer(BaseTransformer):
         self.config = config
         self.table = config.table
         self.redaction_rules = config.redaction_config
+        self.default_redaction_value = config.default_redaction_value
         self.enable_logging = enable_logging
 
     def _transform(self, df: DataFrame) -> DataFrame:
@@ -67,7 +68,7 @@ class FieldRedactionTransformer(BaseTransformer):
             # Each rule is a dict: {col_name: condition_expr}
             for col_name, condition_expr in rule.items():
                 if len(condition_expr) == 1:
-                    redaction_value = "[redacted]"
+                    redaction_value = self.default_redaction_value
                 else:
                     redaction_value = condition_expr[1]
                 # Optional: skip rules for columns that don't exist
