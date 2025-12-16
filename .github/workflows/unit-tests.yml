@@ -10,7 +10,7 @@ on:
       - 'tests/**'
       - 'pyproject.toml'
       - 'uv.lock'
-      - '.github/workflows/pytest.yml'
+      - '.github/workflows/unit-tests.yml'
   pull_request:
     branches:
       - main
@@ -20,12 +20,11 @@ on:
       - 'tests/**'
       - 'pyproject.toml'
       - 'uv.lock'
-      - '.github/workflows/pytest.yml'
+      - '.github/workflows/unit-tests.yml'
   workflow_call:
   workflow_dispatch:
 
 env:
-  PYTHON_VERSION: "3.12"
   AWS_REGION: us-east-1
 
 jobs:
@@ -44,7 +43,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version-file: '.python-version'
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3
@@ -115,7 +114,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version-file: '.python-version'
 
       - name: Install uv
         uses: astral-sh/setup-uv@v3

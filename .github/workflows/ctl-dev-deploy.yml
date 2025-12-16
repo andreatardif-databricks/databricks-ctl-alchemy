@@ -12,7 +12,7 @@ on:
 jobs:
   test:
     name: Run Tests
-    uses: ./.github/workflows/pytest.yml
+    uses: ./.github/workflows/unit-tests.yml
     secrets: inherit
 
   deploy-dev:

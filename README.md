@@ -19,19 +19,6 @@ uv run pytest tests/unit -v -n auto
 uv run pytest tests/unit --cov=src --cov-report=term-missing
 ```
 
-### Test Structure
-
-Tests are located in `tests/unit/` and cover:
-
-- `config_validation_test.py` - YAML configuration validation
-- `pipeline_entry_test.py` - Pipeline entry point logic
-- `append_loader_test.py` - Append loader functionality
-- `merge_loader_test.py` - CDC/merge loader functionality
-- `test_json_cloudfiles_reader.py` - JSON Auto Loader reader
-- `test_kafka_topic_reader.py` - Kafka reader
-- `vrd_transformer_test.py` - VRD transformer
-- `decryption_transformer_test.py` - Decryption transformer
-
 ### Pre-commit Hooks
 
 Tests run automatically on `git push` via pre-commit:
