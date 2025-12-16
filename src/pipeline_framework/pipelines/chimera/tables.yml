@@ -90,10 +90,9 @@ tables:
   #     scrub:
   #       columns: [notes, comments]
   #     redaction:
-  #       redaction_rules:
-  #         - email: null
-  #         - phone_number: 'F.col("country") == "US" '
-  #       redaction_value: "[redacted]"
+  #       - email: [null, "[redacted]"]
+  #       - phone_number: ['F.col("country") == "US" ', "[redacted]"]
+  
   # ===========================================================================
   #
   # For tables with different primary keys:

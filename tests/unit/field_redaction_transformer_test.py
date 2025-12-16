@@ -36,12 +36,9 @@ def test_unconditional_redaction_entire_column(
     spark: SparkSession, sample_config: PipelineConfig
 ):
     # Attach redaction_config to the existing PipelineConfig
-    sample_config.redaction_config = {
-        "redaction_value": "[redacted]",
-        "redaction_rules": [
-            {"email": None},  # unconditional
-        ],
-    }
+    sample_config.redaction_config = [
+        {"email": [None, "[redacted]"]},  # unconditional
+    ]
 
     df = spark.createDataFrame(
         [
@@ -77,12 +74,9 @@ def test_unconditional_redaction_entire_column(
 def test_conditional_redaction_with_python_expr(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = {
-        "redaction_value": "[redacted]",
-        "redaction_rules": [
-            {"phone": "F.col('country') == 'US'"},
-        ],
-    }
+    sample_config.redaction_config = [
+        {"phone": ["F.col('country')== 'US'", "[redacted]"]},
+    ]
 
     df = spark.createDataFrame(
         [
@@ -118,17 +112,16 @@ def test_conditional_redaction_with_python_expr(
 def test_multiple_rules_unconditional_and_conditional(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = {
-        "redaction_value": "[redacted]",
-        "redaction_rules": [
-            {"email": None},  # unconditional
-            {"message": "F.col('message').rlike('(?i)secret')"},  # conditional
-        ],
-    }
+    sample_config.redaction_config = [
+        {"email": [None, "[redacted]"]},  # unconditional
+        {
+            "message": ["F.col('message').rlike('(?i)secret')", "[redacted]"]
+        },  # conditional
+    ]
 
     df = spark.createDataFrame(
         [
-            ("secret", "alice@example.com", "US"),
+            ("this is secret", "alice@example.com", "US"),
             ("public", "bob@example.com", "IN"),
             ("secret", "carol@example.com", "IN"),
         ],
@@ -161,12 +154,9 @@ def test_multiple_rules_unconditional_and_conditional(
 def test_unconditional_true_string_is_honored(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = {
-        "redaction_value": "[redacted]",
-        "redaction_rules": [
-            {"name": "true"},  # unconditional via "true" string
-        ],
-    }
+    sample_config.redaction_config = [
+        {"name": ["true", "[redacted]"]},  # unconditional via "true" string
+    ]
 
     df = spark.createDataFrame(
         [
@@ -200,13 +190,10 @@ def test_unconditional_true_string_is_honored(
 def test_invalid_condition_expression_is_skipped(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = {
-        "redaction_value": "[redacted]",
-        "redaction_rules": [
-            # Invalid Python expression (syntax error)
-            {"message": "F.col('score') =="},
-        ],
-    }
+    sample_config.redaction_config = [
+        # Invalid Python expression (syntax error)
+        {"message": ["F.col('score') ==", "[redacted]"]},
+    ]
 
     df = spark.createDataFrame(
         [
