@@ -11,7 +11,7 @@ on:
 
 jobs:
   deploy-external-contractors:
-    uses: ./.github/workflows/reusable-deploy.yml
+    uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-external-contractors
       dab_target: external_contractors_v4c
