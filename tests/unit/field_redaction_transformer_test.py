@@ -37,7 +37,9 @@ def test_unconditional_redaction_entire_column(
 ):
     # Attach redaction_config to the existing PipelineConfig
     sample_config.redaction_config = [
-        {"email": [None, "[redacted]"]},  # unconditional
+        {
+            "email": {"condition": None, "redaction_value": "[redacted]"}
+        },  # unconditional
     ]
     sample_config.default_redaction_value = "[redacted]"
 
@@ -76,7 +78,12 @@ def test_conditional_redaction_with_python_expr(
     spark: SparkSession, sample_config: PipelineConfig
 ):
     sample_config.redaction_config = [
-        {"phone": ["F.col('country')== 'US'", "[redacted]"]},
+        {
+            "phone": {
+                "condition": "F.col('country')== 'US'",
+                "redaction_value": "[redacted]",
+            }
+        },
     ]
     sample_config.default_redaction_value = "[redacted]"
 
@@ -115,9 +122,14 @@ def test_multiple_rules_unconditional_and_conditional(
     spark: SparkSession, sample_config: PipelineConfig
 ):
     sample_config.redaction_config = [
-        {"email": [None, "[redacted]"]},  # unconditional
         {
-            "message": ["F.col('message').rlike('(?i)secret')", "[redacted]"]
+            "email": {"condition": None, "redaction_value": "[redacted]"}
+        },  # unconditional
+        {
+            "message": {
+                "condition": "F.col('message').rlike('(?i)secret')",
+                "redaction_value": "[redacted]",
+            }
         },  # conditional
     ]
     sample_config.default_redaction_value = "[redacted]"
@@ -158,7 +170,9 @@ def test_unconditional_true_string_is_honored(
     spark: SparkSession, sample_config: PipelineConfig
 ):
     sample_config.redaction_config = [
-        {"name": ["true", "[redacted]"]},  # unconditional via "true" string
+        {
+            "name": {"condition": "true", "redaction_value": "[redacted]"}
+        },  # unconditional via "true" string
     ]
     sample_config.default_redaction_value = "[redacted]"
 
@@ -196,7 +210,12 @@ def test_invalid_condition_expression_is_skipped(
 ):
     sample_config.redaction_config = [
         # Invalid Python expression (syntax error)
-        {"message": ["F.col('score') ==", "[redacted]"]},
+        {
+            "message": {
+                "condition": "F.col('score') ==",
+                "redaction_value": "[redacted]",
+            }
+        },
     ]
     sample_config.default_redaction_value = "[redacted]"
 

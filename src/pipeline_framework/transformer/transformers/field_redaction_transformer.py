@@ -18,15 +18,14 @@ class FieldRedactionTransformer(BaseTransformer):
 
           # each rule is in the format of column_name: [condition_expr, redaction_value]
           # Always redact the entire column:
-          - email: [null,"[redacted]"]
+          - email: {"condition": null, "redaction_value": "[redacted]"}
 
           # Conditionally redact using a pyspark expression:
-          - phone: ["F.col('country') == 'US'", "[redacted]"]
+          - phone: {"condition": "F.col('country') == 'US'", "redaction_value": "[redacted]"}
 
           # Multiple columns each with an expression in separate dict entries:
-          - message: ["F.col('message').rlike('(?i)PII|SSN|SECRET')","[redacted]"]
-          - user_id: ["F.col('user_id').isin(['u123', 'u456'])","[redacted]"]
-
+          - message: {"condition": "F.col('message').rlike('(?i)PII|SSN|SECRET')", "redaction_value": "[redacted]"}
+          - user_id: {"condition": "F.col('user_id').isin(['u123', 'u456'])", "redaction_value": "[redacted]"}
 
     Notes:
       - each rule is in the format of {column_name: [condition_expr, redaction_value]}
@@ -67,10 +66,16 @@ class FieldRedactionTransformer(BaseTransformer):
         for rule in self.redaction_rules:
             # Each rule is a dict: {col_name: condition_expr}
             for col_name, condition_expr in rule.items():
-                if len(condition_expr) == 1:
+                # if len(condition_expr) == 1:
+                #     redaction_value = self.default_redaction_value
+                # else:
+                #     redaction_value = condition_expr[1]
+
+                if "redaction_value" not in condition_expr:
                     redaction_value = self.default_redaction_value
                 else:
-                    redaction_value = condition_expr[1]
+                    redaction_value = condition_expr["redaction_value"]
+
                 # Optional: skip rules for columns that don't exist
                 if col_name not in df.columns:
                     raise KeyError(
@@ -78,9 +83,9 @@ class FieldRedactionTransformer(BaseTransformer):
                         f"in table '{self.table}'. Available columns: {df.columns}"
                     )
 
-                unconditional = condition_expr[0] in (None, "", True) or (
-                    isinstance(condition_expr[0], str)
-                    and condition_expr[0].strip().lower() == "true"
+                unconditional = condition_expr["condition"] in (None, "", True) or (
+                    isinstance(condition_expr["condition"], str)
+                    and condition_expr["condition"].strip().lower() == "true"
                 )
                 if unconditional:
                     logger.info(f"Unconditional redaction of column {col_name}")
@@ -89,17 +94,20 @@ class FieldRedactionTransformer(BaseTransformer):
 
                 else:
                     logger.info(
-                        f"Conditional redaction of column {col_name} with condition: {condition_expr[0]}"
+                        f"Conditional redaction of column {col_name} with condition: {condition_expr['condition']}"
                     )
 
                     # Evaluate the condition expression in a restricted namespace
                     try:
                         condition = eval(  # noqa: S307
-                            condition_expr[0], {"__builtins__": {}}, {"F": F, "df": df}
+                            condition_expr["condition"],
+                            {"__builtins__": {}},
+                            {"F": F, "df": df},
                         )
+
                     except Exception as e:
                         logger.error(
-                            f"Error evaluating condition expression '{condition_expr[0]}' for column '{col_name}': {e}"
+                            f"Error evaluating condition expression '{condition_expr['condition']}' for column '{col_name}': {e}"
                         )
                         continue
 

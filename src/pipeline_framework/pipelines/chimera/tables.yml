@@ -91,8 +91,12 @@ tables:
   #     scrub:
   #       columns: [notes, comments]
   #     redaction:
-  #       - email: [null, "[redacted]"]
-  #       - phone_number: ['F.col("country") == "US" ', "[redacted]"]
+  #       - email: {"condition": null, "redaction_value": "[redacted]"}
+  #       - phone_number: {"condition": 'F.col("country") == "US"', "redaction_value": "[redacted]"}
+
+  #    or - email:
+  #         - condition: null
+  #         - redaction_value: "[redacted]"
   
   # ===========================================================================
   #
