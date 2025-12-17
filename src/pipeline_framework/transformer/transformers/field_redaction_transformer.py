@@ -66,11 +66,6 @@ class FieldRedactionTransformer(BaseTransformer):
         for rule in self.redaction_rules:
             # Each rule is a dict: {col_name: condition_expr}
             for col_name, condition_expr in rule.items():
-                # if len(condition_expr) == 1:
-                #     redaction_value = self.default_redaction_value
-                # else:
-                #     redaction_value = condition_expr[1]
-
                 if "redaction_value" not in condition_expr:
                     redaction_value = self.default_redaction_value
                 else:
@@ -96,7 +91,6 @@ class FieldRedactionTransformer(BaseTransformer):
                     logger.info(
                         f"Conditional redaction of column {col_name} with condition: {condition_expr['condition']}"
                     )
-
                     # Evaluate the condition expression in a restricted namespace
                     try:
                         condition = eval(  # noqa: S307
@@ -104,17 +98,32 @@ class FieldRedactionTransformer(BaseTransformer):
                             {"__builtins__": {}},
                             {"F": F, "df": df},
                         )
+                        df = df.withColumn(
+                            col_name,
+                            F.when(condition, F.lit(redaction_value)).otherwise(
+                                F.col(col_name)
+                            ),
+                        )
 
+                    except SyntaxError as e:
+                        logger.error(
+                            f"Invalid syntax in condition '{condition_expr['condition']}': {e}"
+                        )
+                        continue
+                    except NameError as e:
+                        logger.error(
+                            f"Undefined variable in condition '{condition_expr['condition']}': {e}"
+                        )
+                        continue
+                    except TypeError as e:
+                        logger.error(
+                            f"Type mismatch in condition '{condition_expr['condition']}': {e}"
+                        )
+                        continue
                     except Exception as e:
                         logger.error(
                             f"Error evaluating condition expression '{condition_expr['condition']}' for column '{col_name}': {e}"
                         )
                         continue
 
-                    df = df.withColumn(
-                        col_name,
-                        F.when(condition, F.lit(redaction_value)).otherwise(
-                            F.col(col_name)
-                        ),
-                    )
         return df
