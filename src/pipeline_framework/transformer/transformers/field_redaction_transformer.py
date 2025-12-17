@@ -8,13 +8,19 @@ from transformer.base_transformer import BaseTransformer
 logger = logging.getLogger(__name__)
 
 
+class ConfigError(Exception):
+    """Raised when the YML configuration is invalid."""
+
+    pass
+
+
 class FieldRedactionTransformer(BaseTransformer):
     """
     Field redaction transformer
 
     Redacts values in specified columns, optionally under conditional expressions.
 
-    Configuration (YAML) examples:
+    Configuration (YML) examples:
 
           # each rule is in the format of column_name: [condition_expr, redaction_value]
           # Always redact the entire column:
@@ -64,14 +70,14 @@ class FieldRedactionTransformer(BaseTransformer):
             logger.info("Applying redaction rules for table %s", self.table)
 
         for rule in self.redaction_rules:
-            # Each rule is a dict: {col_name: condition_expr}
+            # Each rule is a dict: {col_name: {"condition":condition_expr, "redaction_value":redaction_value}}
             for col_name, condition_expr in rule.items():
                 if "redaction_value" not in condition_expr:
                     redaction_value = self.default_redaction_value
                 else:
                     redaction_value = condition_expr["redaction_value"]
 
-                # Optional: skip rules for columns that don't exist
+                # throw error if columns doesn't exist
                 if col_name not in df.columns:
                     raise KeyError(
                         f"Redaction rule references missing column '{col_name}' "
@@ -106,24 +112,28 @@ class FieldRedactionTransformer(BaseTransformer):
                         )
 
                     except SyntaxError as e:
-                        logger.error(
-                            f"Invalid syntax in condition '{condition_expr['condition']}': {e}"
-                        )
-                        continue
+                        raise ConfigError(
+                            f"Invalid configuration in YML: syntax error in condition "
+                            f"'{condition_expr['condition']}' for column '{col_name}': {e}"
+                        ) from e
+
                     except NameError as e:
-                        logger.error(
-                            f"Undefined variable in condition '{condition_expr['condition']}': {e}"
-                        )
-                        continue
+                        raise ConfigError(
+                            f"Invalid configuration in YML: undefined variable in condition "
+                            f"'{condition_expr['condition']}' for column '{col_name}': {e}. "
+                            "Allowed names are Spark 'F' functions and 'df' columns."
+                        ) from e
+
                     except TypeError as e:
-                        logger.error(
-                            f"Type mismatch in condition '{condition_expr['condition']}': {e}"
-                        )
-                        continue
+                        raise ConfigError(
+                            f"Invalid configuration in YML: type mismatch in condition "
+                            f"'{condition_expr['condition']}' for column '{col_name}': {e}"
+                        ) from e
+
                     except Exception as e:
-                        logger.error(
-                            f"Error evaluating condition expression '{condition_expr['condition']}' for column '{col_name}': {e}"
-                        )
-                        continue
+                        # Unexpected error, still convert for consistent handling
+                        raise ConfigError(
+                            f"Failed to evaluate condition {condition_expr['condition']} or failed to transform column '{col_name}': {e}"
+                        ) from e
 
         return df
