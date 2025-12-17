@@ -16,8 +16,10 @@ layer_defaults:
     source_prefix: s3://redpanda-ingest-raw/public/
     identity: [id]
     transformers:
-      - load_timestamp
+      # - load_timestamp
       - vrd_filter
+    vrd_filter: 
+      - filter: "message is not None"
   
   silver:
     reader: streaming_table
@@ -27,7 +29,8 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
-
+    load_timestamp:
+      columns: [load_timestamp]
 # ============================================================================
 # TABLE DEFINITIONS
 # ============================================================================
@@ -38,11 +41,12 @@ tables:
   - table: callers
     sequence_by: enqueue_time
     bronze: {}
-    silver:
-      transformers_extend:
-        - type_cast
-      type_cast:
-        enqueue_time: timestamp
+    silver: {}
+      # transformers_extend:
+      #   - type_ca
+      #   - deduplicate
+      # type_ca:
+      #   enqueue_time: timestamp
   
   - table: counselors
     bronze: {}
@@ -52,6 +56,11 @@ tables:
     sequence_by: assign_time
     bronze: {}
     silver: {}
+
+  # - table: queue_entries
+  #   sequence_by: assign_time
+  #   bronze: {}
+  #   silver: {}
   
   # --------------------------------------------------------------------------
   # ADD MORE TABLES HERE

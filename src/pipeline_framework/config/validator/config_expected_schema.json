@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChimeraDB Unified Table Configuration",
+  "type": "object",
+  "required": [
+    "layer_defaults",
+    "tables"
+  ],
+  "$defs": {
+    "transformer_enum": {
+      "type": "string",
+      "enum": [
+        "vrd_filter",
+        "type_cast",
+        "decryption",
+        "load_timestamp"
+      ]
+    },
+    "load_timestamp_config": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      },
+      "required": ["columns"],
+      "additionalProperties": false
+    },
+    "vrd_filter_config": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": { "type": "string" }
+      }
+    },
+    "type_cast_config": {
+      "type": "object"
+    },
+    "decryption_config": {
+      "type": "object",
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      },
+      "required": ["columns"],
+      "additionalProperties": false
+    },
+    "layer_transformation_logic": {
+      "allOf": [
+        {
+          "if": { "properties": { "transformers": { "contains": { "const": "type_cast" } } }, "required": ["transformers"] },
+          "then": { "required": ["type_cast"] }
+        },
+        {
+          "if": { "properties": { "transformers": { "contains": { "const": "vrd_filter" } } }, "required": ["transformers"] },
+          "then": { "required": ["vrd_filter"] }
+        },
+        {
+          "if": { "properties": { "transformers": { "contains": { "const": "decryption" } } }, "required": ["transformers"] },
+          "then": { "required": ["decryption"] }
+        },
+        {
+          "if": { "properties": { "transformers": { "contains": { "const": "load_timestamp" } } }, "required": ["transformers"] },
+          "then": { "required": ["load_timestamp"] }
+        }
+      ]
+    },
+    "table_transformation_logic": {
+      "allOf": [
+        {
+          "if": { "properties": { "transformers_extend": { "contains": { "const": "type_cast" } } }, "required": ["transformers_extend"] },
+          "then": { "required": ["type_cast"] }
+        },
+        {
+          "if": { "properties": { "transformers_extend": { "contains": { "const": "vrd_filter" } } }, "required": ["transformers_extend"] },
+          "then": { "required": ["vrd_filter"] }
+        },
+        {
+          "if": { "properties": { "transformers_extend": { "contains": { "const": "decryption" } } }, "required": ["transformers_extend"] },
+          "then": { "required": ["decryption"] }
+        },
+        {
+          "if": { "properties": { "transformers_extend": { "contains": { "const": "load_timestamp" } } }, "required": ["transformers_extend"] },
+          "then": { "required": ["load_timestamp"] }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "layer_defaults": {
+      "type": "object",
+      "required": ["bronze", "silver"],
+      "properties": {
+        "bronze": {
+          "type": "object",
+          "required": ["reader", "loader", "source_prefix", "identity", "transformers"],
+          "properties": {
+            "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
+            "type_cast": { "$ref": "#/$defs/type_cast_config" },
+            "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
+            "decryption": { "$ref": "#/$defs/decryption_config" },
+            "load_timestamp": { "$ref": "#/$defs/load_timestamp_config" }
+          },
+          "allOf": [{ "$ref": "#/$defs/layer_transformation_logic" }]
+        },
+        "silver": {
+          "type": "object",
+          "required": ["reader", "loader", "source_catalog", "source_schema", "identity", "transformers"],
+          "properties": {
+            "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
+            "type_cast": { "$ref": "#/$defs/type_cast_config" },
+            "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
+            "decryption": { "$ref": "#/$defs/decryption_config" },
+            "load_timestamp": { "$ref": "#/$defs/load_timestamp_config" }
+          },
+          "allOf": [{ "$ref": "#/$defs/layer_transformation_logic" }]
+        }
+      }
+    },
+    "tables": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["table"],
+        "properties": {
+          "table": { "type": "string" },
+          "identity": { "type": "array", "items": { "type": "string" } },
+          "sequence_by": { "type": ["string", "null"] },
+          "bronze": {
+            "type": "object",
+            "properties": {
+              "transformers_extend": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
+              "type_cast": { "$ref": "#/$defs/type_cast_config" },
+              "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
+              "decryption": { "$ref": "#/$defs/decryption_config" },
+              "load_timestamp": { "$ref": "#/$defs/load_timestamp_config" }
+            },
+            "allOf": [{ "$ref": "#/$defs/table_transformation_logic" }]
+          },
+          "silver": {
+            "type": "object",
+            "properties": {
+              "transformers_extend": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
+              "type_cast": { "$ref": "#/$defs/type_cast_config" },
+              "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
+              "decryption": { "$ref": "#/$defs/decryption_config" },
+              "load_timestamp": { "$ref": "#/$defs/load_timestamp_config" }
+            },
+            "allOf": [{ "$ref": "#/$defs/table_transformation_logic" }]
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
