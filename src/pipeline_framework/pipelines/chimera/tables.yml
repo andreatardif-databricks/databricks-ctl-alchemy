@@ -40,12 +40,10 @@ tables:
     sequence_by: enqueue_time
     bronze: {}
     silver: {}
-      # transformers_extend:
-      #   - type_ca
-      #   - deduplicate
-      # type_ca:
-      #   enqueue_time: timestamp
-  
+    transformers_extend:
+      - type_cast
+    type_cast:
+      enqueue_time: timestamp
   - table: counselors
     bronze: {}
     silver: {}
