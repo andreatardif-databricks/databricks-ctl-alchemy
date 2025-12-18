@@ -29,8 +29,6 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
-    load_timestamp:
-      columns: [load_timestamp]
 # ============================================================================
 # TABLE DEFINITIONS
 # ============================================================================
@@ -56,11 +54,6 @@ tables:
     sequence_by: assign_time
     bronze: {}
     silver: {}
-
-  # - table: queue_entries
-  #   sequence_by: assign_time
-  #   bronze: {}
-  #   silver: {}
   
   # --------------------------------------------------------------------------
   # ADD MORE TABLES HERE

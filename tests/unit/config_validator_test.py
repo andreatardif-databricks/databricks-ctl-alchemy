@@ -94,7 +94,7 @@ def test_validate_schema_missing_transformer_config(minimal_config, schema_path)
         "Expected schema error requiring 'type_cast' config when listed"
     )
 
-    # 3) Present but empty type_cast config -> should be valid (type_cast has no required props)
+    # 3) Present but empty type_cast config
     cfg = copy.deepcopy(minimal_config)
     cfg["layer_defaults"]["bronze"]["transformers"] = ["type_cast"]
     cfg["layer_defaults"]["bronze"]["type_cast"] = []
