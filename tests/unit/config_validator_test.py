@@ -97,7 +97,7 @@ def test_validate_schema_missing_transformer_config(minimal_config, schema_path)
     # 3) Present but empty type_cast config -> should be valid (type_cast has no required props)
     cfg = copy.deepcopy(minimal_config)
     cfg["layer_defaults"]["bronze"]["transformers"] = ["type_cast"]
-    cfg["layer_defaults"]["bronze"]["type_cast"] = {}
+    cfg["layer_defaults"]["bronze"]["type_cast"] = []
 
     errs = cv.validate_schema(schema_path, cfg)
     assert errs == [], (
