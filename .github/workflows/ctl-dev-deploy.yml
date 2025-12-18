@@ -11,7 +11,7 @@ on:
 
 jobs:
   deploy-dev:
-    uses: ./.github/workflows/reusable-deploy.yml
+    uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-dev
       dab_target: dev
