@@ -4,11 +4,14 @@ targets:
     # - Deployed resources get prefixed with '[dev my_user_name]'
     # - Any job schedules and triggers are paused by default.
     # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
-    mode: development
+    mode: production
     default: true
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
       # root_path: /Workspace/Shared/DABs/${bundle.name}
+    variables:
+      bundle_env: dev   # This is actually used as the target for deployment
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
@@ -20,20 +23,20 @@ targets:
           permissions:
             - level: CAN_MANAGE
               group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_RUN
+            - level: CAN_MANAGE
               service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
         chimeradb_silver_dlt_pipeline:
           permissions:
             - level: CAN_MANAGE
               group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_RUN
+            - level: CAN_MANAGE
               service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
       jobs:
         chimeradb_etl_job:
           permissions:
-            - level: CAN_MANAGE_RUN
+            - level: CAN_MANAGE
               group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_MANAGE_RUN
+            - level: CAN_MANAGE
               service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
     presets:
       # Set dynamic_version: true on all artifacts of type "whl".
@@ -41,4 +44,3 @@ targets:
       # new wheel takes over the previous installation even if actual wheel version is unchanged.
       # See https://docs.databricks.com/aws/en/dev-tools/bundles/settings
       artifacts_dynamic_version: true
-
