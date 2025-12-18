@@ -39,11 +39,11 @@ tables:
   - table: callers
     sequence_by: enqueue_time
     bronze: {}
-    silver: {}
-    transformers_extend:
-      - type_cast
-    type_cast:
-      enqueue_time: timestamp
+    silver:
+      transformers_extend:
+        - type_cast
+      type_cast:
+        - enqueue_time: timestamp
   - table: counselors
     bronze: {}
     silver: {}
