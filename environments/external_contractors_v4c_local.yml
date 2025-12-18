@@ -15,4 +15,5 @@ targets:
         level: CAN_MANAGE
       - group_name: users
         level: CAN_MANAGE
-    
+    run_as:
+      service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'

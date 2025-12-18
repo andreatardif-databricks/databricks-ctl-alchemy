@@ -9,4 +9,5 @@ targets:
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
-    
+    run_as:
+      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
