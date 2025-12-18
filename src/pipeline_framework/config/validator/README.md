@@ -29,6 +29,17 @@ Files of interest:
 
 ---
 
+## Pre-commit Integration (when validation runs automatically) 
+
+This repository is configured to run the config validator as a `pre-commit` hook for changes to pipeline table configuration files. The hook is defined in the project's `.pre-commit-config.yaml` as a local hook named **`validate-custom-yaml`** and will run automatically when relevant files are staged.
+
+Key points:
+- Hook entry: `bash src/pipeline_framework/config/validator/run_validator.sh` (invokes the validator)
+- Files matched: `src/pipeline_framework/pipelines/[^/]+/tables\.yml$` (only pipeline `tables.yml` files)
+- Behavior: On failure the validator exits with a non-zero code and writes a consolidated report to `config_validation_errors.log`, causing the pre-commit hook to fail and block the commit/push.
+
+---
+
 ## Validations done by the JSON Schema
 
 The schema contains the following major validations:
@@ -137,25 +148,12 @@ If you add a new transformer in code (e.g., implement `my_transformer`), update 
 
 ---
 
-## Pre-commit Integration (when validation runs automatically) 
-
-This repository is configured to run the config validator as a `pre-commit` hook for changes to pipeline table configuration files. The hook is defined in the project's `.pre-commit-config.yaml` as a local hook named **`validate-custom-yaml`** and will run automatically when relevant files are staged.
-
-Key points:
-- Hook entry: `bash src/pipeline_framework/config/validator/run_validator.sh` (invokes the validator)
-- Files matched: `src/pipeline_framework/pipelines/[^/]+/tables\.yml$` (only pipeline `tables.yml` files)
-- Behavior: On failure the validator exits with a non-zero code and writes a consolidated report to `config_validation_errors.log`, causing the pre-commit hook to fail and block the commit/push.
-
----
-
 ## Example: add `my_transformer` (summary)
 
 1) Update enum → 2) Add `$defs/my_transformer_config` → 3) Add property refs under `bronze/silver` and table-level objects → 4) Add `if`/`then` condition in `layer_transformation_logic` & `table_transformation_logic` → 5) Add tests → 6) Run tests.
 
 ---
 
-## Contact / Notes
+## Notes
 
 If you add a transformer that requires a complex config shape, prefer to keep the schema explicit (set `additionalProperties: false` and list required props). This makes future troubleshooting and validation much easier.
-
-If you want, I can also add a small example YAML and corresponding unit tests for a new transformer to show the full change in practice. 🚀
