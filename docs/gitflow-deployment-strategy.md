@@ -210,7 +210,7 @@ We use a **reusable workflow** approach with environment-specific caller workflo
 - **Approval Gate**: Required via GitHub Environment protection
 
 ### Reusable Workflow
-- **File**: `.github/workflows/reusable-deploy.yml`
+- **File**: `.github/workflows/deploy-databricks.yml`
 - **Purpose**: Contains all common deployment logic (validation, AWS auth, Databricks deployment)
 - **Called by**: All environment-specific workflows above
 

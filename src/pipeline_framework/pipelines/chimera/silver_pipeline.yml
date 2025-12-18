@@ -4,7 +4,7 @@ resources:
     chimeradb_silver_dlt_pipeline:
       name: chimeradb-silver-dlt-pipeline
       # Silver layer pipeline
-      catalog: ctl_${bundle.target}_silver
+      catalog: ctl_${var.bundle_env}_silver
       schema: chimeradb
       serverless: true
       edition: ADVANCED
@@ -23,4 +23,4 @@ resources:
         # Pass unified config path, layer, and environment to pipeline framework
         config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: silver
-        env: ${bundle.target}
+        env: ${var.bundle_env}
