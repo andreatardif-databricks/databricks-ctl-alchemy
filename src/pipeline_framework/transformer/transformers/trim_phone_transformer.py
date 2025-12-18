@@ -10,9 +10,6 @@ from pipeline_framework.transformer.base_transformer import BaseTransformer
 
 # phonenumbers is optional; we check availability for graceful fallback
 try:
-    import phonenumbers
-    from phonenumbers import geocoder
-
     PHONENUMBERS_AVAILABLE = True
 except Exception:
     PHONENUMBERS_AVAILABLE = False
@@ -85,6 +82,9 @@ class TrimPhoneTransformer(BaseTransformer):
 
         # phonenumbers is available: build actual force trim UDF
         def force_trim(value: str):
+            import phonenumbers
+            from phonenumbers import geocoder
+
             if not value:
                 return None
             try:
