@@ -175,8 +175,11 @@ def main(
 
             ws = WorkspaceClient()
             current_user = ws.current_user.me()
-            # Extract username from email (e.g., "user@example.com" -> "user")
-            username = current_user.user_name.split("@")[0].replace(".", "_")
+            # Use display_name which is the actual username (e.g., "john.doe")
+            # Fallback to user_name if display_name is not available
+            username = current_user.display_name or current_user.user_name
+            # Clean up: replace dots and spaces with underscores
+            username = username.replace(".", "_").replace(" ", "_").lower()
             user_prefix = username
             logger.info("Local target detected. Using user prefix: %s", user_prefix)
         except Exception as e:
