@@ -16,10 +16,10 @@ layer_defaults:
     source_prefix: s3://redpanda-ingest-raw/public/
     identity: [id]
     transformers:
-      # - load_timestamp
+      - load_timestamp
       - vrd_filter
     vrd_filter: 
-      - filter: "message is not None"
+      - message: "message is not None"
   
   silver:
     reader: streaming_table
