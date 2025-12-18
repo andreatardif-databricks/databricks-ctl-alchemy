@@ -100,8 +100,8 @@ def test_validate_schema_missing_transformer_config(minimal_config, schema_path)
     cfg["layer_defaults"]["bronze"]["type_cast"] = []
 
     errs = cv.validate_schema(schema_path, cfg)
-    assert errs == [], (
-        f"Expected no schema errors when 'type_cast' provided but got: {errs}"
+    assert any("type_cast" in e or "minItems" in e for e in errs), (
+        f"Expected type_cast minItems error, got: {errs}"
     )
 
     # 4) vrd_filter referenced but missing -> should error about 'vrd_filter'
