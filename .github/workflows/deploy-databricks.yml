@@ -69,7 +69,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws_region }}
-          role-session-name: GitHubActions-DatabricksValidate-${{ inputs.environment }}
+          role-session-name: GitHubActions-Databricks-${{ inputs.environment }}
 
       - name: Test access to ${{ inputs.environment }} environment
         run: |
@@ -108,6 +108,7 @@ jobs:
 
             if databricks current-user me --output json > /dev/null 2>&1; then
               echo "✓ Databricks API authentication successful for ${{ inputs.environment }}"
+              databricks current-user me --output json  
             else
               echo "⚠ Current user check failed, trying workspace list..."
               if databricks workspace list / --output json > /dev/null 2>&1; then
@@ -190,7 +191,7 @@ jobs:
         with:
           role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws_region }}
-          role-session-name: GitHubActions-Databricks-${{ inputs.environment }}
+          role-session-name: GitHubActions-DatabricksValidate-${{ inputs.environment }}
 
       - name: Get Databricks credentials from Secrets Manager
         id: get-databricks-creds
@@ -203,13 +204,13 @@ jobs:
           echo "DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')" >> $GITHUB_OUTPUT
           echo "DATABRICKS_TOKEN=$(echo $SECRET_VALUE | jq -r '.token')" >> $GITHUB_OUTPUT
  
-
       - name: Deploy Databricks bundle
         env:
           DATABRICKS_HOST: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}
           DATABRICKS_TOKEN: ${{ steps.get-databricks-creds.outputs.DATABRICKS_TOKEN }}
         run: |
-          databricks bundle deploy -t ${{ inputs.dab_target }}
+          echo "Deploying Databricks bundle to target: ${{ inputs.dab_target }} at host: $DATABRICKS_HOST"
+          databricks bundle deploy -t ${{ inputs.dab_target }} --force
 
       - name: Notify Datadog deployment FINISH (success)
         if: success()
