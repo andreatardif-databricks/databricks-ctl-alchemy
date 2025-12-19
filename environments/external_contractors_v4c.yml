@@ -6,8 +6,7 @@ targets:
       root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
     variables:
       bundle_env: external_contractors_v4c # This is actually used as the target for deployment
-      user_prefix: null  # Do not change. It defaults to null, creating default table names.
-      # Only set user_prefix in _local environments (dev_local, external_contractors_v4c_local) for isolated development.
+      user_prefix: null # No table prefixing for shared external contractors environment
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE

@@ -8,8 +8,7 @@ targets:
       service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
     variables:
       bundle_env: stg  # This is actually used as the target for deployment
-      user_prefix: null  # Do not change. It defaults to null, creating default table names.
-      # Only set user_prefix in _local environments (dev_local, external_contractors_v4c_local) for isolated development.
+      user_prefix: null # No table prefixing for shared staging environment
     permissions:
       - group_name: users
         level: CAN_MANAGE
