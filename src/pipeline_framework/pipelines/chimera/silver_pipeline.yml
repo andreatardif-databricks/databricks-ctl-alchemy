@@ -24,4 +24,3 @@ resources:
         config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: silver
         env: ${var.bundle_env}
-        bundle_target: ${bundle.target}

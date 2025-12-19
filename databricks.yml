@@ -7,7 +7,6 @@ bundle:
 variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
-
 artifacts:
   python_artifact:
     type: whl
