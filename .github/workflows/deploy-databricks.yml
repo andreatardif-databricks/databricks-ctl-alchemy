@@ -25,6 +25,13 @@ on:
         required: true
         type: string
 
+
+env:
+  SERVICE_NAME: alchemy
+  DD_SITE: datadoghq.com
+  REPO_URL: https://github.com/CrisisTextLine/alchemy
+
+
 jobs:
   validate:
     name: Validate ${{ inputs.environment }} Credentials
@@ -118,6 +125,8 @@ jobs:
             exit 1
           fi
 
+
+
   deploy:
     name: Deploy to ${{ inputs.environment }}
     runs-on: ubuntu-latest
@@ -133,6 +142,24 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.git_ref || github.ref }}
+
+      - name: Set Deployment start time
+        run: echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV   
+      
+      - name: Notify Datadog deployment START
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+          DD_BETA_COMMAND_ENABLED: true
+        run: |
+          npx --yes @datadog/datadog-ci@latest dora deployment \
+          --service "${SERVICE_NAME}" \
+          --env "${{ inputs.environment }}" \
+          --version "${VERSION}" \
+          --git-repository-url "${REPO_URL}" \
+          --git-commit-sha "${GITHUB_SHA}" \
+          --started-at "${DEPLOY_START_TIME}"
+
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -172,7 +199,7 @@ jobs:
 
           echo "DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')" >> $GITHUB_OUTPUT
           echo "DATABRICKS_TOKEN=$(echo $SECRET_VALUE | jq -r '.token')" >> $GITHUB_OUTPUT
-          
+ 
       - name: Deploy Databricks bundle
         env:
           DATABRICKS_HOST: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}
@@ -180,6 +207,32 @@ jobs:
         run: |
           echo "Deploying Databricks bundle to target: ${{ inputs.dab_target }} at host: $DATABRICKS_HOST"
           databricks bundle deploy -t ${{ inputs.dab_target }} --force
+
+      - name: Notify Datadog deployment FINISH (success)
+        if: success()
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          DD_SITE: ${{ env.DD_SITE }}
+          environment: ${{ inputs.environment }}
+          DD_BETA_COMMAND_ENABLED: true
+        run: |
+          npx --yes @datadog/datadog-ci@latest dora deployment \
+          --service "${SERVICE_NAME}" \
+          --env "${{ inputs.environment }}" \
+          --version "${VERSION}" \
+          --started-at "${DEPLOY_START_TIME}" 
+
+      - name: Report Datadog Deployment Failure via npx
+        if: failure()
+        env:
+          DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
+          GITHUB_SHA: ${{ github.sha }}
+          REPO_URL: https://github.com/${{ github.repository }}
+          SERVICE_NAME: alchemy
+          environment: ${{ inputs.environment }}
+          TEAM_NAME: data-engineering
+          
+        run: npx --yes node .github/scripts/report_failure_events.js
 
       - name: Summary
         run: |
