@@ -46,6 +46,7 @@ class PipelineConfig:
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
     type_cast_config: dict[str, str] = field(default_factory=dict)
+    redaction_config: list[Any] = field(default_factory=list)
 
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)
