@@ -28,7 +28,7 @@
 - Key env/secrets for Datadog:
   - `DATADOG_CI_ALCHEMY` (repo secret) — used by datadog-ci commands
   - `DD_SITE` (workflow env) — defaults to `datadoghq.com`
-  - `DEPLOY_ENV` input — logical environment label used in Datadog events
+  - `environment` input — logical environment label used in Datadog events
 
 ## Jobs & step-by-step flow
 

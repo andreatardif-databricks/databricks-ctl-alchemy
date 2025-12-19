@@ -16,6 +16,5 @@ jobs:
       environment: ctl-dev
       dab_target: dev
       aws_region: us-east-1
-      DEPLOY_ENV: dev
       github_environment: ctl-databricks/ctl-dev
     secrets: inherit

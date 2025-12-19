@@ -18,7 +18,7 @@ const payload = {
     attributes: {
       services: [process.env.SERVICE_NAME || "unknown"],
       team: process.env.TEAM_NAME || "unknown",
-      env: process.env.DEPLOY_ENV || "unknown",
+      env: process.env.environment || "unknown",
       name: "Deployment failed",
       severity: "High",
       started_at: Date.now() * 1e6,

@@ -24,14 +24,10 @@ on:
         description: 'GitHub environment name for protection rules (e.g., ctl-databricks/ctl-dev)'
         required: true
         type: string
-      DEPLOY_ENV:
-        description: 'Deployment environment for Datadog (e.g., dev, stage, prod)'
-        required: true
-        type: string
+
 
 env:
   SERVICE_NAME: alchemy
-  # DEPLOY_ENV: dev
   DD_SITE: datadoghq.com
   REPO_URL: https://github.com/CrisisTextLine/alchemy
 
@@ -158,7 +154,7 @@ jobs:
         run: |
           npx --yes @datadog/datadog-ci@latest dora deployment \
           --service "${SERVICE_NAME}" \
-          --env "${{ inputs.DEPLOY_ENV }}" \
+          --env "${{ inputs.environment }}" \
           --version "${VERSION}" \
           --git-repository-url "${REPO_URL}" \
           --git-commit-sha "${GITHUB_SHA}" \
@@ -217,12 +213,12 @@ jobs:
         env:
           DD_API_KEY: ${{ secrets.DATADOG_CI_ALCHEMY }}
           DD_SITE: ${{ env.DD_SITE }}
-          DEPLOY_ENV: ${{ inputs.DEPLOY_ENV }}
+          environment: ${{ inputs.environment }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
           npx --yes @datadog/datadog-ci@latest dora deployment \
           --service "${SERVICE_NAME}" \
-          --env "${{ inputs.DEPLOY_ENV }}" \
+          --env "${{ inputs.environment }}" \
           --version "${VERSION}" \
           --started-at "${DEPLOY_START_TIME}" 
 
@@ -233,7 +229,7 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           REPO_URL: https://github.com/${{ github.repository }}
           SERVICE_NAME: alchemy
-          DEPLOY_ENV: ${{ inputs.DEPLOY_ENV }}
+          environment: ${{ inputs.environment }}
           TEAM_NAME: data-engineering
           
         run: npx --yes node .github/scripts/report_failure_events.js

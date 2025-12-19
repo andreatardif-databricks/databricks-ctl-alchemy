@@ -15,7 +15,6 @@ jobs:
     with:
       environment: ctl-external-contractors
       dab_target: external_contractors_v4c
-      DEPLOY_ENV: dev
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
     secrets: inherit
