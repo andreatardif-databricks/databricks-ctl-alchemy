@@ -5,7 +5,9 @@ Factory for creating transformer instances
 from config.pipeline_config import PipelineConfig
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
-from transformer.transformers.decryption_transformer import DecryptionTransformer
+
+# Temporarily disabling DecryptionTransformer due to library issue
+# from transformer.transformers.decryption_transformer import DecryptionTransformer
 from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
@@ -37,7 +39,7 @@ def create_transformer_pipeline(
         "load_timestamp": LoadTimestampTransformer,
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
-        "decryption": DecryptionTransformer,
+        #  "decryption": DecryptionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
         "redaction": FieldRedactionTransformer,
     }
 
