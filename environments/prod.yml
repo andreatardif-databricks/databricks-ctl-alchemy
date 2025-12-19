@@ -7,7 +7,7 @@ targets:
       root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
     variables:
       bundle_env: prod    # This is actually used as the target for deployment
-      # Note: Do not set user_prefix here. It defaults to null, creating default table names.
+      user_prefix: null  # Do not change. It defaults to null, creating default table names.
       # Only set user_prefix in _local environments (dev_local, external_contractors_v4c_local) for isolated development.
     permissions:
       - user_name: aschnorr@crisistextline.org
