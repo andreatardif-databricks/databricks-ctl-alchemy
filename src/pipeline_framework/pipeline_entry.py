@@ -72,16 +72,6 @@ def build_table_config(
         table_name = f"{firstname}_{table_name}"
     config["table"] = table_name
 
-    # For local deployments: prefix source schemas with user's firstname
-    # This applies to silver layer when reading from bronze (source_schema)
-    if user_prefix:
-        firstname = user_prefix.split(".")[0].split("_")[0]
-        current_schema = config.get("source_schema", "") or layer_defaults.get(
-            "source_schema", ""
-        )
-        if current_schema:
-            config["source_schema"] = f"{firstname}_{current_schema}"
-
     # Auto-generate source_path if not provided in layer-specific config
     if "source_path" not in layer_config:
         if layer == "bronze":
@@ -91,8 +81,7 @@ def build_table_config(
         else:  # silver
             # Silver: read from bronze catalog
             source_catalog = layer_defaults["source_catalog"]
-            # Use the potentially modified source_schema from config
-            source_schema = config.get("source_schema", layer_defaults["source_schema"])
+            source_schema = layer_defaults["source_schema"]
             config["source_path"] = (
                 f"{source_catalog}.{source_schema}.{table_def['table']}"
             )
@@ -236,7 +225,7 @@ if __name__ == "__main__":
     logger.info("Using layer: %s", layer)
     logger.info("Using environment: %s", env)
     logger.info(
-        "Using user_prefix: %s (firstname will be prefixed to tables and schemas for local deployments)",
+        "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
         user_prefix,
     )
     main(config_path, layer, env, user_prefix, spark)
