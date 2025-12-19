@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - 'bugfix/unlock-deployments'
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev

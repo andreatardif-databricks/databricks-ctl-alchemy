@@ -206,7 +206,7 @@ jobs:
           DATABRICKS_TOKEN: ${{ steps.get-databricks-creds.outputs.DATABRICKS_TOKEN }}
         run: |
           echo "Deploying Databricks bundle to target: ${{ inputs.dab_target }} at host: $DATABRICKS_HOST"
-          databricks bundle deploy -t ${{ inputs.dab_target }} --force
+          databricks bundle deploy -t ${{ inputs.dab_target }} --force-lock
 
       - name: Notify Datadog deployment FINISH (success)
         if: success()
