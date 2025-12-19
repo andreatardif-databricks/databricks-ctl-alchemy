@@ -7,6 +7,9 @@ bundle:
 variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
+  user_prefix:
+    description: "User prefix for table names (local deployments only). If set, enables local development mode."
+    default: null
 
 artifacts:
   python_artifact:

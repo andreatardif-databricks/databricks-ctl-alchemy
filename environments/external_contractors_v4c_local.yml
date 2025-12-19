@@ -6,6 +6,7 @@ targets:
       root_path: ~/.bundle/${bundle.name}/${var.bundle_env}
     variables:
       bundle_env: external_contractors_v4c # This is actually used as the target for deployment
+      user_prefix: ${workspace.current_user.userName}
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
