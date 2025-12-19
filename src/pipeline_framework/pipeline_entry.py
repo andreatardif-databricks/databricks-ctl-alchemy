@@ -137,12 +137,7 @@ def create_table_configs(config: dict, layer: str) -> list:
     return table_configs
 
 
-def main(
-    config_path: str,
-    layer: str,
-    env: str = "dev",
-    spark: SparkSession = None,
-):
+def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = None):
     """
     Main entry point for pipeline execution
 
