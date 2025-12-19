@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - dev
-      - 'DATA-1579/DAB-deployment'   # Auto-deploy to ctl-external-contractors when code is pushed to this feature branch
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev
