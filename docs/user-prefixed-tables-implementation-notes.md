@@ -1,73 +1,112 @@
-# User-Prefixed Tables for Local Development - Implementation Approaches
+# User-Prefixed Tables for Local Development - Design & Implementation
 
 ## Overview
-This document describes the various approaches explored to automatically detect and prefix table names with the developer's username for isolated local development deployments.
 
-## Requirements
-- Enable multiple developers to work in the same Databricks workspace without table name conflicts
-- Automatic detection of the current user without manual configuration per developer
-- Clean table naming: `username_tablename` (e.g., `surya_callers`, `raj_counselors`)
-- No manual configuration burden for each developer
+This document explains the design decisions, alternative approaches explored, and limitations encountered while implementing user-prefixed table names for isolated local development in Databricks DLT pipelines using Databricks Asset Bundles (DAB).
 
-## Approaches Explored
+## Deployment Strategy: Local vs. Higher Environments
 
-All approaches were evaluated specifically for **local development deployments** where developers deploy to their own `_local` DAB targets.
+**⚠️ Important Design Principle**: This solution is **optimized exclusively for local development deployments**. Higher environments (dev, stg, prod) follow standard design patterns with shared, unprefixed table names.
 
-### Approach 1: Direct DAB Username Variable
-**Attempted**: Use DAB's built-in user context directly
-**How**: Try to access DAB username variables like `dab.user`, `workspace.current_user`, or similar as environment variables for the local development process
-**Implementation Attempts**:
-- Check for `DAB_USER` environment variable
-- Try to read `.databricks` config directory for current user
-- Look for Databricks CLI cached credentials to identify the user
+### Local Deployments (Optimized for Developer Isolation)
+- Developers deploy to `_local` targets that append their workspace username to table names
+- Each developer gets an isolated namespace within shared bronze/silver schemas
+- No risk of table name collisions between developers
+- Automatic detection - no manual configuration required
+- Supports parallel development by multiple team members in the same workspace
 
-**Result**: ❌ FAILED
-**Why**: 
-- DAB does not expose the authenticated user as a standard environment variable during local development
-- While `.databricks` config exists on developer machines, reading it programmatically is unreliable
-- Different developers may have different credential storage patterns
-- No guaranteed way to consistently extract just the username from CLI config files
+### Higher Environments (Standard Design Patterns)
+- Shared, unprefixed table names across all environments
+- Standard Databricks resource naming and governance
+- Consistent with enterprise data platform practices
+- Supports standard CI/CD and production workflows
+- No per-developer isolation (not needed in shared team environments)
 
-### Approach 2: Git Configuration
-**Attempted**: Read developer identity from local Git configuration
-**How**: Use local git repository metadata to identify the developer
-**Implementation**: 
-```python
-import subprocess
-result = subprocess.run(['git', 'config', 'user.name'], capture_output=True)
-developer_name = result.stdout.decode().strip()
+## Problem Statement
+
+Multiple developers need to work in the same Databricks workspace without table name conflicts. We needed:
+- Automatic user detection without manual per-developer configuration (for **local deployments only**)
+- Clean, readable table names with developer identification (for **local deployments only**)
+- Isolated namespace for each developer in shared bronze/silver schemas (for **local deployments only**)
+- Standard enterprise patterns for shared environments (dev, stg, prod)
+
+## Final Solution: `workspace.current_user.userName`
+
+### How It Works
+1. DAB evaluates `${workspace.current_user.userName}` at **deployment time** before service principal takeover
+2. This captures the deploying user's email (e.g., `surya@v4c.ai`) **for `_local` targets only**
+3. Email is passed to DLT pipeline via Spark configuration
+4. Pipeline extracts firstname (part before `@` and any `.` or `_`) for clean table names
+5. Tables are created with user prefix: `surya_callers`, `surya_counselors`
+
+### Configuration
+**In `databricks.yml`:**
+```yaml
+variables:
+  user_prefix:
+    description: "User prefix for table names"
+    default: ""
 ```
 
-**Result**: ❌ FAILED
-**Why**: 
-- Not all developers configure `git user.name` on their machines (many rely on global Git config)
-- Git configuration is optional and inconsistent across developers
-- Value in `git config user.name` is arbitrary text that developers set themselves (e.g., "Surya", "surya.test", "surya@v4c.ai") - no guarantee of format
-- Even if someone has a git config, it might be outdated or incorrect
-- The approach is fragile and environment-dependent - different developers would have different setups
-- Feels like a workaround rather than a proper solution
-
-### Approach 3: Environment Variables
-**Attempted**: Use developer machine environment variables to identify the user
-**How**: Check for environment variables that might contain the developer's username or email
-**Implementation**:
-```python
-import os
-user = os.environ.get('USERNAME') or os.environ.get('USER') or os.environ.get('DATABRICKS_USER')
+**In local environment files (`dev_local.yml`, `external_contractors_v4c_local.yml`):**
+```yaml
+variables:
+  user_prefix: ${workspace.current_user.userName}
 ```
 
-**Result**: ❌ FAILED
-**Why**: 
-- `USERNAME` / `USER` environment variables contain the OS machine username (e.g., "ctldev", "localdev") - not the actual developer's Databricks identity
-- Databricks-specific environment variables don't exist by default; developers would need to manually set them
-- Would require explicit setup instructions for each developer: "Set your DATABRICKS_USER environment variable to your email"
-- Defeats the purpose of automatic detection - adds configuration burden
-- Not reliable across different machine types and operating systems
+**In non-local files (dev, stg, prod, external_contractors_v4c):**
+```yaml
+variables:
+  user_prefix: ""  # Empty string = no prefixing (standard pattern)
+```
 
-### Approach 4: Databricks SDK WorkspaceClient
-**Attempted**: Use the Databricks Python SDK within the pipeline to detect the current user
-**How**: Call the WorkspaceClient API to get user identity during pipeline execution
-**Code**: 
+### Code Implementation
+In `pipeline_entry.py`:
+```python
+user_prefix = spark.conf.get("user_prefix", None)
+if user_prefix and "@" in user_prefix:
+    user_prefix = user_prefix.split("@")[0]  # Extract "surya" from "surya@v4c.ai"
+
+if user_prefix:
+    firstname = user_prefix.split(".")[0].split("_")[0]  # Extract "surya" from "surya.test"
+    table_name = f"{firstname}_{table_name}"
+```
+
+**Result**: ✅ Reliable, automatic, no manual configuration required for local deployments
+
+---
+
+## Approaches Explored & Why They Failed
+
+### 1. Direct DAB Username Variable
+**Approach**: Use DAB's built-in user context directly
+**Attempted**: Look for `dab.user`, `dab.username`, or similar variables
+**Result**: ❌ **FAILED**
+
+**Why**:
+- DAB does not expose the authenticated user as a direct variable in YAML configuration
+- While DAB knows who is deploying (for audit trails), it doesn't provide this as an injectable variable at the root level
+- User context is only available through specific workspace variables like `workspace.current_user.userName`
+
+---
+
+### 2. Databricks Auth Profile (`.databrickscfg`)
+**Approach**: Read the developer's Databricks credentials from their local `.databrickscfg` file
+**Attempted**: Parse `~/.databrickscfg` to extract the configured username/profile
+**Result**: ❌ **FAILED**
+
+**Why**:
+- **Not portable**: Different developers store credentials differently (some in `~/.databrickscfg`, others use OAuth tokens, some use environment variables)
+- **Profile naming conflicts**: Many developers name their profiles `ctl-dev`, losing uniqueness. Reading the profile name doesn't give us unique developer identity
+- **Fragile**: File location and format vary by OS and Databricks SDK version
+- **Security risk**: Parsing credential files is not a clean approach
+- **Not shared with DAB**: DAB doesn't expose the profile name as a variable for pipeline code to use
+
+---
+
+### 3. Workspace Client API (Databricks SDK)
+**Approach**: Use the Databricks Python SDK to query the current user at runtime
+**Code**:
 ```python
 from databricks.sdk import WorkspaceClient
 ws = WorkspaceClient()
@@ -75,79 +114,134 @@ current_user = ws.current_user.me()
 developer_email = current_user.user_name
 ```
 
-**Result**: ❌ FAILED (in DLT context)
-**Why**: 
-- While the SDK works in the local development environment, it **fails during DLT pipeline execution**
-- DLT pipelines run under a service principal with `run_as` permissions (for security and audit trail)
-- When the SDK is called from within the DLT pipeline, it returns the **service principal identity**, not the original developer who deployed the pipeline
-- The developer's identity is masked by the service principal takeover at runtime
-- There is no mechanism in the DLT execution context to retrieve the original deployer's identity
-- This approach only works outside the DLT pipeline, not within it where we need the table prefixing logic
+**Result**: ❌ **FAILED (in DLT context)**
 
-### Approach 5: Email-Based DAB Variable (Current Working Solution) ✅
-**Attempted**: Use `workspace.current_user.userName` from DAB
-**Implementation**:
-```yaml
-# In _local environment files only
-variables:
-  user_prefix: ${workspace.current_user.userName}
+**Why**:
+- **Works outside DLT, fails inside**: The SDK works fine in regular Python jobs, but fails in DLT pipeline execution
+- **Service Principal masking**: DLT pipelines run under a service principal with `run_as` permissions (for security and audit trails)
+- **Identity loss**: When running under a service principal, `WorkspaceClient().current_user.me()` returns the **service principal's identity**, not the original developer who triggered the deployment
+- **No way to recover original user**: There's no API in DLT execution context to retrieve the original deployer's identity
+
+---
+
+### 4. Git Configuration (`.git/config`)
+**Approach**: Extract the developer's username from local Git repository configuration
+**Attempted**: Read `git config user.name` or parse `.git/config` file
+**Result**: ❌ **FAILED**
+
+**Why**:
+- **Optional and inconsistent**: Git user configuration is entirely optional. Many developers rely on global Git config or don't set it up at all
+- **Arbitrary values**: `git config user.name` contains whatever developers type (e.g., "Surya", "surya.test", "SURYA", "surya@v4c.ai") - no guaranteed format
+- **Not available in Databricks**: Files on the developer's machine aren't accessible from the Databricks cluster
+- **Fragile and hacky**: Reading `.git` files feels like a workaround, not a proper solution
+- **Not shareable with DAB**: Git config exists on developer machines but can't be injected into DAB at deployment time
+
+---
+
+### 5. `workspace.current_user.shortName`
+**Approach**: Use the `shortName` variable from Databricks workspace context
+**Attempted**: DAB variable `${workspace.current_user.shortName}`
+**Result**: ❌ **FAILED (likely version issue)**
+
+**Why**:
+- **Unavailable or wrong format**: While documented in Databricks, `shortName` either wasn't available in our DAB version or returned unexpected values
+- **Inconsistent**: This field may not be consistently populated across all Databricks environments or user types
+- **Debugging showed it wasn't working**: Testing revealed this variable wasn't available in our workspace context
+- **Fallback to userName**: Switched to `workspace.current_user.userName` which worked reliably
+
+---
+
+## Why Schema Prefixing Didn't Work
+
+**Initial goal**: Prefix both table names AND schema names (e.g., `surya_bronze`, `surya_silver`)
+
+**Result**: ❌ **Schema prefixing not implemented**
+
+**Why**:
+- **Schemas defined in YAML, not code**: DLT pipeline schemas are specified in the resource definition (`bronze_pipeline.yml`, `silver_pipeline.yml`) at DAB YAML level
+- **No runtime schema modification**: Schema names are immutable once the pipeline is created. There's no way to dynamically change them from pipeline code
+- **DAB doesn't support string manipulation in YAML**: Can't use `${var.user_prefix}_bronze` in YAML because DAB variables are simple substitutions, not computed values
+- **Computed variables not supported**: DAB doesn't allow complex logic or string operations in variable definitions
+- **Workaround not viable**: The only workaround (creating separate pipeline resources per user) would create maintenance burden and isn't practical
+
+**Solution adopted**: Prefix only table names (which are created at runtime in pipeline code). Schemas remain shared (`bronze`, `silver`), providing isolation through table names alone.
+
+---
+
+## Decision Matrix
+
+| Approach | Pro | Con | Result |
+|----------|-----|-----|--------|
+| DAB Username | Native to DAB | Not exposed as variable | ❌ |
+| `.databrickscfg` | Exists on machine | Fragile, not unique, hacky | ❌ |
+| WorkspaceClient SDK | Proper API | Returns SP identity in DLT | ❌ |
+| Git Config | Exists locally | Optional, arbitrary, unreliable | ❌ |
+| `shortName` | Documented | Not available/wrong format | ❌ |
+| **`userName`** | **Works reliably** | **Requires `_local` target setup** | **✅** |
+
+---
+
+## Architecture Diagram
+
+```
+Developer Deploys (dev_local target)
+          ↓
+DAB Evaluates ${workspace.current_user.userName}
+          ↓
+Captures "surya@v4c.ai" at deployment time
+          ↓
+Passed via Spark config to DLT pipeline
+          ↓
+pipeline_entry.py extracts "surya"
+          ↓
+Tables created: "surya_callers", "surya_counselors"
+          ↓
+Each developer has isolated tables in shared schema
 ```
 
-**How it works**:
-1. DAB evaluates `${workspace.current_user.userName}` at **deployment time** (before service principal takeover)
-2. This captures the actual Databricks user email (e.g., `surya@v4c.ai`)
-3. Email is passed to pipeline as Spark configuration: `spark.conf.get("user_prefix", None)`
-4. Pipeline code extracts firstname from email:
-   - Strip domain: `surya@v4c.ai` → `surya`
-   - Extract before dot/underscore: `surya.test` → `surya`
-5. Prefix applied to table names: `surya_callers`
+---
 
-**Result**: ✅ SUCCESS
+## Limitations & Trade-offs
 
-**Advantages**:
-- Works reliably across all deployments
-- Automatic per-developer without manual setup
-- Captures user at deployment time (before SP masking)
-- DAB native variable - no external dependencies
-- Email format is guaranteed in Databricks
+1. **Requires `_local` target**: Developers must explicitly deploy to `dev_local` or `external_contractors_v4c_local` to get prefixed tables. Deploying to non-local targets uses standard table names. This is by design.
 
-**Limitations**:
-- Only works for _local environment files (requires manual setup of _local target)
-- Schema names remain unprefixed (limitation of DLT pipeline schema being set at resource definition time)
-- Requires developers to use the `_local` deployment target
+2. **Shared schema namespace**: Schemas themselves are not prefixed—only table names. All developers share `bronze` and `silver` schemas. This is by design (immutable schema definitions), but means schema-level isolation isn't possible.
 
-## Final Solution Architecture
+3. **Email-based naming**: Table prefixes are derived from Databricks email addresses, not custom usernames. This provides consistency (everyone has a Databricks email) but may not match team naming conventions.
 
-```
-DAB Deployment (dev_local, external_contractors_v4c_local)
-    ↓
-workspace.current_user.userName = "surya@v4c.ai" (captured at deploy time)
-    ↓
-spark.conf.set("user_prefix", "surya@v4c.ai")
-    ↓
-pipeline_entry.py extracts firstname: "surya"
-    ↓
-Table names prefixed: "surya_callers", "surya_counselors"
-```
+4. **Manual firstname extraction**: The code extracts the part before the first `.` or `_` in the email local part. This assumes naming convention like `firstname.lastname@company.com` or `firstname_lastname@company.com`. Non-standard email formats might produce unexpected prefixes.
 
-## Non-Local Deployments
-In dev, stg, prod, and external_contractors_v4c environments:
-- `user_prefix` defaults to empty string `""` (from `databricks.yml`)
-- No table prefixing occurs
-- Standard table names are used: `callers`, `counselors`
+5. **Higher environments unchanged**: dev, stg, prod, and external_contractors_v4c environments use standard table names. This is intentional and follows enterprise data platform patterns.
 
-## Key Decision Points
+---
 
-1. **Why not schema names too?** - DLT pipeline schema is set at resource definition time in the DAB YAML. It cannot be dynamically modified from pipeline code. Table names are created within the pipeline code, so they can be dynamically prefixed.
+## Future Enhancements
 
-2. **Why not a configuration file per developer?** - Would add manual maintenance burden and defeats the purpose of automatic detection.
+1. **DAB Enhancement Request**: If Databricks adds user context variables, could simplify further
+2. **Schema prefixing**: If DAB adds computed variables or runtime schema modification, schema prefixing could be added
+3. **UI for target selection**: Auto-detect local deployments and suggest `_local` targets
+4. **Naming conventions**: Could support additional email formats by making firstname extraction configurable
 
-3. **Why workspace.current_user.userName instead of other DAB variables?** - It's the only reliable variable that captures the actual Databricks user identity at deployment time before service principal takeover occurs.
-
-4. **Why extract firstname from email?** - Provides clean, readable table names. Full email addresses are too long and contain invalid characters (@, .) for table names.
+---
 
 ## Testing
+
 Test cases verify:
 - Table name prefixing with user_prefix
-- Firstname extraction from dotted email format (surname.firstname@domain)
+- Firstname extraction from email formats (e.g., `surya.test@v4c.ai` → `surya`)
 - No prefixing when user_prefix is empty (non-local deployments)
+- Empty string handling (falsy value in Python)
+
+---
+
+## Conclusion
+
+After exploring 5+ alternative approaches with their inherent limitations, `workspace.current_user.userName` emerged as the only reliable solution that:
+- ✅ Works consistently for **local development deployments**
+- ✅ Requires no manual per-developer configuration
+- ✅ Captures user identity at deployment time (before SP masking)
+- ✅ Uses native DAB functionality
+- ✅ Integrates cleanly with existing pipeline code
+- ✅ **Preserves standard design patterns in higher environments** (dev, stg, prod)
+
+This approach optimizes the developer experience for local work while maintaining enterprise standards in shared team environments.
