@@ -8,7 +8,7 @@ targets:
       service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
     variables:
       bundle_env: stg  # This is actually used as the target for deployment
-      user_prefix: null # No table prefixing for shared staging environment
+      user_prefix: "" # No table prefixing for shared staging environment
     permissions:
       - group_name: users
         level: CAN_MANAGE

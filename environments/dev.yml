@@ -12,7 +12,7 @@ targets:
       # root_path: /Workspace/Shared/DABs/${bundle.name}
     variables:
       bundle_env: dev   # This is actually used as the target for deployment
-      user_prefix: null # No table prefixing for shared development environment
+      user_prefix: "" # No table prefixing for shared development environment
     permissions:
       - group_name: databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
