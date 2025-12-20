@@ -116,5 +116,3 @@ Follow these simple, actionable steps to run the reusable Databricks deploy work
     ```
     started_at: Date.now() * 1e6
     ```
-
----

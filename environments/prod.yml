@@ -7,6 +7,7 @@ targets:
       root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
     variables:
       bundle_env: prod    # This is actually used as the target for deployment
+      user_prefix: "" # No table prefixing for production environment
     permissions:
       - user_name: aschnorr@crisistextline.org
         level: CAN_MANAGE
