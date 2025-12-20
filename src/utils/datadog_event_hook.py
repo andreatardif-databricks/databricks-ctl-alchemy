@@ -1,15 +1,10 @@
 import json
 
 import requests
+from databricks.sdk.runtime import dbutils
 from pyspark import pipelines as dp
 
-from utils.secret_manager import get_secret_from_aws_secret_manager
-
-asm_datadog_api_key_arn = "arn:aws:secretsmanager:us-east-1:851725615284:secret:datadog/aws-sandbox-api-key-ISOWIQ"
-# TODO: get ARN from environment variable (need to set in Github first)
-DD_API_KEY = get_secret_from_aws_secret_manager(
-    secret_arn=asm_datadog_api_key_arn, aws_region="us-east-1"
-)
+DD_API_KEY = dbutils.secrets.get(scope="datadog", key="api-key")
 DD_LOG_URL = "https://http-intake.logs.datadoghq.com/api/v2/logs"
 
 
