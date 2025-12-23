@@ -72,9 +72,9 @@ if user_prefix:
     table_name = f"{firstname}_{table_name}"  # DLT table name gets prefixed
 ```
 
-### Important: Prefixing Applies to DLT Tables Only, Not S3 Raw Data locations
+### Important: Prefixing Applies to DLT Tables Only, Not to S3 Raw Data locations
 
-**⚠️ Critical Distinction**: User prefixing applies **exclusively to DLT table names**, not to source data locations:
+**⚠️ Critical Distinction**: User prefixing applies **exclusively to DLT table names**, not to S3 Raw Data locations:
 
 | Layer | Source Location | DLT Table Name | Notes |
 |-------|-----------------|----------------|-------|
