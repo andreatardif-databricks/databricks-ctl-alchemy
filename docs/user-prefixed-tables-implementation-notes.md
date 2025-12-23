@@ -77,7 +77,7 @@ if user_prefix:
 **⚠️ Critical Distinction**: User prefixing applies **exclusively to DLT table names**, not to S3 Raw Data locations:
 
 **Why this distinction matters**:
-1. **S3 locations for raw data are fixed, DLT tables are dynamic**: All developer pipelines read raw data from fixed S3 locations organized by original table names (e.g., `callers`, `counselors`). DLT tables, however, are created at runtime by the pipeline framework and can be dynamically prefixed based on `user_prefix`.
+1. **S3 locations for raw data are static, DLT tables are dynamic**: All developer pipelines read raw data from static S3 locations organized by original table names (e.g., `callers`, `counselors`). DLT tables, however, are created at runtime by the pipeline framework and can be dynamically prefixed based on `user_prefix`.
 3. **Bronze layer behavior**: Reads from unprefixed and original S3 locations, but creates prefixed DLT tables (e.g., `surya_callers`).
 4. **Silver layer behavior**: Reads from prefixed bronze DLT tables and creates prefixed silver DLT tables.
 
