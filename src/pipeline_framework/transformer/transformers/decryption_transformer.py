@@ -1,9 +1,13 @@
 import logging
+import os
+import sys
 
 import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
 from transformer.base_transformer import BaseTransformer
+
+sys.path.append(os.path.abspath(".."))
 
 from utils.decrypt_strategy import AES256CBCDecryptStrategy, DecryptionContext
 from utils.secret_manager import get_secret_from_aws_secret_manager

@@ -19,6 +19,8 @@ resources:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
             # /Workspace/Users/rajarajeswari.s.s@v4c.ai/.bundle/alchemy/external_contractors_v4c/files/src/pipeline_framework/pipeline_entry.py
+        - notebook:
+            path: ${workspace.file_path}/src/pipeline_framework/init_packages.ipynb
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass unified config path, layer, and environment to pipeline framework

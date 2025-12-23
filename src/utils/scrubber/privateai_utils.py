@@ -7,15 +7,6 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-class ScrubberUtils:
-    """
-    Base utility class for scrubber operations.
-    Provides common utility methods that can be inherited by scrubber classes.
-    """
-
-    pass
-
-
 class PrivateAIResponseReplaceStrategy:
     """
     Base class for Private AI response replacement strategies.

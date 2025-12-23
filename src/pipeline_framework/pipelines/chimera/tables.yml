@@ -46,8 +46,11 @@ tables:
         enqueue_time: timestamp
 
       batch_privateai_scrubber:
+        # required settings
         scrub_columns: [first_name, last_name, phone]
         privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"  
+       
+        # entity detection config
         privateai_config:
           entity_detection:
             entity_types:
@@ -60,6 +63,9 @@ tables:
                   - ADDRESS
                   - DATE_OF_BIRTH
             return_entity: true
+
+        # optional settings
+        privateai_batch_size: 500
         privateai_phone_region: "US"
         privateai_max_retries: 3
         privateai_backoff_factor: 2

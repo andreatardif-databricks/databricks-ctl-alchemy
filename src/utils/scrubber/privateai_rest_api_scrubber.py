@@ -1,27 +1,18 @@
 import logging
-import sys
 
 import requests
 
 from utils.scrubber.privatai_config_utils import PrivateAIConfigUtils
 from utils.scrubber.privateai_utils import (
     PrivateAIResponseReplaceStrategyFactory,
-    ScrubberUtils,
 )
-from utils.scrubber.scrubber import ScrubberStrategy
 
 logger = logging.getLogger(__name__)
-
-logging.basicConfig(
-    stream=sys.stdout,
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
 
 ENDPOINT_TIMEOUT = 300
 
 
-class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigUtils):
+class ScrubberPrivateAIRESTAPI(PrivateAIConfigUtils):
     def __init__(
         self,
         *,
@@ -93,6 +84,8 @@ class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigU
             RuntimeError: If all retry attempts fail
         """
         from time import sleep
+
+        logging.warning(f"[PrivateAI] Payload being sent: {payload}")
 
         try:
             response = requests.post(
@@ -170,42 +163,6 @@ class ScrubberPrivateAIRESTAPI(ScrubberStrategy, ScrubberUtils, PrivateAIConfigU
 
         # Log batch size to identify row-based vs batch processing
         logger.info(f"🔍 API call with batch size: {len(payload['text'])} items")
-
-        return self._make_api_request(payload=payload)
-
-    def post_with_entities(
-        self,
-        *,
-        text: str,
-        enable_entities: list[str] | None = None,
-        disable_entities: list[str] | None = None,
-    ) -> str:
-        """
-        Process text through Private AI API.
-
-        Args:
-            text: Text to process
-            enable_entities: List of entities to enable, provided entities will have priority over disable_entities & default config (provided in constructor)
-            disable_entities: List of entities to disable, provided entities will have priority over default config (provided in constructor)
-        Returns:
-            str: Processed text with removed entities
-        """
-        if enable_entities is None:
-            enable_entities = []
-        if disable_entities is None:
-            disable_entities = []
-        if text is None:
-            return ""
-
-        payload = self.get_payload_template(self.__config)
-        if enable_entities or disable_entities:
-            payload = self.merge_entity_types_into_config(
-                config=payload,
-                enable_entities=enable_entities,
-                disable_entities=disable_entities,
-            )
-
-        payload["text"] = [text]
 
         return self._make_api_request(payload=payload)
 
