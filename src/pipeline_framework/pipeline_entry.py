@@ -76,7 +76,7 @@ def build_table_config(
     if "source_path" not in layer_config:
         if layer == "bronze":
             # Bronze: read from S3 using ORIGINAL table name (not prefixed)
-            # S3 data files are organized by original table names
+            # S3 data files are organized by original table names.
             source_prefix = layer_defaults.get("source_prefix", "")
             config["source_path"] = f"{source_prefix}{table_def['table']}"
         else:  # silver
