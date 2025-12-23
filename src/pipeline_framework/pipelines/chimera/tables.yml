@@ -44,6 +44,7 @@ tables:
         - type_cast
       type_cast:
         enqueue_time: timestamp
+      
   
   - table: counselors
     bronze: {}
@@ -92,7 +93,7 @@ tables:
   #       columns: [notes, comments]
   #     redaction:
   #       - email: {"condition": null, "redaction_value": "[redacted]"}
-  #       - phone_number: {"condition": 'F.col("country") == "US"', "redaction_value": "[redacted]"}
+  #       - phone: {"condition": null}
 
   #    or - email:
   #         - condition: null

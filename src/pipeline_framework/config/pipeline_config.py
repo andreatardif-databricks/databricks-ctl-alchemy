@@ -18,6 +18,9 @@ class PipelineConfig:
     # Table configuration
     table: str
 
+    # default redaction value
+    default_redaction_value: str
+
     # Pipeline-level configuration
     catalog: str | None = ""
     schema: str | None = ""
@@ -98,6 +101,7 @@ class PipelineConfig:
             loader_config=config.get("loader_config", {}),
             reader=reader,
             source_path=config.get("source_path", ""),
+            default_redaction_value=config.get("default_redaction_value"),
             otherproperties=otherproperties,
             kafka_spec=kafka_spec,
             json_spec=json_spec,
@@ -138,6 +142,7 @@ class PipelineConfig:
             loader_config=config.get("loader_config", {}),
             reader=reader,
             source_path=config.get("source_path", ""),
+            default_redaction_value=config.get("default_redaction_value"),
             otherproperties=otherproperties,
             kafka_spec=kafka_spec,
             json_spec=json_spec,
