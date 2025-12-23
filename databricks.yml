@@ -7,6 +7,10 @@ bundle:
 variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
+    default: dev
+  user_prefix:
+    description: "User prefix for table names (Used in local deployments only by setting the value in the _local target ymls). If set, enables local development mode by using prefixed(isolated) tables"
+    default: ""
 
 artifacts:
   python_artifact:

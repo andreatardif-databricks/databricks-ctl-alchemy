@@ -27,6 +27,7 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
+    default_redaction_value: "[redacted]"
 
 # ============================================================================
 # TABLE DEFINITIONS
@@ -103,6 +104,7 @@ tables:
   #   silver:
   #     transformers_extend:
   #       - type_cast
+  #       - redaction
   #     type_cast:
   #       created_at: timestamp
   #       updated_at: timestamp
@@ -114,6 +116,15 @@ tables:
   #       columns: [phone_number, email]
   #     scrub:
   #       columns: [notes, comments]
+  #     redaction:
+  #       - email: {"condition": null, "redaction_value": "[redacted]"}
+  #       - phone_number: {"condition": 'F.col("country") == "US"', "redaction_value": "[redacted]"}
+
+  #    or - email:
+  #         - condition: null
+  #         - redaction_value: "[redacted]"
+  
+  # ===========================================================================
   #
   # For tables with different primary keys:
   # - table: composite_key_table

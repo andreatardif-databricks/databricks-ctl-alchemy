@@ -52,7 +52,9 @@ def load_yaml_config(config_path: str, env: str = "dev") -> dict:
     return yaml.safe_load(content)
 
 
-def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dict:
+def build_table_config(
+    table_def: dict, layer_defaults: dict, layer: str, user_prefix: str = None
+) -> dict:
     """
     Build layer-specific configuration from unified table definition
 
@@ -60,28 +62,35 @@ def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dic
         table_def: Table definition from YAML
         layer_defaults: Layer defaults from YAML
         layer: 'bronze' or 'silver'
+        user_prefix: Optional user prefix for table names (local deployments only)
     """
     layer_config = table_def.get(layer, {})
 
     # Start with layer defaults
     config = dict(layer_defaults)
 
-    # Add table name
-    config["table"] = table_def["table"]
+    # For local deployments: prefix table names with user's firstname
+    # user_prefix is passed from DAB as workspace.current_user.userName (e.g., "surya@v4c.ai")
+    table_name = table_def["table"]
+    if user_prefix:
+        # Extract firstname from email (part before @ and any dots/underscores)
+        # Example: "surya.test@v4c.ai" -> "surya"
+        firstname = user_prefix.split(".")[0].split("_")[0]
+        table_name = f"{firstname}_{table_name}"
+    config["table"] = table_name
 
     # Auto-generate source_path if not provided in layer-specific config
     if "source_path" not in layer_config:
         if layer == "bronze":
             # Bronze: read from S3
             source_prefix = layer_defaults.get("source_prefix", "")
-            config["source_path"] = f"{source_prefix}{table_def['table']}"
+            config["source_path"] = f"{source_prefix}{table_name}"
         else:  # silver
             # Silver: read from bronze catalog
+            # Use the same prefixed table_name as bronze to maintain consistency
             source_catalog = layer_defaults["source_catalog"]
             source_schema = layer_defaults["source_schema"]
-            config["source_path"] = (
-                f"{source_catalog}.{source_schema}.{table_def['table']}"
-            )
+            config["source_path"] = f"{source_catalog}.{source_schema}.{table_name}"
     else:
         config["source_path"] = layer_config["source_path"]
 
@@ -125,26 +134,33 @@ def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dic
     return config
 
 
-def create_table_configs(config: dict, layer: str) -> list:
+def create_table_configs(config: dict, layer: str, user_prefix: str = None) -> list:
     """
     Create individual pipeline configurations for each table from unified YAML
 
     Args:
         config: Loaded YAML configuration
         layer: 'bronze' or 'silver' - determines which config to build
+        user_prefix: Optional user prefix for table names (local deployments only)
     """
     layer_defaults = config.get("layer_defaults", {}).get(layer, {})
     tables = config.get("tables", [])
 
     table_configs = []
     for table_def in tables:
-        table_config = build_table_config(table_def, layer_defaults, layer)
+        table_config = build_table_config(table_def, layer_defaults, layer, user_prefix)
         table_configs.append(table_config)
 
     return table_configs
 
 
-def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = None):
+def main(
+    config_path: str,
+    layer: str,
+    env: str = "dev",
+    user_prefix: str = None,
+    spark: SparkSession = None,
+):
     """
     Main entry point for pipeline execution
 
@@ -152,15 +168,18 @@ def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = N
         config_path: Path to unified tables.yml configuration file
         layer: 'bronze' or 'silver' - determines which layer to execute
         env: Environment name (dev, stg, prod) for variable substitution
+        user_prefix: Optional user prefix for local deployments (email from workspace.current_user.userName).
+                    When provided, firstname is extracted and prefixed to table and schema names.
         spark: SparkSession instance
     """
     logger.info("Loading config from %s", config_path)
     logger.info("Layer: %s", layer)
     logger.info("Environment: %s", env)
+    logger.info("User prefix: %s", user_prefix)
     config = load_yaml_config(config_path, env)
 
     logger.info("Creating table configurations...")
-    table_configs = create_table_configs(config, layer)
+    table_configs = create_table_configs(config, layer, user_prefix)
     logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
 
     # Execute each table pipeline
@@ -191,10 +210,17 @@ if __name__ == "__main__":
 
         spark = SparkSession.builder.getOrCreate()
 
-    # Get config path, layer, and environment from Spark config (set by DAB)
+    # Get configuration from Spark conf (set by DAB in bronze_pipeline.yml and silver_pipeline.yml)
     config_path = spark.conf.get("config_path")
-    layer = spark.conf.get("layer", "bronze")  # Default to bronze if not specified
-    env = spark.conf.get("env", "dev")  # Default to dev if not specified
+    layer = spark.conf.get("layer", "bronze")
+    env = spark.conf.get("env", "dev")
+
+    # For local deployments: user_prefix is set to workspace.current_user.userName (email format)
+    # For non-local deployments: user_prefix defaults to null (from databricks.yml)
+    user_prefix = spark.conf.get("user_prefix", None)
+    if user_prefix and "@" in user_prefix:
+        # Keep only the part before @ (e.g., "surya.test@v4c.ai" -> "surya.test")
+        user_prefix = user_prefix.split("@")[0]
 
     if not config_path:
         raise RuntimeError(
@@ -204,4 +230,8 @@ if __name__ == "__main__":
     logger.info("Using config path: %s", config_path)
     logger.info("Using layer: %s", layer)
     logger.info("Using environment: %s", env)
-    main(config_path, layer, env, spark)
+    logger.info(
+        "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
+        user_prefix,
+    )
+    main(config_path, layer, env, user_prefix, spark)

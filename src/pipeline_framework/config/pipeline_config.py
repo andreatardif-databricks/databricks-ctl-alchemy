@@ -47,6 +47,7 @@ class PipelineConfig:
     transformers: list[str] = field(default_factory=list)
     type_cast_config: dict[str, str] = field(default_factory=dict)
     batch_privateai_scrubber: dict[str, Any] = field(default_factory=dict)
+    redaction_config: list[Any] = field(default_factory=list)
 
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)
@@ -104,6 +105,7 @@ class PipelineConfig:
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
             batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
+            redaction_config=config.get("redaction", []),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),
@@ -144,6 +146,7 @@ class PipelineConfig:
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
             batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
+            redaction_config=config.get("redaction", []),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),
