@@ -25,4 +25,5 @@ resources:
         config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: bronze
         env: ${var.bundle_env}
+        user_prefix: ${var.user_prefix}
       
