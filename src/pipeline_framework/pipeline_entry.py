@@ -3,10 +3,17 @@ Main entry point for streaming pipeline framework
 Loads YAML config and creates table configurations for pipeline execution
 """
 
+# Databricks recommends this for DLT pipelines
+import sys
+
+if "pycryptodome" not in sys.modules:
+    import subprocess
+
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "pycryptodome"])  # noqa: S603
+
 import inspect
 import logging
 import os
-import sys
 
 from pyspark.sql import SparkSession
 

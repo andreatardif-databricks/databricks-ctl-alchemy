@@ -16,8 +16,7 @@ import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import pandas_udf
-
-from pipeline_framework.transformer.base_transformer import BaseTransformer
+from transformer.base_transformer import BaseTransformer
 
 src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 if src_path not in sys.path:
