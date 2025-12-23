@@ -25,6 +25,9 @@ sys.path.insert(0, current_dir)
 import yaml
 from pipeline_coordinator import StreamingPipelineCoordinator
 
+sys.path.append(os.path.abspath(".."))
+from utils.datadog_event_hook import send_to_datadog  # noqa: F401
+
 logger = logging.getLogger(__name__)
 
 
