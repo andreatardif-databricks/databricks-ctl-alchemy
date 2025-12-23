@@ -82,8 +82,7 @@ if user_prefix:
 | **Silver** | `ctl_external_contractors_v4c_bronze.chimeradb.surya_callers` | `surya_callers` | Reads prefixed bronze table; creates prefixed silver table |
 
 **Why this distinction matters**:
-1. **S3 data organization is fixed**: S3 files are organized by original table names (e.g., `callers`, `counselors`). These cannot be changed per developer.
-2. **DLT table creation is dynamic**: DLT tables are created at runtime by the pipeline framework, so they can be dynamically prefixed based on `user_prefix`.
+1. **S3 locations are fixed, DLT tables are dynamic**: All developers read raw data from fixed S3 locations organized by original table names (e.g., `callers`, `counselors`). DLT tables, however, are created at runtime by the pipeline framework and can be dynamically prefixed based on `user_prefix`.
 3. **Bronze layer behavior**: Reads from unprefixed S3 locations (original table names), but creates prefixed DLT tables (e.g., `surya_callers`).
 4. **Silver layer behavior**: Reads from prefixed bronze DLT tables and creates prefixed silver DLT tables.
 
