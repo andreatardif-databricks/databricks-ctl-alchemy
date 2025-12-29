@@ -10,6 +10,12 @@ import sys
 
 from pyspark.sql import SparkSession
 
+if "pycryptodome" not in sys.modules:
+    import subprocess
+
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "pycryptodome"])  # noqa: S603
+
+
 # Add current directory to path for absolute imports to work
 # Try multiple methods since __file__ might not be available in some environments
 try:
