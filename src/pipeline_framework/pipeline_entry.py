@@ -84,7 +84,7 @@ def build_table_config(
         if layer == "bronze":
             # Bronze: read from S3
             source_prefix = layer_defaults.get("source_prefix", "")
-            config["source_path"] = f"{source_prefix}{table_name}"
+            config["source_path"] = f"{source_prefix}{table_def['table']}"
         else:  # silver
             # Silver: read from bronze catalog
             # Use the same prefixed table_name as bronze to maintain consistency
