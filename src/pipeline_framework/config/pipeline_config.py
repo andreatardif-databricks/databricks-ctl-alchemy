@@ -19,7 +19,7 @@ class PipelineConfig:
     table: str
 
     # default redaction value
-    default_redaction_value: str
+    default_redaction_value: str = ""
 
     # Pipeline-level configuration
     catalog: str | None = ""
