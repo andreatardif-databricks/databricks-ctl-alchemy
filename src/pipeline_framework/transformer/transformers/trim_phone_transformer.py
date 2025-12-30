@@ -8,12 +8,6 @@ from pyspark.sql.types import StringType
 from pipeline_framework.config.pipeline_config import PipelineConfig
 from pipeline_framework.transformer.base_transformer import BaseTransformer
 
-# phonenumbers is optional; we check availability for graceful fallback
-try:
-    PHONENUMBERS_AVAILABLE = True
-except Exception:
-    PHONENUMBERS_AVAILABLE = False
-
 logger = logging.getLogger(__name__)
 
 
@@ -73,17 +67,11 @@ class TrimPhoneTransformer(BaseTransformer):
         Create a per-column UDF for 'force' mode so it can close over
         pattern/region/locale from configuration.
         """
-        if not PHONENUMBERS_AVAILABLE:
-            # Fallback UDF when phonenumbers is not available
-            def fallback_force(value: str):
-                return None
-
-            return F.udf(fallback_force, StringType())
 
         # phonenumbers is available: build actual force trim UDF
         def force_trim(value: str):
-            import phonenumbers
-            from phonenumbers import geocoder
+            import phonenumbers  # type: ignore
+            from phonenumbers import NumberParseException, geocoder  # type: ignore
 
             if not value:
                 return None
@@ -106,7 +94,16 @@ class TrimPhoneTransformer(BaseTransformer):
                 )
                 desc = geocoder.description_for_number(num, locale)
                 return desc or None
-            except Exception:
+            except NumberParseException as e:
+                # This catches specific parsing errors (e.g., invalid country code, too short, etc.)
+                logger.info(f"Failed to parse phone number '{cleaned}': {e.args[0]}")
+                return None
+            except Exception as e:
+                # Optional: Catching other unexpected errors (like network/resource issues)
+                logger.error(
+                    f"Unexpected error geocoding phone number '{cleaned}': {str(e)}",
+                    exc_info=True,
+                )
                 return None
 
         return F.udf(force_trim, StringType())
@@ -120,12 +117,6 @@ class TrimPhoneTransformer(BaseTransformer):
 
         # New structure
         rules = props.get("trim_phone", {}).get("columns", [])
-
-        # Backward compatibility: simple list -> default mode
-        if not rules:
-            legacy_cols = props.get("trim_columns", [])
-            if legacy_cols:
-                rules = [{"column": c, "mode": "default"} for c in legacy_cols]
 
         return rules
 
@@ -156,11 +147,6 @@ class TrimPhoneTransformer(BaseTransformer):
                 pattern = rule.get("regex", r"^(?![A-Za-z])\+?\d{7,12}$")
 
                 if self.enable_logging:
-                    if not PHONENUMBERS_AVAILABLE:
-                        logger.warning(
-                            f"phonenumbers not available; 'force' mode will return None "
-                            f"for column: {col}"
-                        )
                     logger.info(
                         f"Applying FORCE phone trimming on column: {col} "
                         f"(region={region}, locale={locale}, regex={pattern})"
