@@ -10,14 +10,16 @@ import sys
 
 from pyspark.sql import SparkSession
 
-if "pycryptodome" not in sys.modules:
-    import subprocess
-
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "pycryptodome"])  # noqa: S603
-
+sys.path.append(os.path.abspath(".."))
+from utils.helper_function.package_init import check_and_install_libraries
 
 # Add current directory to path for absolute imports to work
 # Try multiple methods since __file__ might not be available in some environments
+try:
+    check_and_install_libraries()
+except Exception as e:
+    raise RuntimeError(f"Failed to check/install required libraries: {e}") from e
+
 try:
     current_dir = os.path.dirname(os.path.abspath(__file__))
 except NameError:
