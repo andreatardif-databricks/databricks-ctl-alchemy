@@ -1,0 +1,14 @@
+targets:
+  dev_local:
+    mode: development
+    workspace:
+      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      root_path: ~/.bundle/${bundle.name}/${var.bundle_env}
+    variables:
+      bundle_env: dev   # This is actually used as the target for deployment
+      user_prefix: ${workspace.current_user.userName} # Enable isolated development with user-specific table names
+    permissions:
+      - group_name: databricks-ctl-dev-us-east-1-data-eng
+        level: CAN_MANAGE
+    run_as:
+      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'

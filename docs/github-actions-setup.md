@@ -4,7 +4,7 @@ This guide walks you through setting up GitHub Actions workflows for automated D
 
 ## Overview
 
-We use a **reusable workflow** approach to minimize code duplication. All deployment workflows call a shared reusable workflow (`reusable-deploy.yml`) with environment-specific parameters.
+We use a **reusable workflow** approach to minimize code duplication. All deployment workflows call a shared reusable workflow (`deploy-databricks.yml`) with environment-specific parameters.
 
 | Workflow | File | Trigger | Target Environment |
 |----------|------|---------|-------------------|
@@ -13,7 +13,7 @@ We use a **reusable workflow** approach to minimize code duplication. All deploy
 | Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release published (from `dev`) | ctl-stage |
 | Deploy to Production (Ireland) | `tai-prod-deploy.yml` | GitHub Release published (with approval) | tai-prod |
 | Deploy to Production (US) | `ctl-prod-deploy.yml` | GitHub Release published (with approval) | ctl-prod |
-| **Reusable Workflow** | `reusable-deploy.yml` | Called by other workflows | Any environment |
+| **Reusable Workflow** | `deploy-databricks.yml` | Called by other workflows | Any environment |
 
 ## Prerequisites
 
