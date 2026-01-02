@@ -92,7 +92,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
             if src_path not in sys.path:
                 sys.path.insert(0, src_path)
 
-            from pipeline_framework.utils.scrubber.privateai_rest_api_scrubber import (
+            from utils.scrubber.privateai_rest_api_scrubber import (
                 BatchScrubberPrivateAIRESTAPI,
             )
 

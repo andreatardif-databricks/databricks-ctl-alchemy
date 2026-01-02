@@ -58,11 +58,10 @@ tables:
               - type: "ENABLE"
                 value: 
                   - PHONE_NUMBER
-                  - EMAIL
-                  - SSN
-                  - NAME
-                  - ADDRESS
-                  - DATE_OF_BIRTH
+                  - EMAIL_ADDRESS
+                  - NAME_GIVEN
+                  - LOCATION_ADDRESS
+                  - AGE
             return_entity: true
 
         # optional settings
