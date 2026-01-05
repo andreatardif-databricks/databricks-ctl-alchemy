@@ -72,19 +72,13 @@ if user_prefix:
     table_name = f"{firstname}_{table_name}"  # DLT table name gets prefixed
 ```
 
-### Important: Prefixing Applies to DLT Tables Only, Not S3 Sources
+### Important: Prefixing Applies to DLT Tables Only, Not to S3 Raw Data locations
 
-**⚠️ Critical Distinction**: User prefixing applies **exclusively to DLT table names**, not to source data locations:
-
-| Layer | Source Location | DLT Table Name | Notes |
-|-------|-----------------|----------------|-------|
-| **Bronze** | `s3://redpanda-ingest-raw/public/callers` | `surya_callers` | S3 path uses original name; DLT table gets prefixed |
-| **Silver** | `ctl_external_contractors_v4c_bronze.chimeradb.surya_callers` | `surya_callers` | Reads prefixed bronze table; creates prefixed silver table |
+**⚠️ Critical Distinction**: User prefixing applies **exclusively to DLT table names**, not to S3 Raw Data locations:
 
 **Why this distinction matters**:
-1. **S3 data organization is fixed**: S3 files are organized by original table names (e.g., `callers`, `counselors`). These cannot be changed per developer.
-2. **DLT table creation is dynamic**: DLT tables are created at runtime by the pipeline framework, so they can be dynamically prefixed based on `user_prefix`.
-3. **Bronze layer behavior**: Reads from unprefixed S3 locations (original table names), but creates prefixed DLT tables (e.g., `surya_callers`).
+1. **S3 locations for raw data are static, DLT tables are dynamic**: All developer pipelines read raw data from static S3 locations organized by original table names (e.g., `callers`, `counselors`). DLT tables, however, are created at runtime by the pipeline framework and can be dynamically prefixed based on `user_prefix`.
+3. **Bronze layer behavior**: Reads from unprefixed and original S3 locations, but creates prefixed DLT tables (e.g., `surya_callers`).
 4. **Silver layer behavior**: Reads from prefixed bronze DLT tables and creates prefixed silver DLT tables.
 
 **Example Flow**:
