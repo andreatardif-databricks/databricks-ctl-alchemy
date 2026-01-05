@@ -2,11 +2,11 @@ import logging
 import re
 
 import pyspark.sql.functions as F
-from pyspark.sql.types import StringType
 
 # Use the correct PipelineConfig import
-from pipeline_framework.config.pipeline_config import PipelineConfig
-from pipeline_framework.transformer.base_transformer import BaseTransformer
+from config.pipeline_config import PipelineConfig
+from pyspark.sql.types import StringType
+from transformer.base_transformer import BaseTransformer
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ class TrimPhoneTransformer(BaseTransformer):
     Configuration (in PipelineConfig.otherproperties):
     ---------------------------------------------------
     # Option A (recommended - explicit per column):
-    trim_phone:
+    phone_trim:
       columns:
         - column: caller_phone
           mode: default
@@ -28,14 +28,6 @@ class TrimPhoneTransformer(BaseTransformer):
           region: US       # optional, default: US
           locale: en       # optional, default: en
           regex: "^(?![A-Za-z])\\+?\\d{7,12}$"  # optional
-    # Option B (backward compatibility - simple list means 'default'):
-    trim_columns:
-      - caller_phone
-      - alt_phone
-    Notes:
-      * 'force' mode depends on the 'phonenumbers' library. If not available,
-        the transformer logs a warning and returns None for those columns.
-      * All outputs are strings.
     """
 
     def __init__(
@@ -44,6 +36,7 @@ class TrimPhoneTransformer(BaseTransformer):
         enable_logging: bool = True,
     ):
         self.config = config
+        self.phone_trim_config = getattr(config, "phone_trim_config", {}) or {}
         self.enable_logging = enable_logging
 
         # Base default trim function (no external deps)
@@ -110,13 +103,13 @@ class TrimPhoneTransformer(BaseTransformer):
 
     def _resolve_rules(self):
         """
-        Resolve configuration from PipelineConfig.otherproperties.
-        Supports both 'trim_phone.columns' and legacy 'trim_columns'.
+        Resolve configuration from PipelineConfig.phone_trim_config.
+        Supports both 'phone_trim.columns' and legacy 'trim_columns'.
         """
-        props = getattr(self.config, "otherproperties", {}) or {}
+        # props = self.phone_trim_config.get("phone_trim", {}) or {}
 
         # New structure
-        rules = props.get("trim_phone", {}).get("columns", [])
+        rules = self.phone_trim_config.get("columns", [])
 
         return rules
 

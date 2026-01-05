@@ -37,7 +37,7 @@ def create_transformer_pipeline(
         "load_timestamp": LoadTimestampTransformer,
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
-        "trim_phone": TrimPhoneTransformer,
+        "phone_trim": TrimPhoneTransformer,
         # "decryption": DecryptionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
         # "redaction": FieldRedactionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
     }
