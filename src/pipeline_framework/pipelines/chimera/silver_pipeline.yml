@@ -15,6 +15,10 @@ resources:
       #       min_workers: 1
       #       max_workers: 5
       #       mode: ENHANCED
+      environment:
+        dependencies:
+          - "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/package/my_phone_number_utility-0.1.0-py3-none-any.whl"
+          - "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/package/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
       libraries:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
