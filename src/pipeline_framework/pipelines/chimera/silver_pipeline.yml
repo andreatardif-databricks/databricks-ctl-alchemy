@@ -10,14 +10,18 @@ resources:
       edition: ADVANCED
       # clusters:
       #   - label: default
-      #     node_type_id: r5d.xlarge
+      #     node_type_id: i3en.xlarge
       #     autoscale:
       #       min_workers: 1
       #       max_workers: 5
       #       mode: ENHANCED
+      environment:
+        dependencies:
+          - "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/package/my_phone_number_utility-0.1.0-py3-none-any.whl"
       libraries:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+        #- whl: /Volumes/ctl_external_contractors_v4c_silver/chimeradb/package/my_phone_number_utility-0.1.0-py3-none-any.whl
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass unified config path, layer, and environment to pipeline framework
