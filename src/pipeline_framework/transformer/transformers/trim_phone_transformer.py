@@ -90,14 +90,14 @@ class TrimPhoneTransformer(BaseTransformer):
             except NumberParseException as e:
                 # This catches specific parsing errors (e.g., invalid country code, too short, etc.)
                 logger.info(f"Failed to parse phone number '{cleaned}': {e.args[0]}")
-                return None
+                raise
             except Exception as e:
                 # Optional: Catching other unexpected errors (like network/resource issues)
                 logger.error(
                     f"Unexpected error geocoding phone number '{cleaned}': {str(e)}",
                     exc_info=True,
                 )
-                return None
+                raise
 
         return F.udf(force_trim, StringType())
 
