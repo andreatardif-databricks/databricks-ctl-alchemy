@@ -88,11 +88,9 @@ class TrimPhoneTransformer(BaseTransformer):
                 desc = geocoder.description_for_number(num, locale)
                 return desc or None
             except NumberParseException as e:
-                # This catches specific parsing errors (e.g., invalid country code, too short, etc.)
                 logger.info(f"Failed to parse phone number '{cleaned}': {e.args[0]}")
                 raise
             except Exception as e:
-                # Optional: Catching other unexpected errors (like network/resource issues)
                 logger.error(
                     f"Unexpected error geocoding phone number '{cleaned}': {str(e)}",
                     exc_info=True,
@@ -101,20 +99,8 @@ class TrimPhoneTransformer(BaseTransformer):
 
         return F.udf(force_trim, StringType())
 
-    def _resolve_rules(self):
-        """
-        Resolve configuration from PipelineConfig.phone_trim_config.
-        Supports both 'phone_trim.columns' and legacy 'trim_columns'.
-        """
-        # props = self.phone_trim_config.get("phone_trim", {}) or {}
-
-        # New structure
-        rules = self.phone_trim_config.get("columns", [])
-
-        return rules
-
     def _transform(self, df):
-        rules = self._resolve_rules()
+        rules = self.phone_trim_config.get("columns", [])
         if not rules:
             if self.enable_logging:
                 logger.info("No columns configured for TrimPhoneTransformer.")

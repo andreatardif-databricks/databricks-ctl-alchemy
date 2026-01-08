@@ -151,11 +151,6 @@ def test_force_mode_valid_us_numbers(
     empty_count = result.filter(F.length(F.col("phone")) <= 0).count()
     assert empty_count == 0, f"Found {empty_count} empty strings in 'phone'"
 
-    # results = [row.phone for row in result.collect()]
-
-    # # All valid US numbers should yield a non-empty location name
-    # assert all(isinstance(r, str) and len(r) > 0 for r in results)
-
 
 def test_force_mode_invalid_lengths(spark: SparkSession, sample_config: PipelineConfig):
     """Phone numbers with invalid lengths should return None in FORCE mode"""
@@ -211,9 +206,6 @@ def test_force_mode_special_characters_cleaned(
 
     empty_count = result.filter(F.length(F.col("phone")) <= 0).count()
     assert empty_count == 0, f"Found {empty_count} empty strings in 'phone'"
-    # results = [row.phone for row in result.collect()]
-
-    # assert all(isinstance(r, str) and len(r) > 0 for r in results)
 
 
 def test_force_mode_leading_letters_rejected(

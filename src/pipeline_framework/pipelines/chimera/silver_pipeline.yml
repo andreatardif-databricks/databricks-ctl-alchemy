@@ -21,7 +21,6 @@ resources:
       libraries:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
-        #- whl: /Volumes/ctl_external_contractors_v4c_silver/chimeradb/package/my_phone_number_utility-0.1.0-py3-none-any.whl
       configuration:
         bundle.sourcePath: ${workspace.file_path}
         # Pass unified config path, layer, and environment to pipeline framework

@@ -1,6 +1,6 @@
 # DLT Framework - YAML-Driven Delta Live Tables Pipeline
 
-## Overview -
+## Overview
 
 A YAML-driven framework for building Databricks Delta Live Tables (DLT) pipelines using a modular factory pattern. The framework provides a declarative approach to defining data ingestion pipelines with support for multiple data sources, transformations, and loading patterns.
 
