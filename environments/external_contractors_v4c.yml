@@ -4,10 +4,17 @@ targets:
     workspace:
       host: https://dbc-54cc3f2b-a776.cloud.databricks.com
       root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      bundle_env: external_contractors_v4c # This is actually used as the target for deployment
+      user_prefix: "" # No table prefixing for shared external contractors environment
     permissions:
       - group_name: databricks-ctl-external-contractors-us-east-1-v4c
         level: CAN_MANAGE
       - group_name: databricks-ctl-external-contractors-us-east-1-data-eng
+        level: CAN_MANAGE
+      - service_principal_name: '407850fe-3c66-4a50-9cee-eb87842d4cc1'
+        level: CAN_MANAGE
+      - group_name: users
         level: CAN_MANAGE
     run_as:
       service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
@@ -19,24 +26,30 @@ targets:
               group_name: databricks-ctl-external-contractors-us-east-1-v4c
             - level: CAN_MANAGE
               group_name: databricks-ctl-external-contractors-us-east-1-data-eng
-            - level: CAN_RUN
+            - level: CAN_MANAGE
               service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+            - level: CAN_MANAGE
+              service_principal_name: '407850fe-3c66-4a50-9cee-eb87842d4cc1'
         chimeradb_silver_dlt_pipeline:
           permissions:
             - level: CAN_MANAGE
               group_name: databricks-ctl-external-contractors-us-east-1-v4c
             - level: CAN_MANAGE
               group_name: databricks-ctl-external-contractors-us-east-1-data-eng
-            - level: CAN_RUN
+            - level: CAN_MANAGE
               service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+            - level: CAN_MANAGE
+              service_principal_name: '407850fe-3c66-4a50-9cee-eb87842d4cc1'
       jobs:
         chimeradb_etl_job:
           permissions:
-            - level: CAN_MANAGE_RUN
+            - level: CAN_MANAGE
               group_name: databricks-ctl-external-contractors-us-east-1-v4c
-            - level: CAN_MANAGE_RUN
+            - level: CAN_MANAGE
               group_name: databricks-ctl-external-contractors-us-east-1-data-eng
-            - level: CAN_MANAGE_RUN
+            - level: CAN_MANAGE
               service_principal_name: '492e838a-370b-475f-938a-a177eb6cdd9f'
+            - level: CAN_MANAGE
+              service_principal_name: '407850fe-3c66-4a50-9cee-eb87842d4cc1'
     presets:
       artifacts_dynamic_version: true

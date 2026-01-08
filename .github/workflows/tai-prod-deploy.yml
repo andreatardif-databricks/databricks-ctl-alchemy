@@ -18,7 +18,7 @@ jobs:
 
   deploy-tai-prod:
     needs: test
-    uses: ./.github/workflows/reusable-deploy.yml
+    uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: tai-prod
       dab_target: prod

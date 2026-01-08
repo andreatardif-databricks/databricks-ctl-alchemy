@@ -13,7 +13,7 @@ jobs:
 
   deploy-stage:
     needs: test
-    uses: ./.github/workflows/reusable-deploy.yml
+    uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-stage
       dab_target: stage
