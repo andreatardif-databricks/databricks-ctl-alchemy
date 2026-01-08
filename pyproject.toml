@@ -41,7 +41,6 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pipeline_framework"]
 
-
 [tool.ruff]
 target-version = "py312"
 line-length = 88
