@@ -38,34 +38,3 @@ def spark() -> SparkSession:
         builder = builder.clusterId(serverless)
 
     return builder.getOrCreate()
-
-
-@pytest.fixture
-def sample_privateai_batch_response():
-    """Sample Private AI batch response with phone and age entities."""
-    return [
-        {
-            "processed_text": "Call me at [PHONE_NUMBER]. I am [AGE] years old.",
-            "entities": [
-                {
-                    "best_label": "PHONE_NUMBER",
-                    "text": "5551234567",
-                    "start": 11,
-                    "end": 21,
-                },
-                {"best_label": "AGE", "text": "25", "start": 29, "end": 31},
-            ],
-        },
-        {
-            "processed_text": "Email me at [PHONE_NUMBER], age [AGE].",
-            "entities": [
-                {
-                    "best_label": "PHONE_NUMBER",
-                    "text": "user@example.com",
-                    "start": 12,
-                    "end": 28,
-                },
-                {"best_label": "AGE", "text": "30", "start": 34, "end": 36},
-            ],
-        },
-    ]

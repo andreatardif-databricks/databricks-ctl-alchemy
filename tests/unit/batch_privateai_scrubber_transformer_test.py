@@ -133,3 +133,15 @@ def test_transform_with_empty_dataframe(spark, basic_config):
 
     assert result.columns == ["id", "message"]
     assert result.count() == 0
+
+
+# def test_udf_runs_and_scrubs(spark, basic_config):
+#     """Test that the UDF runs and scrubs a value using the transformer."""
+#     transformer = BatchPrivateAIScrubberTransformer(basic_config)
+#     df = spark.createDataFrame([
+#         ("1", "email@test.com")
+#     ], ["id", "message"])
+#     result_df = transformer.transform()(df)
+#     result = result_df.collect()[0]
+#     # Expect the email to be scrubbed (e.g., '@' replaced or similar)
+#     assert "@" not in result["message"] or result["message"] != "email@test.com"
