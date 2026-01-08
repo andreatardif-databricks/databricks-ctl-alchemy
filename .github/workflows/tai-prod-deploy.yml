@@ -11,7 +11,13 @@ on:
         type: string
 
 jobs:
+  test:
+    name: Run Tests
+    uses: ./.github/workflows/unit-tests.yml
+    secrets: inherit
+
   deploy-tai-prod:
+    needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: tai-prod
