@@ -63,6 +63,8 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         self.batch_size = transformer_config.get("privateai_batch_size", 500)
         self.enable_logging = enable_logging
 
+        if self.url is None or self.url == "":
+            raise ValueError("privateai_url is required")
         self._scrub_batch_udf = None
 
     def _get_scrub_udf(self):
@@ -78,11 +80,10 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         batch_size = self.batch_size
 
         # Create pandas UDF
-
         @pandas_udf("string")
         def scrub_batch(texts: pd.Series) -> pd.Series:
             """Pandas UDF that processes a batch of texts."""
-            # Ensure src is in sys.path for worker
+
             import os
             import sys
 
@@ -166,8 +167,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         scrub_udf = self._get_scrub_udf()
 
-        # Removed df.limit(700) as requested
-
+        # df = df.limit(10)  # Temporary limit for testing purposes
         # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:

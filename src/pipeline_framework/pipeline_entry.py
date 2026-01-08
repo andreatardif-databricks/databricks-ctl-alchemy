@@ -3,17 +3,10 @@ Main entry point for streaming pipeline framework
 Loads YAML config and creates table configurations for pipeline execution
 """
 
-# Databricks recommends this for DLT pipelines
-import sys
-
-if "pycryptodome" not in sys.modules:
-    import subprocess
-
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "pycryptodome"])  # noqa: S603
-
 import inspect
 import logging
 import os
+import sys
 
 from pyspark.sql import SparkSession
 
@@ -82,11 +75,12 @@ def build_table_config(
     # Auto-generate source_path if not provided in layer-specific config
     if "source_path" not in layer_config:
         if layer == "bronze":
-            # Bronze: read from S3
+            # Bronze: read from S3 using ORIGINAL table name (not prefixed)
+            # S3 data files are organized by original table names.
             source_prefix = layer_defaults.get("source_prefix", "")
             config["source_path"] = f"{source_prefix}{table_def['table']}"
         else:  # silver
-            # Silver: read from bronze catalog
+            # Silver: read from bronze catalog using prefixed table_name
             # Use the same prefixed table_name as bronze to maintain consistency
             source_catalog = layer_defaults["source_catalog"]
             source_schema = layer_defaults["source_schema"]

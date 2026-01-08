@@ -18,8 +18,6 @@ resources:
       libraries:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
-        # - file:
-        #     path: /Volumes/ctl_external_contractors_v4c_silver/alchemy_metadata/wheel_file/pycryptodome-3.23.0-cp37-abi3-win_amd64.whl
 
       configuration:
         bundle.sourcePath: ${workspace.file_path}
