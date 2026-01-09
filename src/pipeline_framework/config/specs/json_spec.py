@@ -1,17 +1,19 @@
 """
 JSON source specification
 """
+
 from dataclasses import dataclass, field
-from typing import Dict, Any
+from typing import Any
 
 
 @dataclass
 class JSONSpec:
     """JSON source specification for cloudFiles Auto Loader"""
-    options: Dict[str, Any] = field(default_factory=dict)
+
+    options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_config(cls, otherproperties: dict) -> 'JSONSpec':
+    def from_config(cls, otherproperties: dict) -> "JSONSpec":
         """
         Build JSONSpec from otherproperties dict
 
@@ -27,7 +29,7 @@ class JSONSpec:
             >>> spec.options
             {'multiLine': True}
         """
-        json_config = otherproperties.get('json', {})
-        options = json_config.get('options', {})
+        json_config = otherproperties.get("json", {})
+        options = json_config.get("options", {})
 
         return cls(options=options)
