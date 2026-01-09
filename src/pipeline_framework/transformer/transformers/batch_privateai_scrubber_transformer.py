@@ -57,7 +57,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         self.scrub_columns = transformer_config.get("scrub_columns", [])
         self.url = transformer_config.get("privateai_url")
         self.privateai_config = transformer_config.get("privateai_config", {})
-        self.phone_region = transformer_config.get("privateai_phone_region", "US")
+        self.phone_region = transformer_config.get("privateai_phone_region", None)
         self.max_retries = transformer_config.get("privateai_max_retries", 3)
         self.backoff_factor = transformer_config.get("privateai_backoff_factor", 2)
         self.batch_size = transformer_config.get("privateai_batch_size", 500)
@@ -167,7 +167,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         scrub_udf = self._get_scrub_udf()
 
-        # df = df.limit(10)  # Temporary limit for testing purposes
         # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:

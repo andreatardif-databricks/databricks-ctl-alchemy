@@ -83,7 +83,7 @@ class TestScrubberPrivateAIRESTAPI:
     def test_initialization_with_full_config(self, basic_config):
         """Test scrubber initializes with all parameters."""
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
             api_key="test-key",
             backoff_factor=2,
@@ -94,7 +94,7 @@ class TestScrubberPrivateAIRESTAPI:
 
         assert (
             scrubber._ScrubberPrivateAIRESTAPI__endpoint_url
-            == "https://api.example.com/process/text"
+            == "https://api.local_test.com/process/text"
         )
         assert scrubber._ScrubberPrivateAIRESTAPI__backoff_factor == 2
         assert scrubber._ScrubberPrivateAIRESTAPI__max_retries == 5
@@ -104,7 +104,7 @@ class TestScrubberPrivateAIRESTAPI:
     def test_initialization_without_api_key(self, basic_config):
         """Test scrubber initializes without API key (no x-api-key header)."""
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -120,7 +120,7 @@ class TestScrubberPrivateAIRESTAPI:
         mock_post.return_value = mock_response_single
 
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -139,7 +139,7 @@ class TestScrubberPrivateAIRESTAPI:
         mock_post.return_value = mock_response_batch
 
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -154,7 +154,7 @@ class TestScrubberPrivateAIRESTAPI:
     def test_post_with_none_returns_empty_string(self, mock_post, basic_config):
         """Test post method returns empty string for None input."""
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -173,7 +173,7 @@ class TestScrubberPrivateAIRESTAPI:
         ]
 
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
             max_retries=3,
             backoff_factor=1,
@@ -192,7 +192,7 @@ class TestScrubberPrivateAIRESTAPI:
         mock_post.side_effect = requests.exceptions.Timeout("Timeout")
 
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
             max_retries=2,
             backoff_factor=1,
@@ -211,7 +211,7 @@ class TestScrubberPrivateAIRESTAPI:
         mock_post.side_effect = ValueError("Unexpected error")
 
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -221,7 +221,7 @@ class TestScrubberPrivateAIRESTAPI:
     def test_response_parse_applies_strategies(self, basic_config):
         """Test response_parse applies all configured strategies."""
         scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -254,7 +254,7 @@ class TestBatchScrubberPrivateAIRESTAPI:
     def test_batch_scrubber_inherits_from_base(self, basic_config):
         """Test BatchScrubberPrivateAIRESTAPI inherits from ScrubberPrivateAIRESTAPI."""
         scrubber = BatchScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -263,7 +263,7 @@ class TestBatchScrubberPrivateAIRESTAPI:
     def test_batch_response_parse_returns_list(self, basic_config):
         """Test batch response_parse returns list of processed texts."""
         scrubber = BatchScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 
@@ -304,7 +304,7 @@ class TestBatchScrubberPrivateAIRESTAPI:
         mock_post.return_value = mock_response
 
         scrubber = BatchScrubberPrivateAIRESTAPI(
-            url="https://api.example.com",
+            url="https://api.local_test.com",
             config=basic_config,
         )
 

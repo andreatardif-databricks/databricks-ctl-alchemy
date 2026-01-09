@@ -10,7 +10,7 @@ from transformer.transformers.batch_privateai_scrubber_transformer import (
 )
 
 # Temporarily disabling DecryptionTransformer due to library issue
-# from transformer.transformers.decryption_transformer import DecryptionTransformer
+from transformer.transformers.decryption_transformer import DecryptionTransformer
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
@@ -40,7 +40,7 @@ def create_transformer_pipeline(
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
         "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
-        # "decryption": DecryptionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
+        "decryption": DecryptionTransformer,
         # "redaction": FieldRedactionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
     }
 
