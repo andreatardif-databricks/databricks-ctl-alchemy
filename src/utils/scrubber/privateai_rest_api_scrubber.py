@@ -85,7 +85,7 @@ class ScrubberPrivateAIRESTAPI(PrivateAIConfigUtils):
         """
         from time import sleep
 
-        logging.INFO(f"[PrivateAI] Payload being sent: {payload}")
+        logger.info(f"[PrivateAI] Payload being sent: {payload}")
 
         try:
             response = requests.post(
