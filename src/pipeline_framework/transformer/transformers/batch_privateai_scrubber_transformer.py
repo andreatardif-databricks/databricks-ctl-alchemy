@@ -37,7 +37,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         privateai_url: Private AI REST API base URL
         privateai_config: Dict of Private AI configuration options
         privateai_batch_size: Number of items to send per batch API call (default: 500)
-        privateai_phone_region: Phone number region code (default: "US")
         privateai_max_retries: Maximum retry attempts (default: 3)
         privateai_backoff_factor: Backoff multiplier for retries (default: 2)
     """
@@ -57,7 +56,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         self.scrub_columns = transformer_config.get("scrub_columns", [])
         self.url = transformer_config.get("privateai_url")
         self.privateai_config = transformer_config.get("privateai_config", {})
-        self.phone_region = transformer_config.get("privateai_phone_region", None)
         self.max_retries = transformer_config.get("privateai_max_retries", 3)
         self.backoff_factor = transformer_config.get("privateai_backoff_factor", 2)
         self.batch_size = transformer_config.get("privateai_batch_size", 500)
@@ -74,7 +72,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         # Capture config for closure
         url = self.url
         privateai_config = self.privateai_config
-        phone_region = self.phone_region
         max_retries = self.max_retries
         backoff_factor = self.backoff_factor
         batch_size = self.batch_size
@@ -102,7 +99,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 url=url,
                 config=privateai_config,
                 backoff_factor=backoff_factor,
-                phone_number_region=phone_region,
                 max_retries=max_retries,
             )
 
@@ -166,6 +162,8 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
             )
 
         scrub_udf = self._get_scrub_udf()
+
+        df = df.limit(10)  # DEBUG LIMIT
 
         # Apply pandas UDF to each column
         for column in self.scrub_columns:

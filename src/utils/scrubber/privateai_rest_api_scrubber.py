@@ -21,7 +21,6 @@ class ScrubberPrivateAIRESTAPI(PrivateAIConfigUtils):
         api_key: str | None = None,
         backoff_factor: int = 1,
         api_url: str = "process/text",
-        phone_number_region: str = "US",
         max_retries: int = 3,
     ):
         """
@@ -43,7 +42,7 @@ class ScrubberPrivateAIRESTAPI(PrivateAIConfigUtils):
         self.__config = config
         self.response_replacer_strategies = (
             PrivateAIResponseReplaceStrategyFactory.get_strategy(
-                privateai_config=config, phone_number_region=phone_number_region
+                privateai_config=config
             )
         )
         self.__max_retries = max_retries
@@ -176,7 +175,6 @@ class BatchScrubberPrivateAIRESTAPI(ScrubberPrivateAIRESTAPI):
         api_key=None,
         backoff_factor=2,
         api_url="process/text",
-        phone_number_region="US",
         max_retries=3,
     ):
         if config is None:
@@ -187,7 +185,6 @@ class BatchScrubberPrivateAIRESTAPI(ScrubberPrivateAIRESTAPI):
             api_key=api_key,
             backoff_factor=backoff_factor,
             api_url=api_url,
-            phone_number_region=phone_number_region,
             max_retries=max_retries,
         )
 
