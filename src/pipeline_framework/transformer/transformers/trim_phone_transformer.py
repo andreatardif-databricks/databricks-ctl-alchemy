@@ -1,10 +1,10 @@
 import logging
 import re
 
+import phonenumbers  # type: ignore
 import pyspark.sql.functions as F
-
-# Use the correct PipelineConfig import
 from config.pipeline_config import PipelineConfig
+from phonenumbers import NumberParseException, geocoder  # type: ignore
 from pyspark.sql.types import StringType
 from transformer.base_transformer import BaseTransformer
 
@@ -14,17 +14,16 @@ logger = logging.getLogger(__name__)
 class TrimPhoneTransformer(BaseTransformer):
     """
     A unified transformer that supports two trimming strategies per column:
-      - 'default': If value length is between 10 and 13 -> last 6 digits; else 'NA'
-      - 'force':   Clean, validate, and geocode -> return location name (or None)
-    Configuration (in PipelineConfig.otherproperties):
+      - 'mask': If value length is between 10 and 13 -> last 6 digits; else 'NA'
+      - 'geocode':   Clean, validate, and geocode -> return location name (or None)
+    Configuration (in PipelineConfig.phone_trim_config) example:
     ---------------------------------------------------
-    # Option A (recommended - explicit per column):
     phone_trim:
       columns:
         - column: caller_phone
-          mode: default
+          mode: mask       # returns last 6 digits
         - column: counselor_contact
-          mode: force
+          mode: geocode    # returns location name
           region: US       # optional, default: US
           locale: en       # optional, default: en
           regex: "^(?![A-Za-z])\\+?\\d{7,12}$"  # optional
@@ -39,65 +38,64 @@ class TrimPhoneTransformer(BaseTransformer):
         self.phone_trim_config = getattr(config, "phone_trim_config", {}) or {}
         self.enable_logging = enable_logging
 
-        # Base default trim function (no external deps)
-        def default_trim(value: str):
+        # Base mask phone function
+        def mask_phone(value: str):
             if value is None:
                 return "NA"
             try:
-                s = str(value)
-            except Exception:
+                phone_str = str(value)
+            except (TypeError, ValueError):
                 return "NA"
-            length = len(s)
+            length = len(phone_str)
             if 10 <= length <= 13:
-                return s[-6:]
+                return phone_str[-6:]
             return "NA"
 
-        # Bind as UDF once (no per-column params needed)
-        self.default_udf = F.udf(default_trim, StringType())
+        # Bind as UDF
+        self.mask_phone_udf = F.udf(mask_phone, StringType())
 
-    def _force_udf_factory(self, pattern: str, region: str, locale: str):
+    def _create_geocode_udf(self, pattern: str, region: str, locale: str):
         """
-        Create a per-column UDF for 'force' mode so it can close over
+        per-column UDF for 'geocode' mode so it can close over
         pattern/region/locale from configuration.
         """
 
-        # phonenumbers is available: build actual force trim UDF
-        def force_trim(value: str):
-            import phonenumbers  # type: ignore
-            from phonenumbers import NumberParseException, geocoder  # type: ignore
-
+        # geocode UDF
+        def geocode_phone(value: str):
             if not value:
                 return None
             try:
-                s = str(value)
+                phone_str = str(value)
             except Exception:
                 return None
 
-            # Keep digits and '+' for international format; drop others
-            cleaned = re.sub(r"[^0-9A-Za-z\+]", "", s)
+            # Keep digits, alphabets and '+' for international format; drop others
+            cleaned_phone_str = re.sub(r"[^A-Za-z0-9\+]", "", phone_str)
 
             # Validate against configured pattern
-            if not re.match(pattern, cleaned):
+            if not re.match(pattern, cleaned_phone_str):
                 return None
 
             try:
-                # If cleaned does not start with '+', parse with region
-                num = phonenumbers.parse(
-                    cleaned, region if cleaned[:1] != "+" else None
+                # If cleaned_phone_str does not start with '+', parse with region
+                parsed_phone = phonenumbers.parse(
+                    cleaned_phone_str, region if cleaned_phone_str[:1] != "+" else None
                 )
-                desc = geocoder.description_for_number(num, locale)
-                return desc or None
+                location_name = geocoder.description_for_number(parsed_phone, locale)
+                return location_name or None
             except NumberParseException as e:
-                logger.info(f"Failed to parse phone number '{cleaned}': {e.args[0]}")
-                raise
+                logger.info(
+                    f"Failed to parse phone number '{cleaned_phone_str}': {e.args[0]}"
+                )
+                return None
             except Exception as e:
                 logger.error(
-                    f"Unexpected error geocoding phone number '{cleaned}': {str(e)}",
+                    f"Unexpected error geocoding phone number '{cleaned_phone_str}': {str(e)}",
                     exc_info=True,
                 )
-                raise
+                return None
 
-        return F.udf(force_trim, StringType())
+        return F.udf(geocode_phone, StringType())
 
     def _transform(self, df):
         rules = self.phone_trim_config.get("columns", [])
@@ -108,30 +106,30 @@ class TrimPhoneTransformer(BaseTransformer):
 
         for rule in rules:
             col = rule.get("column") or rule.get("name")
-            mode = (rule.get("mode") or "default").lower()
+            mode = (rule.get("mode") or "mask").lower()
 
             if not col:
                 if self.enable_logging:
                     logger.warning(f"Skipping rule without 'column': {rule}")
                 continue
 
-            if mode == "default":
+            if mode == "mask":
                 if self.enable_logging:
-                    logger.info(f"Applying DEFAULT phone trimming on column: {col}")
-                df = df.withColumn(col, self.default_udf(F.col(col)))
+                    logger.info(f"Applying MASK phone trimming on column: {col}")
+                df = df.withColumn(col, self.mask_phone_udf(F.col(col)))
 
-            elif mode == "force":
+            elif mode == "geocode":
                 region = rule.get("region", "US")
                 locale = rule.get("locale", "en")
                 pattern = rule.get("regex", r"^(?![A-Za-z])\+?\d{7,12}$")
 
                 if self.enable_logging:
                     logger.info(
-                        f"Applying FORCE phone trimming on column: {col} "
+                        f"Applying GEOCODE phone trimming on column: {col} "
                         f"(region={region}, locale={locale}, regex={pattern})"
                     )
 
-                force_udf = self._force_udf_factory(pattern, region, locale)
+                force_udf = self._create_geocode_udf(pattern, region, locale)
                 df = df.withColumn(col, force_udf(F.col(col)))
 
             else:

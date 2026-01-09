@@ -48,7 +48,7 @@ tables:
       phone_trim:
         columns:
           - column: phone
-            mode: force
+            mode: geocode
   
   - table: counselors
     bronze: {}

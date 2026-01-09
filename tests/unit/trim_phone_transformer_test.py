@@ -64,9 +64,7 @@ def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfi
     ]
     df = spark.createDataFrame(data, ["phone"])
 
-    sample_config.phone_trim_config = {
-        "columns": [{"column": "phone", "mode": "default"}]
-    }
+    sample_config.phone_trim_config = {"columns": [{"column": "phone", "mode": "mask"}]}
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
     result_df = transformer._transform(df)
@@ -98,8 +96,8 @@ def test_multiple_columns_mixed_modes(
 
     sample_config.phone_trim_config = {
         "columns": [
-            {"column": "phone1", "mode": "default"},
-            {"column": "phone2", "mode": "force", "region": "US", "locale": "en"},
+            {"column": "phone1", "mode": "mask"},
+            {"column": "phone2", "mode": "geocode", "region": "US", "locale": "en"},
         ]
     }
 
@@ -133,7 +131,7 @@ def test_force_mode_valid_us_numbers(
 
     sample_config.phone_trim_config = {
         "columns": [
-            {"column": "phone", "mode": "force", "region": "US", "locale": "en"}
+            {"column": "phone", "mode": "geocode", "region": "US", "locale": "en"}
         ]
     }
 
@@ -142,7 +140,7 @@ def test_force_mode_valid_us_numbers(
     result = transformer._transform(df)
 
     assert "phone" in result.columns, "Output column 'phone' missing"
-    out_type = dict(result.dtypes)["phone"]  # e.g., 'string'
+    out_type = dict(result.dtypes)["phone"]
     assert out_type == "string", f"Expected 'string', got '{out_type}'"
 
     null_count = result.filter(F.col("phone").isNull()).count()
@@ -162,7 +160,7 @@ def test_force_mode_invalid_lengths(spark: SparkSession, sample_config: Pipeline
 
     sample_config.phone_trim_config = {
         "columns": [
-            {"column": "phone", "mode": "force", "region": "US", "locale": "en"}
+            {"column": "phone", "mode": "geocode", "region": "US", "locale": "en"}
         ]
     }
 
@@ -189,7 +187,7 @@ def test_force_mode_special_characters_cleaned(
 
     sample_config.phone_trim_config = {
         "columns": [
-            {"column": "phone", "mode": "force", "region": "US", "locale": "en"}
+            {"column": "phone", "mode": "geocode", "region": "US", "locale": "en"}
         ]
     }
 
@@ -198,7 +196,7 @@ def test_force_mode_special_characters_cleaned(
     result = transformer._transform(df)
 
     assert "phone" in result.columns, "Output column 'phone' missing"
-    out_type = dict(result.dtypes)["phone"]  # e.g., 'string'
+    out_type = dict(result.dtypes)["phone"]
     assert out_type == "string", f"Expected 'string', got '{out_type}'"
 
     null_count = result.filter(F.col("phone").isNull()).count()
@@ -219,7 +217,7 @@ def test_force_mode_leading_letters_rejected(
     df = spark.createDataFrame(data, ["phone"])
 
     sample_config.phone_trim_config = {
-        "columns": [{"column": "phone", "mode": "force"}]
+        "columns": [{"column": "phone", "mode": "geocode"}]
     }
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
