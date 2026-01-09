@@ -52,6 +52,14 @@ exclude = [".git", "__pycache__", "venv", "build", "dist", "docs", "migrations"]
 select = ["E", "W", "F", "I", "UP", "B", "S", "PD", "T20", "C4", "TID", "A"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "S101",  # Allow assert in tests
+    "S106",  # Allow hardcoded passwords in tests
+    "E402",  # Allow imports not at top (needed for sys.path manipulation)
+    "T201",  # Allow print in tests
+]
+
 [tool.ruff.lint.isort]
 case-sensitive = true
 

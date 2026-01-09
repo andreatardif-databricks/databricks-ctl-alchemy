@@ -23,21 +23,38 @@ custom_libraries = ["phonenumbers"]
 def spark() -> SparkSession:
     """Creates a remote Spark session using Databricks Connect.
 
-    Configure authentication via environment variables:
+    Configure authentication via environment variables (choose one method):
+
+    Method 1 - Profile-based (local development):
     - DATABRICKS_CONFIG_PROFILE: Profile name from ~/.databrickscfg
     - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless or cluster ID
+
+    Method 2 - Direct credentials (CI/CD):
+    - DATABRICKS_HOST: Databricks workspace URL
+    - DATABRICKS_TOKEN: Databricks access token
+    - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless
     """
     profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
+    host = os.getenv("DATABRICKS_HOST")
+    token = os.getenv("DATABRICKS_TOKEN")
     serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
-
-    if not profile:
-        raise ValueError(
-            "DATABRICKS_CONFIG_PROFILE environment variable must be set. "
-            "Set it in .env or export it before running tests."
-        )
 
     builder = DatabricksSession.builder
     env = DatabricksEnv().withDependencies(custom_libraries)
+
+    if host and token:
+        # CI/CD: Use direct credentials
+        builder = builder.host(host).token(token)
+    elif profile:
+        # Local: Use profile from ~/.databrickscfg
+        builder = builder.profile(profile)
+    else:
+        raise ValueError(
+            "Databricks authentication not configured. Set either:\n"
+            "  - DATABRICKS_CONFIG_PROFILE (for local development), or\n"
+            "  - DATABRICKS_HOST and DATABRICKS_TOKEN (for CI/CD)"
+        )
+
     # Use serverless compute for tests if configured
     if serverless == "auto":
         builder = builder.serverless(True)
