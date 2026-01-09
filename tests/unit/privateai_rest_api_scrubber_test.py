@@ -88,7 +88,6 @@ class TestScrubberPrivateAIRESTAPI:
             api_key="test-key",
             backoff_factor=2,
             api_url="process/text",
-            phone_number_region="US",
             max_retries=5,
         )
 

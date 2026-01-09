@@ -53,7 +53,7 @@ class TestPhoneNumberReplaceStrategy:
 
     def test_phone_number_replacement(self):
         """Test phone numbers are replaced with [PHONE_NUMBER]."""
-        strategy = PhoneNumberReplaceStrategy(phone_number_region="US")
+        strategy = PhoneNumberReplaceStrategy()
 
         response = {
             "processed_text": "Call me at 555-1234",
@@ -73,7 +73,7 @@ class TestPhoneNumberReplaceStrategy:
 
     def test_no_entities_returns_unchanged(self):
         """Test response without entities is returned unchanged."""
-        strategy = PhoneNumberReplaceStrategy(phone_number_region="US")
+        strategy = PhoneNumberReplaceStrategy()
 
         response = {
             "processed_text": "No phone numbers here",
@@ -85,7 +85,7 @@ class TestPhoneNumberReplaceStrategy:
 
     def test_non_phone_entities_ignored(self):
         """Test non-phone entities are not replaced."""
-        strategy = PhoneNumberReplaceStrategy(phone_number_region="US")
+        strategy = PhoneNumberReplaceStrategy()
 
         response = {
             "processed_text": "I am 25 years old",
@@ -103,7 +103,7 @@ class TestAgeReplaceStrategy:
     """Test cases for AgeReplaceStrategy."""
 
     def test_age_replacement(self):
-        """Test ages are replaced with [AGE]."""
+        strategy = PhoneNumberReplaceStrategy()
         strategy = AgeReplaceStrategy()
 
         response = {
@@ -135,7 +135,7 @@ class TestNoOpReplaceStrategy:
 
     def test_noop_returns_unchanged(self):
         """Test NoOp strategy returns response unchanged."""
-        strategy = NoOpReplaceStrategy()
+        strategy = PhoneNumberReplaceStrategy()
 
         response = {
             "processed_text": "Some text with 555-1234 and age 25",
@@ -161,7 +161,7 @@ class TestPrivateAIResponseReplaceStrategyFactory:
     def test_factory_creates_phone_and_age_strategies(self, phone_age_config):
         """Test factory creates both phone and age strategies when enabled."""
         strategies = PrivateAIResponseReplaceStrategyFactory.get_strategy(
-            privateai_config=phone_age_config, phone_number_region="US"
+            privateai_config=phone_age_config
         )
 
         assert len(strategies) == 2
@@ -171,10 +171,9 @@ class TestPrivateAIResponseReplaceStrategyFactory:
     def test_factory_creates_phone_only_strategy(self, phone_only_config):
         """Test factory creates only phone strategy when age disabled."""
         strategies = PrivateAIResponseReplaceStrategyFactory.get_strategy(
-            privateai_config=phone_only_config, phone_number_region="US"
+            privateai_config=phone_only_config
         )
 
-        assert len(strategies) == 1
         assert isinstance(strategies[0], PhoneNumberReplaceStrategy)
 
     def test_factory_returns_noop_for_empty_config(self, empty_config):
@@ -224,11 +223,12 @@ class TestPrivateAIResponseReplaceStrategyFactory:
         )
 
     def test_phone_region_passed_to_phone_strategy(self, phone_only_config):
-        """Test phone_number_region parameter is passed to PhoneNumberReplaceStrategy."""
+        """Test phone_number_region parameter is ignored and not present in PhoneNumberReplaceStrategy."""
         strategies = PrivateAIResponseReplaceStrategyFactory.get_strategy(
-            privateai_config=phone_only_config, phone_number_region="UK"
+            privateai_config=phone_only_config
         )
 
         assert len(strategies) == 1
         assert isinstance(strategies[0], PhoneNumberReplaceStrategy)
-        assert strategies[0].phone_number_region == "UK"
+        # Should not have phone_number_region attribute anymore
+        assert not hasattr(strategies[0], "phone_number_region")

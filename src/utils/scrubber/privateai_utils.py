@@ -30,8 +30,8 @@ class PhoneNumberReplaceStrategy(PrivateAIResponseReplaceStrategy):
     Strategy to replace phone numbers in Private AI responses.
     """
 
-    def __init__(self, phone_number_region: str = "US"):
-        self.phone_number_region = phone_number_region
+    def __init__(self):
+        pass
 
     def run(self, *, privateai_reponse: dict) -> dict:
         """
@@ -107,7 +107,7 @@ class PrivateAIResponseReplaceStrategyFactory:
 
     @classmethod
     def get_strategy(
-        cls, *, privateai_config: dict = None, phone_number_region: str = "US"
+        cls, *, privateai_config: dict = None
     ) -> list[PrivateAIResponseReplaceStrategy]:
         """
         Get list of replacement strategies based on configuration.
@@ -126,7 +126,7 @@ class PrivateAIResponseReplaceStrategyFactory:
 
         # Check if phone number entity is enabled
         if cls._is_entity_enabled(privateai_config, "PHONE_NUMBER"):
-            strategies.append(PhoneNumberReplaceStrategy(phone_number_region))
+            strategies.append(PhoneNumberReplaceStrategy())
 
         # Check if age entity is enabled
         if cls._is_entity_enabled(privateai_config, "AGE"):
