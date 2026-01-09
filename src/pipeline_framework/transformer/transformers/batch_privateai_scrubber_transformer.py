@@ -163,8 +163,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         scrub_udf = self._get_scrub_udf()
 
-        df = df.limit(10)  # DEBUG LIMIT
-
         # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:
