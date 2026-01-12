@@ -13,6 +13,26 @@ The validator ensures unified table configuration YAML files conform to the expe
 
 ---
 
+## Scope of validations
+
+The validator detects two classes of issues:
+
+- **Schema validation errors** (via JSON Schema)
+  - Invalid top-level shape (missing `layer_defaults` or `tables`, unexpected top-level keys)
+  - Missing/incorrect types for required fields (`reader`, `loader`, `identity`, etc.)
+  - Unknown transformer names (controlled by `$defs/transformer_enum`)
+  - Missing transformer config when a transformer is declared (conditional `if`/`then` rules)
+  - Transformer-specific shape errors (e.g., `decryption.columns` must be a non-empty array; `vrd_filter` must be an array of objects)
+  - Table-level shape errors (missing `table`, invalid `bronze`/`silver` overrides)
+
+- **Semantic checks** (implemented in `config_validator.py`)
+  - Duplicate table names → **error**
+  - Missing identity defaults at both table and layer level → **warning**
+
+These checks produce human-readable messages and are aggregated into `config_validation_errors.log`. Schema errors cause validation to fail; semantic checks surface warnings or errors as implemented.
+
+---
+
 ## Execution Flow (High-level)
 
 1. `config_validator.main_validation_run()` accepts one or more config file paths (CLI).
