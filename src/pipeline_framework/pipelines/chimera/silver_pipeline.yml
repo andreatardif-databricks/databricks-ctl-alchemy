@@ -15,9 +15,9 @@ resources:
       #       min_workers: 1
       #       max_workers: 5
       #       mode: ENHANCED
-      environment:
-        dependencies:
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+      # environment:
+        # dependencies:
+        #   - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
       libraries:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
