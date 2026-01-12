@@ -7,7 +7,7 @@ from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
 
 # Temporarily disabling DecryptionTransformer due to library issue
-# from transformer.transformers.decryption_transformer import DecryptionTransformer
+from transformer.transformers.decryption_transformer import DecryptionTransformer
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
@@ -36,7 +36,7 @@ def create_transformer_pipeline(
         "load_timestamp": LoadTimestampTransformer,
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
-        # "decryption": DecryptionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
+        "decryption": DecryptionTransformer,  # Disabled for now till fix is in place for Library issue. Akhand is working on this
         # "redaction": FieldRedactionTransformer, # Disabled for now till fix is in place for Library issue. Akhand is working on this
     }
 
