@@ -8,6 +8,8 @@ from phonenumbers import NumberParseException, geocoder  # type: ignore
 from pyspark.sql.types import StringType
 from transformer.base_transformer import BaseTransformer
 
+from utils.exception_handler import flag_invalid_record
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,8 +68,8 @@ class TrimPhoneTransformer(BaseTransformer):
                 return None
             try:
                 phone_str = str(value)
-            except Exception:
-                return None
+            except (TypeError, ValueError):
+                flag_invalid_record()
 
             # Keep digits, alphabets and '+' for international format; drop others
             cleaned_phone_str = re.sub(r"[^A-Za-z0-9\+]", "", phone_str)
@@ -87,13 +89,13 @@ class TrimPhoneTransformer(BaseTransformer):
                 logger.info(
                     f"Failed to parse phone number '{cleaned_phone_str}': {e.args[0]}"
                 )
-                return None
+                flag_invalid_record()
             except Exception as e:
                 logger.error(
                     f"Unexpected error geocoding phone number '{cleaned_phone_str}': {str(e)}",
                     exc_info=True,
                 )
-                return None
+                flag_invalid_record()
 
         return F.udf(geocode_phone, StringType())
 
