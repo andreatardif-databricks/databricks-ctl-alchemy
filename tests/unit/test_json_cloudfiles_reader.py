@@ -1,8 +1,6 @@
-
-import sys
-import os
 import importlib
-
+import os
+import sys
 
 # Add src to sys.path globally for all tests
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -14,11 +12,16 @@ sys.modules["reader"] = pipeline_reader
 pipeline_config = importlib.import_module("pipeline_framework.config")
 sys.modules["config"] = pipeline_config
 
-import pytest
 from unittest.mock import MagicMock, patch
+
+import pytest
 from pyspark.sql import DataFrame
-from pipeline_framework.reader.readers.json_cloudfiles_reader import JSONCloudFilesReader
+
 from pipeline_framework.config.pipeline_config import PipelineConfig
+from pipeline_framework.reader.readers.json_cloudfiles_reader import (
+    JSONCloudFilesReader,
+)
+
 
 @pytest.fixture
 def pipeline_config():
@@ -40,7 +43,7 @@ def pipeline_config():
         sequence_by=[],
         metadata={},
         spark=None,
-        table_schema=None  # Default: no explicit schema
+        table_schema=None,  # Default: no explicit schema
     )
 
 
@@ -96,7 +99,9 @@ def test_json_reader_read_with_infer_schema(mock_spark, pipeline_config):
 
     assert df is mock_df
     mock_reader.option.assert_any_call("cloudFiles.inferColumnTypes", "true")
-    mock_reader.option.assert_any_call("cloudFiles.schemaEvolutionMode", "addNewColumns")
+    mock_reader.option.assert_any_call(
+        "cloudFiles.schemaEvolutionMode", "addNewColumns"
+    )
 
 
 @patch("pipeline_framework.reader.readers.json_cloudfiles_reader.SparkSession")
