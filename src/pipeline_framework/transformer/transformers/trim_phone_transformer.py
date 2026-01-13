@@ -1,5 +1,7 @@
 import logging
+import os
 import re
+import sys
 
 import phonenumbers  # type: ignore
 import pyspark.sql.functions as F
@@ -7,6 +9,8 @@ from config.pipeline_config import PipelineConfig
 from phonenumbers import NumberParseException, geocoder  # type: ignore
 from pyspark.sql.types import StringType
 from transformer.base_transformer import BaseTransformer
+
+sys.path.append(os.path.abspath(".."))
 
 from utils.exception_handler import flag_invalid_record
 
@@ -72,27 +76,27 @@ class TrimPhoneTransformer(BaseTransformer):
                 flag_invalid_record()
 
             # Keep digits, alphabets and '+' for international format; drop others
-            cleaned_phone_str = re.sub(r"[^A-Za-z0-9\+]", "", phone_str)
+            digits_only = re.sub(r"[^0-9\+]", "", phone_str)
 
             # Validate against configured pattern
-            if not re.match(pattern, cleaned_phone_str):
+            if not re.match(pattern, digits_only):
                 return None
 
             try:
-                # If cleaned_phone_str does not start with '+', parse with region
+                # If digits_only does not start with '+', parse with region
                 parsed_phone = phonenumbers.parse(
-                    cleaned_phone_str, region if cleaned_phone_str[:1] != "+" else None
+                    digits_only, region if digits_only[:1] != "+" else None
                 )
                 location_name = geocoder.description_for_number(parsed_phone, locale)
                 return location_name or None
             except NumberParseException as e:
                 logger.info(
-                    f"Failed to parse phone number '{cleaned_phone_str}': {e.args[0]}"
+                    f"Failed to parse phone number '{digits_only}': {e.args[0]}"
                 )
                 flag_invalid_record()
             except Exception as e:
                 logger.error(
-                    f"Unexpected error geocoding phone number '{cleaned_phone_str}': {str(e)}",
+                    f"Unexpected error geocoding phone number '{digits_only}': {str(e)}",
                     exc_info=True,
                 )
                 flag_invalid_record()
