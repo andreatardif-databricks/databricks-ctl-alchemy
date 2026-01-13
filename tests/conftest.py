@@ -40,7 +40,15 @@ def spark() -> SparkSession:
     serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
 
     builder = DatabricksSession.builder
-    env = DatabricksEnv().withDependencies(custom_libraries)
+    env = (
+        DatabricksEnv()
+        .withDependencies(custom_libraries)
+        .withDependencies(
+            [
+                "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+            ]
+        )
+    )
 
     if host and token:
         # CI/CD: Use direct credentials

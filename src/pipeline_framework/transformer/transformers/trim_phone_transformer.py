@@ -10,9 +10,8 @@ from phonenumbers import NumberParseException, geocoder  # type: ignore
 from pyspark.sql.types import StringType
 from transformer.base_transformer import BaseTransformer
 
-sys.path.append(os.path.abspath(".."))
-
-from utils.exception_handler import flag_invalid_record
+# sys.path.append(os.path.abspath(".."))
+# from utils.exception_handler import flag_invalid_record
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +67,14 @@ class TrimPhoneTransformer(BaseTransformer):
 
         # geocode UDF
         def geocode_phone(value: str):
+            src_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "../../..")
+            )
+            if src_path not in sys.path:
+                sys.path.insert(0, src_path)
+
+            from utils.exception_handler import flag_invalid_record
+
             if not value:
                 return None
             try:
