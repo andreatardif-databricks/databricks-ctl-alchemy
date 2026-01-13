@@ -18,6 +18,10 @@ custom_libraries = ["phonenumbers"]
 # "Enhanced Python UDFs in Unity Catalog" feature enablement is required.
 # This allows Python UDFs to incorporate custom libraries beyond the base environment, unit tests can now be executed directly on serverless compute.
 
+project_packages = [
+    "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+]
+
 
 @pytest.fixture(scope="session")
 def spark() -> SparkSession:
@@ -43,11 +47,7 @@ def spark() -> SparkSession:
     env = (
         DatabricksEnv()
         .withDependencies(custom_libraries)
-        .withDependencies(
-            [
-                "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
-            ]
-        )
+        .withDependencies(project_packages)
     )
 
     if host and token:
