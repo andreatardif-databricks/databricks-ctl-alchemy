@@ -29,9 +29,7 @@ def sample_config():
     )
 
 
-# # ------------------------------------------------------------------------------
-# # Base cases and DEFAULT mode
-# # ------------------------------------------------------------------------------
+# # Base cases and MASK mode
 
 
 def test_no_trim_rules_configured(spark: SparkSession, sample_config: PipelineConfig):
@@ -90,7 +88,7 @@ def test_multiple_columns_mixed_modes(
         (
             "1234567890",
             "+1-202-555-0147",
-        ),  # default -> masked; force -> location (non-None)
+        ),  # mask -> masked; geocode -> location (non-None)
     ]
     df = spark.createDataFrame(data, ["phone1", "phone2"])
 
@@ -104,12 +102,6 @@ def test_multiple_columns_mixed_modes(
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
     result_df = transformer._transform(df)
-    # # DEFAULT returns last 6 digits
-    # assert [row.phone1 for row in result] == ["567890"]
-
-    # # FORCE returns a location name (string) if phonenumbers is available; else None
-    # val = result[0].phone2
-    # assert (val is None) or (isinstance(val, str) and len(val) > 0)
 
     expected_df_phone1 = spark.createDataFrame([("567890",)], ["phone1"])
 
@@ -120,7 +112,7 @@ def test_multiple_columns_mixed_modes(
     assert expected_df_phone1.exceptAll(result_phone1_df).count() == 0
     assert result_phone1_df.exceptAll(expected_df_phone1).count() == 0
 
-    # --- Assert for phone2: geocode output is either None or a non-empty string ---
+    # geocode output is either None or a non-empty string
     assert "phone2" in result_df.columns
     assert dict(result_df.dtypes)["phone2"] in ("string",)
 
@@ -130,9 +122,7 @@ def test_multiple_columns_mixed_modes(
     assert valid_geocode_rows.count() == result_df.count()
 
 
-# ------------------------------------------------------------------------------
-# FORCE mode (requires phonenumbers); tests skip if library missing
-# ------------------------------------------------------------------------------
+# geocode mode (requires phonenumbers)
 
 
 def test_force_mode_valid_us_numbers(
