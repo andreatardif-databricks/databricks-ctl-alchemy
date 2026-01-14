@@ -74,43 +74,6 @@ class TestPrivateAIConfigUtils:
 
         assert result["link_batch"] is True  # Overridden from False
 
-    def test_is_entity_enabled_returns_true_for_enabled(self, minimal_config):
-        """Test is_entity_enabled returns True for enabled entity."""
-        result = PrivateAIConfigUtils.is_entity_enabled(minimal_config, "PHONE_NUMBER")
-
-        assert result is True
-
-    def test_is_entity_enabled_returns_false_for_disabled(self, minimal_config):
-        """Test is_entity_enabled returns False for non-enabled entity."""
-        result = PrivateAIConfigUtils.is_entity_enabled(minimal_config, "EMAIL")
-
-        assert result is False
-
-    def test_is_entity_enabled_with_multiple_entities(self, full_config):
-        """Test is_entity_enabled with multiple enabled entities."""
-        assert (
-            PrivateAIConfigUtils.is_entity_enabled(full_config, "PHONE_NUMBER") is True
-        )
-        assert PrivateAIConfigUtils.is_entity_enabled(full_config, "AGE") is True
-        assert PrivateAIConfigUtils.is_entity_enabled(full_config, "EMAIL") is True
-        assert PrivateAIConfigUtils.is_entity_enabled(full_config, "SSN") is False
-
-    def test_is_entity_enabled_missing_entity_detection(self):
-        """Test is_entity_enabled returns False when entity_detection missing."""
-        config = {"some_field": "value"}
-
-        result = PrivateAIConfigUtils.is_entity_enabled(config, "PHONE_NUMBER")
-
-        assert result is False
-
-    def test_is_entity_enabled_missing_entity_types(self):
-        """Test is_entity_enabled returns False when entity_types missing."""
-        config = {"entity_detection": {}}
-
-        result = PrivateAIConfigUtils.is_entity_enabled(config, "PHONE_NUMBER")
-
-        assert result is False
-
     def test_payload_template_preserves_entity_types(self, full_config):
         """Test payload template preserves entity_types configuration."""
         result = PrivateAIConfigUtils.get_payload_template(config=full_config)

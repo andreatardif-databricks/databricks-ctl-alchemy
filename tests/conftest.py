@@ -4,12 +4,14 @@ import os
 
 try:
     import pytest
-    from databricks.connect import DatabricksSession
+    from databricks.connect import DatabricksEnv, DatabricksSession
     from pyspark.sql import SparkSession
 except ImportError as err:
     raise ImportError(
         "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
     ) from err
+
+custom_libraries = ["phonenumbers"]
 
 
 @pytest.fixture(scope="session")
@@ -34,6 +36,8 @@ def spark() -> SparkSession:
 
     builder = DatabricksSession.builder
 
+    env = DatabricksEnv().withDependencies(custom_libraries)
+
     if host and token:
         # CI/CD: Use direct credentials
         builder = builder.host(host).token(token)
@@ -53,4 +57,4 @@ def spark() -> SparkSession:
     elif serverless:
         builder = builder.clusterId(serverless)
 
-    return builder.getOrCreate()
+    return builder.withEnvironment(env).getOrCreate()

@@ -25,28 +25,3 @@ class PrivateAIConfigUtils:
             template.update(config)
 
         return template
-
-    @classmethod
-    def is_entity_enabled(cls, config: dict, entity: str) -> bool:
-        """
-        Check if a specific entity is enabled in entity_types configuration.
-
-        Args:
-            config: Configuration dictionary containing entity_detection settings
-            entity: The entity to check for
-
-        Returns:
-            bool: True if the entity is enabled, False otherwise
-        """
-        if not config.get("entity_detection"):
-            return False
-
-        entity_types = config["entity_detection"].get("entity_types", [])
-
-        for entity_type in entity_types:
-            if entity_type.get("type") == "ENABLE" and entity in entity_type.get(
-                "value", []
-            ):
-                return True
-
-        return False
