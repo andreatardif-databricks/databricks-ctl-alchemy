@@ -44,6 +44,8 @@ tables:
         - type_cast
       type_cast:
         enqueue_time: timestamp
+      redaction:
+        - phone: {"condition": 'F.lower(F.trim(F.col("country"))) == "us"', "redaction_value": "[redacted]"}
   
   - table: counselors
     bronze: {}

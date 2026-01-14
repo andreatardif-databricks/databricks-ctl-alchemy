@@ -81,7 +81,7 @@ def test_conditional_redaction_with_python_expr(
     sample_config.redaction_config = [
         {
             "phone": {
-                "condition": "F.col('country')== 'US'",
+                "condition": "F.lower(F.trim(F.col('country')))== 'us'",
                 "redaction_value": "[redacted]",
             }
         },
