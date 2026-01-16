@@ -34,7 +34,7 @@ repos:
     - id: pytest
       stages: [pre-push]
       name: pytest
-      entry: bash -c 'DATABRICKS_CONFIG_PROFILE=ctl-dev DATABRICKS_SERVERLESS_COMPUTE_ID='auto' uv run pytest -n auto'
+      entry: bash -c 'DATABRICKS_CONFIG_PROFILE=ctl-dev DATABRICKS_SERVERLESS_COMPUTE_ID=auto uv run pytest -n auto'
       language: system
       types: [python]
       pass_filenames: false

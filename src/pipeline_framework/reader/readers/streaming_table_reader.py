@@ -2,9 +2,10 @@
 Streaming table reader for reading from DLT streaming tables
 Reads from bronze layer streaming tables in streaming mode
 """
-from pyspark.sql import DataFrame, SparkSession
-from reader.base_reader import BaseReader
+
 from config.pipeline_config import PipelineConfig
+from pyspark.sql import DataFrame
+from reader.base_reader import BaseReader
 
 
 class StreamingTableReader(BaseReader):
@@ -28,7 +29,7 @@ class StreamingTableReader(BaseReader):
         Returns:
             Streaming DataFrame: The streaming data from the table
         """
-        
+
         # Read from streaming table using streaming read
         df = self.config.spark.readStream.table(self.source_path)
 
