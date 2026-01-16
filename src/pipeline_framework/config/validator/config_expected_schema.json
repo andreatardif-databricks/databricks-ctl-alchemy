@@ -14,7 +14,8 @@
         "type_cast",
         "decryption",
         "load_timestamp",
-        "phone_trim"
+        "phone_trim",
+        "redaction"
       ]
     },
     "vrd_filter_config": {
@@ -66,6 +67,14 @@
       },
       "required": ["columns"]
     },
+    "redaction_config": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "minProperties": 1
+      }
+    },
     "layer_transformation_logic": {
       "allOf": [
         {
@@ -82,7 +91,11 @@
         },
         {
           "if": { "properties": { "transformers": { "contains": { "const": "phone_trim" } } }, "required": ["transformers"] },
-          "then": { "required": ["phone_trim"] }
+          "then": { "required": ["phone_trim"] }        
+        },
+        {
+          "if": { "properties": { "transformers_extend": { "contains": { "const": "redaction" } } }, "required": ["transformers_extend"] },
+          "then": { "required": ["redaction"] }        
         }
       ]
     },
@@ -103,6 +116,10 @@
         {
           "if": { "properties": { "transformers_extend": { "contains": { "const": "phone_trim" } } }, "required": ["transformers_extend"] },
           "then": { "required": ["phone_trim"] }
+        },
+        {
+          "if": { "properties": { "transformers_extend": { "contains": { "const": "redaction" } } }, "required": ["transformers_extend"] },
+          "then": { "required": ["redaction"] }
         }
       ]
     }
@@ -120,7 +137,8 @@
             "type_cast": { "$ref": "#/$defs/type_cast_config" },
             "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
             "decryption": { "$ref": "#/$defs/decryption_config" },
-            "phone_trim": { "$ref": "#/$defs/phone_trim_config" }
+            "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
+            "redaction": { "$ref": "#/$defs/redaction_config" }
           },
           "allOf": [{ "$ref": "#/$defs/layer_transformation_logic" }]
         },
@@ -132,7 +150,8 @@
             "type_cast": { "$ref": "#/$defs/type_cast_config" },
             "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
             "decryption": { "$ref": "#/$defs/decryption_config" },
-            "phone_trim": { "$ref": "#/$defs/phone_trim_config" }
+            "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
+            "redaction": { "$ref": "#/$defs/redaction_config" }
           },
           "allOf": [{ "$ref": "#/$defs/layer_transformation_logic" }]
         }
@@ -155,7 +174,8 @@
               "type_cast": { "$ref": "#/$defs/type_cast_config" },
               "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
               "decryption": { "$ref": "#/$defs/decryption_config" },
-              "phone_trim": { "$ref": "#/$defs/phone_trim_config" }
+              "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
+              "redaction": { "$ref": "#/$defs/redaction_config" }
             },
             "allOf": [{ "$ref": "#/$defs/table_transformation_logic" }]
           },
@@ -166,7 +186,8 @@
               "type_cast": { "$ref": "#/$defs/type_cast_config" },
               "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
               "decryption": { "$ref": "#/$defs/decryption_config" },
-              "phone_trim": { "$ref": "#/$defs/phone_trim_config" }
+              "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
+              "redaction": { "$ref": "#/$defs/redaction_config" }
             },
             "allOf": [{ "$ref": "#/$defs/table_transformation_logic" }]
           }
