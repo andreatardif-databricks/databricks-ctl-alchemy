@@ -5,12 +5,14 @@ authors = [{ name = "aschnorr@crisistextline.org" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pyyaml>=6.0.3",
+    "phonenumbers>=9.0.19"
 ]
 
 [dependency-groups]
 dev = [
     "pytest",
     "pytest-cov",
+    "phonenumbers",
     "pycryptodome",
     "pytest-xdist>=3.5.0",  # Parallel test execution
     # Code completion support for Lakeflow Declarative Pipelines, also install databricks-connect
