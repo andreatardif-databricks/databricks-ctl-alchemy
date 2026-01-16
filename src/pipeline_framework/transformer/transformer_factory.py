@@ -10,6 +10,7 @@ from transformer.transformers.batch_privateai_scrubber_transformer import (
 )
 from transformer.transformers.decryption_transformer import DecryptionTransformer
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
+from transformer.transformers.trim_phone_transformer import TrimPhoneTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
 
@@ -37,6 +38,7 @@ def create_transformer_pipeline(
         "load_timestamp": LoadTimestampTransformer,
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
+        "phone_trim": TrimPhoneTransformer,
         "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
         "decryption": DecryptionTransformer,
         # "redaction": FieldRedactionTransformer, # Library issue is fixed. Raji will re-add later

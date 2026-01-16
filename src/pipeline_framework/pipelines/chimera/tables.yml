@@ -66,8 +66,13 @@ tables:
     silver:
       transformers_extend:
         - type_cast
+        - phone_trim
       type_cast:
         enqueue_time: timestamp
+      phone_trim:
+        columns:
+          - column: phone
+            mode: geocode
       batch_privateai_scrubber:
         scrub_columns: [first_name]
 
