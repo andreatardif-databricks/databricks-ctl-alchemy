@@ -94,7 +94,7 @@
         },
         "silver": {
           "type": "object",
-          "required": ["reader", "loader", "source_catalog", "source_schema", "identity", "transformers"],
+          "required": ["reader", "loader", "source_catalog", "source_schema"],
           "properties": {
             "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
             "type_cast": { "$ref": "#/$defs/type_cast_config" },
