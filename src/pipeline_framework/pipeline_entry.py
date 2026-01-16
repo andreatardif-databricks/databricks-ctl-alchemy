@@ -47,7 +47,11 @@ def load_yaml_config(config_path: str, env: str = "dev") -> dict:
 
 
 def build_table_config(
-    table_def: dict, layer_defaults: dict, layer: str, user_prefix: str = None
+    table_def: dict,
+    layer_defaults: dict,
+    layer: str,
+    user_prefix: str = None,
+    privateai_config: dict = None,
 ) -> dict:
     """
     Build layer-specific configuration from unified table definition
@@ -126,10 +130,24 @@ def build_table_config(
                 combined.append(transformer)
         config["transformers"] = combined
 
+    if (
+        layer == "silver"
+        and privateai_config
+        and "batch_privateai_scrubber" in config.get("transformers", [])
+    ):
+        table_scrubber_cfg = layer_config.get("batch_privateai_scrubber", {})
+
+        merged_scrubber_cfg = dict(privateai_config)
+        merged_scrubber_cfg.update(table_scrubber_cfg)
+
+        config["batch_privateai_scrubber"] = merged_scrubber_cfg
+
     return config
 
 
-def create_table_configs(config: dict, layer: str, user_prefix: str = None) -> list:
+def create_table_configs(
+    config: dict, layer: str, user_prefix: str = None, privateai_config: dict = None
+) -> list:
     """
     Create individual pipeline configurations for each table from unified YAML
 
@@ -143,7 +161,9 @@ def create_table_configs(config: dict, layer: str, user_prefix: str = None) -> l
 
     table_configs = []
     for table_def in tables:
-        table_config = build_table_config(table_def, layer_defaults, layer, user_prefix)
+        table_config = build_table_config(
+            table_def, layer_defaults, layer, user_prefix, privateai_config
+        )
         table_configs.append(table_config)
 
     return table_configs
@@ -172,9 +192,10 @@ def main(
     logger.info("Environment: %s", env)
     logger.info("User prefix: %s", user_prefix)
     config = load_yaml_config(config_path, env)
+    privateai_config = config.get("privateai", {})
 
     logger.info("Creating table configurations...")
-    table_configs = create_table_configs(config, layer, user_prefix)
+    table_configs = create_table_configs(config, layer, user_prefix, privateai_config)
     logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
 
     # Execute each table pipeline

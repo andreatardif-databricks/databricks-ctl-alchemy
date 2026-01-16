@@ -18,7 +18,7 @@ resources:
       environment:
         dependencies:
          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-
+         - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
       libraries:
         - file:
             path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
