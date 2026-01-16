@@ -43,6 +43,12 @@ def spark() -> SparkSession:
     token = os.getenv("DATABRICKS_TOKEN")
     serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
 
+    # Use env var if provided (comma-separated paths)
+    project_packages_env = os.getenv("DATABRICKS_PROJECT_PACKAGES") or "dev"
+    project_packages = [
+        f"/Volumes/ctl_{project_packages_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    ]
+
     builder = DatabricksSession.builder
     env = (
         DatabricksEnv()
