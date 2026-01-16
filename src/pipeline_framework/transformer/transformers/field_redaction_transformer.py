@@ -22,7 +22,7 @@ class FieldRedactionTransformer(BaseTransformer):
 
     Configuration (YML) examples:
 
-          # each rule is in the format of column_name: [condition_expr, redaction_value]
+          # each rule is in the format of column_name: {"condition":condition_expr, "redaction_value":redaction_value}}
           # Always redact the entire column:
           - email: {"condition": null, "redaction_value": "[redacted]"}
 
@@ -34,7 +34,7 @@ class FieldRedactionTransformer(BaseTransformer):
           - user_id: {"condition": "F.col('user_id').isin(['u123', 'u456'])", "redaction_value": "[redacted]"}
 
     Notes:
-      - each rule is in the format of {column_name: [condition_expr, redaction_value]}
+      - each rule is in the format of {column_name: {"condition":condition_expr, "redaction_value":redaction_value}}
       - Use null/None/""/True or "true" (case-insensitive) to indicate *unconditional* redaction.
       - `condition_expr` is evaluated with a restricted namespace: only `F` and `df`.
       - Example condition_expr: "F.col('country') == 'US'"

@@ -42,9 +42,12 @@ tables:
     silver:
       transformers_extend:
         - type_cast
+        - redaction
         - phone_trim
       type_cast:
         enqueue_time: timestamp
+      redaction:
+        - crisis_type: {"condition": "F.col('crisis_type') == F.lit('domestic abuse')"}
       phone_trim:
         columns:
           - column: phone
@@ -52,7 +55,12 @@ tables:
   
   - table: counselors
     bronze: {}
-    silver: {}
+    silver: 
+      transformers_extend:
+        - redaction
+      redaction:
+        - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
+
   
   - table: queue_entries
     sequence_by: assign_time
@@ -97,7 +105,7 @@ tables:
   #       columns: [notes, comments]
   #     redaction:
   #       - email: {"condition": null, "redaction_value": "[redacted]"}
-  #       - phone_number: {"condition": 'F.col("country") == "US"', "redaction_value": "[redacted]"}
+  #       - phone: {"condition": null}
 
   #    or - email:
   #         - condition: null
