@@ -50,6 +50,7 @@ class PipelineConfig:
     transformers: list[str] = field(default_factory=list)
     type_cast_config: dict[str, str] = field(default_factory=dict)
     redaction_config: list[Any] = field(default_factory=list)
+    phone_trim_config: dict[str, any] = field(default_factory=dict)
 
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)
@@ -108,6 +109,7 @@ class PipelineConfig:
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
             redaction_config=config.get("redaction", []),
+            phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),
@@ -149,6 +151,7 @@ class PipelineConfig:
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
             redaction_config=config.get("redaction", []),
+            phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),

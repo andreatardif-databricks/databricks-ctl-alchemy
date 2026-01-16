@@ -10,6 +10,7 @@ from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
+from transformer.transformers.trim_phone_transformer import TrimPhoneTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
 
@@ -38,6 +39,7 @@ def create_transformer_pipeline(
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
         "redaction": FieldRedactionTransformer,
+        "phone_trim": TrimPhoneTransformer,
         "decryption": DecryptionTransformer,
     }
 
