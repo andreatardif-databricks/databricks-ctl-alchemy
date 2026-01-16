@@ -88,7 +88,7 @@ def validate_single_config(
         config_obj = load_yaml_file(config_yaml_path)
     except Exception as e:
         all_messages.append(f"FATAL: Could not load YAML file {config_yaml_path}: {e}")
-        return (True, all_messages)  # Immediate failure on load error
+        return (True, True, all_messages)  # Immediate failure on load error
 
     # Schema validation (optional)
     schema_errors: list[str] = []
@@ -97,7 +97,7 @@ def validate_single_config(
             schema_errors = validate_schema(json_schema_path, config_obj)
         except Exception as e:
             all_messages.append(f"FATAL: Could not load or run schema validation: {e}")
-            return (True, all_messages)
+            return (True, True, all_messages)
 
     # Semantic checks
     semantic_errors, warnings = semantic_checks(config_obj)
