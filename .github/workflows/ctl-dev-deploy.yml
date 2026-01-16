@@ -10,9 +10,35 @@ on:
   workflow_dispatch:             # Allow manual deployment
 
 jobs:
+  publish-public-wheels:
+    name: Publish Public Wheels
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-dev
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-dev-tests
+      project_packages_group: dev
+    secrets: inherit
+
+  publish-private-wheel:
+    name: Publish Private Wheel
+    uses: ./.github/workflows/publish-private-wheel.yml
+    with:
+      environment: ctl-dev
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-dev-tests
+      project_packages_group: dev
+    secrets: inherit
+
   test:
     name: Run Tests
+    needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-dev
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-dev-tests
+      project_packages_group: dev
     secrets: inherit
 
   deploy-dev:

@@ -11,8 +11,9 @@ Follow these instruction to setup Databricks CLI and VS Code to work on Databric
 5. Activate the virtual environment: `source .venv/bin/activate`
 6. Then install pre-commit hooks by running: `pre-commit install`
 7. Install [Databricks extension for VS Code](https://marketplace.visualstudio.com/items?itemName=databricks.databricks).
-8. Test your setup by running unit tests on a DBR compute: `DATABRICKS_CONFIG_PROFILE=ctl-dev DATABRICKS_SERVERLESS_COMPUTE_ID=auto uv run pytest`
-9. To deploy to dev environment, run `DATABRICKS_CONFIG_PROFILE=ctl-dev databricks bundle deploy -t dev_local`
+8. Set `DATABRICKS_PROJECT_PACKAGES` to your target group (e.g., `dev`).
+9. Test your setup by running unit tests on a DBR compute: `DATABRICKS_CONFIG_PROFILE=ctl-dev DATABRICKS_SERVERLESS_COMPUTE_ID=auto uv run pytest`
+10. To deploy to dev environment, run `DATABRICKS_CONFIG_PROFILE=ctl-dev databricks bundle deploy -t dev_local`
 (The target is important as DAB configuration is different for local vs GHA. So always use either dev_local or external_contractors_vc4_local when deploying from your development environment which will deploy a bundle in your own space and non shared pipelines for you while GHA uses Shared pipelines)
 
-NOTE: Instead of prefixing your commands with the environment variable, you can also run `export DATABRICKS_CONFIG_PROFILE=ctl-dev` to set this for the current session OR add this directly to your `~/.zshrc` so it defaults to `ctl-dev` profile. A third option is to not name it `ctl-dev`, but use it as the `default` profile instead. This is a matter of personal preference on how you'd like to manage your own environment. Having this as a variable in `.env` is also an option if you use `dotenv` for example.
+NOTE: Instead of prefixing commands, you can set these for the current session in bash/zsh: `export DATABRICKS_CONFIG_PROFILE=ctl-dev` and `export DATABRICKS_PROJECT_PACKAGES=dev`. You may also add them to your shell profile (e.g., `~/.zshrc`) or manage via a `.env` file if using dotenv.

@@ -1,27 +1,31 @@
 name: Python Tests
 
 on:
-  push:
-    branches:
-      - main
-      - dev
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/unit-tests.yml'
-  pull_request:
-    branches:
-      - main
-      - dev
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/unit-tests.yml'
+  # Make this workflow reusable and manually runnable only,
+  # to avoid duplicate runs alongside env-specific workflows.
   workflow_call:
+    inputs:
+      environment:
+        description: 'Target environment (e.g., ctl-dev, ctl-stage, ctl-prod, tai-prod)'
+        required: true
+        type: string
+      aws_region:
+        description: 'AWS region (e.g., us-east-1, eu-west-1)'
+        required: true
+        type: string
+      github_environment:
+        description: 'GitHub environment name for protection rules (e.g., ctl-databricks/ctl-dev-tests)'
+        required: true
+        type: string
+      project_packages_group:
+        description: 'uv dependency group to install (e.g., dev)'
+        required: true
+        type: string
+      git_ref:
+        description: 'Git ref to checkout (branch, tag, or SHA)'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 env:
@@ -31,7 +35,7 @@ jobs:
   test:
     name: Run Tests
     runs-on: ubuntu-latest
-    environment: ctl-databricks/ctl-dev-tests
+    environment: ${{ inputs.github_environment }}
     permissions:
       id-token: write
       contents: read
@@ -39,6 +43,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref || github.ref }}
+
+      - name: Debug inputs and environment
+        run: |
+          echo "Environment: ${{ inputs.environment }}"
+          echo "AWS Region: ${{ inputs.aws_region }}"
+          echo "GitHub Environment: ${{ inputs.github_environment }}"
+          echo "Secrets Manager path: ${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -51,20 +64,20 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --group ${{ inputs.project_packages_group }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-          role-session-name: GitHubActions-Pytest
+          aws-region: ${{ inputs.aws_region }}
+          role-session-name: GitHubActions-Pytest-${{ inputs.environment }}
 
       - name: Get Databricks credentials from Secrets Manager
         id: get-databricks-creds
         run: |
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
-            --secret-id "ctl-dev-us-east-1/ctl-dev-us-east-1-github-actions/credentials" \
+            --secret-id "${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" \
             --query SecretString \
             --output text)
 
@@ -77,7 +90,7 @@ jobs:
       - name: Run tests with coverage
         env:
           DATABRICKS_SERVERLESS_COMPUTE_ID: auto
-          DATABRICKS_PROJECT_PACKAGES: dev
+          DATABRICKS_PROJECT_PACKAGES: ${{ inputs.project_packages_group }}
         run: |
           uv run pytest tests/unit \
             -v \
@@ -111,6 +124,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref || github.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -123,7 +138,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --group ${{ inputs.project_packages_group }}
 
       - name: Run Ruff linter
         run: uv run ruff check src tests --output-format=github
