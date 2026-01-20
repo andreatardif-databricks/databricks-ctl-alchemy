@@ -42,6 +42,45 @@ def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
     return errors
 
 
+def check_redaction_condition(config: dict[str, Any]) -> list[str]:
+    """
+    Warn when redaction transformer compares string columns without:
+    lower/upper + trim
+    """
+
+    warnings: list[str] = []
+
+    tables = config.get("tables", [])
+    for table in tables:
+        silver = table.get("silver", {})
+        redaction = silver.get("redaction")
+
+        if not isinstance(redaction, list):
+            continue
+
+        for redaction_entry in redaction:
+            if not isinstance(redaction_entry, dict):
+                continue
+
+            for _, rule in redaction_entry.items():
+                if not isinstance(rule, dict):
+                    continue
+
+                condition = rule.get("condition")
+                if not isinstance(condition, str):
+                    continue
+
+                is_string_comparision = "F.col" in condition and "==" in condition
+                has_case_norm = "lower(" in condition or "upper(" in condition
+                has_trim = "trim(" in condition
+
+                if is_string_comparision and not (has_case_norm and has_trim):
+                    warnings.append(
+                        f"Redaction transformer compares string columns without lower/upper + trim: {condition}"
+                    )
+    return warnings
+
+
 def semantic_checks(config: dict[str, Any]) -> tuple[list[str], list[str]]:
     """
     Organization-specific semantic validation (non-JSON-Schema checks).
@@ -68,6 +107,8 @@ def semantic_checks(config: dict[str, Any]) -> tuple[list[str], list[str]]:
                 f"Table '{t.get('table')}' relies on defaults for identity, "
                 f"but one of the layer defaults is missing 'identity'."
             )
+
+    warnings.extend(check_redaction_condition(config=config))
 
     return errors, warnings
 
