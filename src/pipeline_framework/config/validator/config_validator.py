@@ -109,8 +109,6 @@ def semantic_checks(config: dict[str, Any]) -> tuple[list[str], list[str]]:
             )
 
     warnings.extend(check_redaction_condition(config=config))
-    warnings.append("testing the warning")
-    errors.append("testing error")
 
     return errors, warnings
 
