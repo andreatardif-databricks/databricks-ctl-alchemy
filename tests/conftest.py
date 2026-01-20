@@ -6,7 +6,7 @@ from databricks.connect import DatabricksEnv, DatabricksSession
 
 try:
     import pytest
-    from databricks.connect import DatabricksSession
+    from databricks.connect import DatabricksEnv, DatabricksSession
     from pyspark.sql import SparkSession
 except ImportError as err:
     raise ImportError(
