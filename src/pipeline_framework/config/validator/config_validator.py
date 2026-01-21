@@ -222,6 +222,8 @@ def main_validation_run() -> None:
     ):
         os.remove(final_log_path)
 
+    logger.warning(master_has_warnings)
+
     # Final Exit Status Control
     if master_has_errors:
         logger.error(
