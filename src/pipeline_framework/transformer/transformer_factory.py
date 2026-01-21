@@ -43,11 +43,13 @@ def create_transformer_pipeline(
         "decryption": DecryptionTransformer,
     }
 
-    for transformer_name in transformer_list:
-        transformer_type = transformer_name
+    for transformer_details in transformer_list:
+        transformer_type = transformer_details.get("type")
         if transformer_type in transformer_map:
             transformer_class = transformer_map[transformer_type]
-            transformers.append(transformer_class(config))
+            transformers.append(
+                transformer_class(config, transformer_details.get("params", {}))
+            )
         else:
             raise ValueError(f"Transformer type '{transformer_type}' not found")
 

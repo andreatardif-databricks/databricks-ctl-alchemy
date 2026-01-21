@@ -18,9 +18,11 @@ class DecryptionTransformer(BaseTransformer):
     def __init__(
         self,
         config: PipelineConfig,
+        transformer_config: list = None,
         enable_logging: bool = True,
     ):
         self.config = config
+        self.decrypt_config = transformer_config
         self.encryption_key_secret_arn = config.otherproperties.get(
             "encryption_key_secret_arn", ""
         )
@@ -41,7 +43,7 @@ class DecryptionTransformer(BaseTransformer):
         self._decrypt_udf = F.udf(decrypt, "string")
 
     def _transform(self, df: DataFrame) -> DataFrame:
-        columns_to_decrypt = self.config.otherproperties.get("decrypt_columns", [])
+        columns_to_decrypt = self.decrypt_config.get("columns", [])
         if not columns_to_decrypt:
             if self.enable_logging:
                 logger.info("No columns configured for decryption")

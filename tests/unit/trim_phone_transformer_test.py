@@ -42,7 +42,11 @@ def test_no_trim_rules_configured(spark: SparkSession, sample_config: PipelineCo
     df = spark.createDataFrame(data, ["phone"])
 
     sample_config.phone_trim_config = {}
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result_df = transformer._transform(df)
 
@@ -63,7 +67,11 @@ def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfi
     df = spark.createDataFrame(data, ["phone"])
 
     sample_config.phone_trim_config = {"columns": [{"column": "phone", "mode": "mask"}]}
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result_df = transformer._transform(df)
 
@@ -99,7 +107,11 @@ def test_multiple_columns_mixed_modes(
         ]
     }
 
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result_df = transformer._transform(df)
 
@@ -143,7 +155,11 @@ def test_force_mode_valid_us_numbers(
         ]
     }
 
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result = transformer._transform(df)
 
@@ -172,7 +188,11 @@ def test_force_mode_invalid_lengths(spark: SparkSession, sample_config: Pipeline
         ]
     }
 
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result = transformer._transform(df)
 
@@ -199,7 +219,11 @@ def test_force_mode_special_characters_cleaned(
         ]
     }
 
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result = transformer._transform(df)
 
@@ -227,7 +251,11 @@ def test_force_mode_leading_letters_rejected(
     sample_config.phone_trim_config = {
         "columns": [{"column": "phone", "mode": "geocode"}]
     }
-    transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
+    transformer = TrimPhoneTransformer(
+        sample_config,
+        transformer_config=sample_config.phone_trim_config,
+        enable_logging=False,
+    )
 
     result = transformer._transform(df)
 

@@ -10,7 +10,7 @@ from transformer.base_transformer import BaseTransformer
 class TypeCastTransformer(BaseTransformer):
     """Transformer that casts specified columns to target data types."""
 
-    def __init__(self, config=None):
+    def __init__(self, config=None, transformer_config: list = None):
         """
         Initialize the TypeCastTransformer.
 
@@ -20,7 +20,7 @@ class TypeCastTransformer(BaseTransformer):
                     Example: {'enqueue_time': 'timestamp', 'age': 'int'}
         """
         self.config = config
-        self.type_cast_config = config.type_cast_config if config else {}
+        self.type_cast_config = transformer_config
 
     def _transform(self, df: DataFrame) -> DataFrame:
         """
@@ -34,12 +34,13 @@ class TypeCastTransformer(BaseTransformer):
 
         result_df = df
 
-        for column_name, target_type in self.type_cast_config.items():
-            if column_name not in df.columns:
-                continue
+        for col_type_map in self.type_cast_config:
+            for column_name, target_type in col_type_map.items():
+                if column_name not in df.columns:
+                    continue
 
-            result_df = result_df.withColumn(
-                column_name, col(column_name).cast(target_type)
-            )
+                result_df = result_df.withColumn(
+                    column_name, col(column_name).cast(target_type)
+                )
 
         return result_df

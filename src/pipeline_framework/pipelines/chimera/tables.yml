@@ -16,10 +16,10 @@ layer_defaults:
     source_prefix: s3://redpanda-ingest-raw/public/
     identity: [id]
     transformers:
-      - load_timestamp
-      - vrd_filter
-    vrd_filter: 
-      - message: "message is not None"
+      - type: load_timestamp
+      - type: vrd_filter
+        params:
+          - message: "message is not None"
   
   silver:
     reader: streaming_table
@@ -28,8 +28,9 @@ layer_defaults:
     source_schema: chimeradb
     identity: [id]
     transformers:
-      - load_timestamp
-    default_redaction_value: "[redacted]"
+      - type: load_timestamp
+    otherproperties:
+      default_redaction_value: "[redacted]"
 
 # ============================================================================
 # TABLE DEFINITIONS
@@ -43,26 +44,25 @@ tables:
     bronze: {}
     silver:
       transformers_extend:
-        - type_cast
-        - redaction
-        - phone_trim
-      type_cast:
-        - enqueue_time: timestamp
-      redaction:
-        - crisis_type: {"condition": "F.col('crisis_type') == F.lit('domestic abuse')"}
-      phone_trim:
-        columns:
-          - column: phone
-            mode: geocode
+        - type: type_cast
+          params:
+            - enqueue_time: timestamp
+        - type: redaction
+          params:
+            - crisis_type: {"condition": "F.col('crisis_type') == F.lit('domestic abuse')"}
+        - type: phone_trim
+          params:
+            columns:
+              - column: phone
+                mode: geocode
   
   - table: counselors
     bronze: {}
     silver: 
       transformers_extend:
-        - redaction
-      redaction:
-        - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
-
+        - type: redaction
+          params:
+            - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
   
   - table: queue_entries
     sequence_by: assign_time

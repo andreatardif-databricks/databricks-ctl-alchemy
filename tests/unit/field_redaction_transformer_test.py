@@ -38,12 +38,10 @@ def test_unconditional_redaction_entire_column(
     spark: SparkSession, sample_config: PipelineConfig
 ):
     # Attach redaction_config to the existing PipelineConfig
-    sample_config.redaction_config = [
-        {
-            "email": {"condition": None, "redaction_value": "[redacted]"}
-        },  # unconditional
+    redaction_rules = [
+        {"email": {"condition": None, "redaction_value": "[redacted]"}},
     ]
-    sample_config.default_redaction_value = "[redacted]"
+    sample_config.otherproperties = {"default_redaction_value": "[redacted]"}
 
     df = spark.createDataFrame(
         [
@@ -54,7 +52,9 @@ def test_unconditional_redaction_entire_column(
         ["email", "country"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
 
     expected_schema = StructType(
@@ -79,7 +79,7 @@ def test_unconditional_redaction_entire_column(
 def test_conditional_redaction_with_python_expr(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = [
+    redaction_rules = [
         {
             "phone": {
                 "condition": "F.col('country')== 'US'",
@@ -87,7 +87,7 @@ def test_conditional_redaction_with_python_expr(
             }
         },
     ]
-    sample_config.default_redaction_value = "[redacted]"
+    sample_config.otherproperties = {"default_redaction_value": "[redacted]"}
 
     df = spark.createDataFrame(
         [
@@ -98,7 +98,9 @@ def test_conditional_redaction_with_python_expr(
         ["phone", "country"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
 
     expected_schema = StructType(
@@ -123,18 +125,16 @@ def test_conditional_redaction_with_python_expr(
 def test_multiple_rules_unconditional_and_conditional(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = [
-        {
-            "email": {"condition": None, "redaction_value": "[redacted]"}
-        },  # unconditional
+    redaction_rules = [
+        {"email": {"condition": None, "redaction_value": "[redacted]"}},
         {
             "message": {
                 "condition": "F.col('message').rlike('(?i)secret')",
                 "redaction_value": "[redacted]",
             }
-        },  # conditional
+        },
     ]
-    sample_config.default_redaction_value = "[redacted]"
+    sample_config.otherproperties = {"default_redaction_value": "[redacted]"}
 
     df = spark.createDataFrame(
         [
@@ -145,7 +145,9 @@ def test_multiple_rules_unconditional_and_conditional(
         ["message", "email", "country"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
 
     expected_schema = StructType(
@@ -171,12 +173,10 @@ def test_multiple_rules_unconditional_and_conditional(
 def test_unconditional_true_string_is_honored(
     spark: SparkSession, sample_config: PipelineConfig
 ):
-    sample_config.redaction_config = [
-        {
-            "name": {"condition": "true", "redaction_value": "[redacted]"}
-        },  # unconditional via "true" string
+    redaction_rules = [
+        {"name": {"condition": "true", "redaction_value": "[redacted]"}},
     ]
-    sample_config.default_redaction_value = "[redacted]"
+    sample_config.otherproperties = {"default_redaction_value": "[redacted]"}
 
     df = spark.createDataFrame(
         [
@@ -186,7 +186,9 @@ def test_unconditional_true_string_is_honored(
         ["name", "country"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
 
     expected_schema = StructType(
@@ -229,7 +231,13 @@ def test_invalid_condition_expression_raises_error(
         ["message", "score"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=True)
+    redaction_rules = sample_config.redaction_config
+    sample_config.otherproperties = {
+        "default_redaction_value": sample_config.default_redaction_value
+    }
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=True
+    )
 
     with pytest.raises(ConfigError) as excinfo:
         tr._transform(df)
@@ -255,7 +263,13 @@ def test_default_redaction_value_for_integer_column(
         ["id", "country"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    redaction_rules = sample_config.redaction_config
+    sample_config.otherproperties = {
+        "default_redaction_value": sample_config.default_redaction_value
+    }
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
 
     expected_schema = StructType(
@@ -292,7 +306,11 @@ def test_integer_redaction_value_for_integer_column(
         ["id", "country"],
     )
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    redaction_rules = sample_config.redaction_config
+    sample_config.otherproperties = {}
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
 
     expected_schema = StructType(
@@ -328,7 +346,11 @@ def test_conditional_redaction_with_string_redaction_value_for_integer_column_(
 
     df = spark.createDataFrame([(1123, "US"), (4567, "IN")], ["id", "country"])
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    redaction_rules = sample_config.redaction_config
+    sample_config.otherproperties = {}
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
     expected_schema = StructType(
         [
@@ -353,10 +375,13 @@ def test_multiple_rules_same_column(spark: SparkSession, sample_config: Pipeline
         {"name": {"condition": "F.col('country') == 'IN'"}},
     ]
 
-    sample_config.default_redaction_value = "[redacted2]"
     df = spark.createDataFrame([("Alice", "US"), ("Bob", "IN")], ["name", "country"])
 
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    redaction_rules = sample_config.redaction_config
+    sample_config.otherproperties = {"default_redaction_value": "[redacted2]"}
+    tr = FieldRedactionTransformer(
+        config=sample_config, transformer_config=redaction_rules, enable_logging=False
+    )
     out = tr._transform(df)
     expected_schema = StructType(
         [

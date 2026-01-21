@@ -25,7 +25,12 @@ class VRDTransformer(BaseTransformer):
           - user_id: "F.col('user_id').isin(['deleted_user_1', 'deleted_user_2'])"
     """
 
-    def __init__(self, config: PipelineConfig, enable_logging: bool = True):
+    def __init__(
+        self,
+        config: PipelineConfig,
+        transformer_config: list = None,
+        enable_logging: bool = True,
+    ):
         """
         Initialize VRD transformer
 
@@ -35,7 +40,7 @@ class VRDTransformer(BaseTransformer):
                           Useful in test environments. Defaults to True.
         """
         self.config = config
-        self.vrd_filters = config.otherproperties.get("vrd_filters", [])
+        self.vrd_filters = transformer_config
         self.table = config.table
         self.enable_logging = enable_logging
 

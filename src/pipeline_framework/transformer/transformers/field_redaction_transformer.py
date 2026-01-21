@@ -40,7 +40,12 @@ class FieldRedactionTransformer(BaseTransformer):
       - Example condition_expr: "F.col('country') == 'US'"
     """
 
-    def __init__(self, config: PipelineConfig, enable_logging: bool = True):
+    def __init__(
+        self,
+        config: PipelineConfig,
+        transformer_config: list = None,
+        enable_logging: bool = True,
+    ):
         """
         Args:
             config: PipelineConfig containing redaction_config list
@@ -48,8 +53,10 @@ class FieldRedactionTransformer(BaseTransformer):
         """
         self.config = config
         self.table = config.table
-        self.redaction_rules = config.redaction_config
-        self.default_redaction_value = config.default_redaction_value
+        self.redaction_rules = transformer_config
+        self.default_redaction_value = config.otherproperties.get(
+            "default_redaction_value", ""
+        )
         self.enable_logging = enable_logging
 
     def _transform(self, df: DataFrame) -> DataFrame:

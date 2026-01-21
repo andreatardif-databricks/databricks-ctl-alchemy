@@ -37,10 +37,11 @@ class TrimPhoneTransformer(BaseTransformer):
     def __init__(
         self,
         config: PipelineConfig,
+        transformer_config: dict = None,
         enable_logging: bool = True,
     ):
         self.config = config
-        self.phone_trim_config = getattr(config, "phone_trim_config", {}) or {}
+        self.phone_trim_config = transformer_config
         self.enable_logging = enable_logging
 
         # Base mask phone function

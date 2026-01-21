@@ -67,7 +67,7 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
         primary_keys=["user_id"],
         otherproperties={"vrd_filters": filter_config},
     )
-    transformer = VRDTransformer(config)
+    transformer = VRDTransformer(config, transformer_config=filter_config)
     result_df = transformer._transform(df)
 
     assert result_df.count() == 1
@@ -83,7 +83,9 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
         primary_keys=["user_id"],
         otherproperties={"vrd_filters": dangerous_filter_config},
     )
-    dangerous_transformer = VRDTransformer(dangerous_config)
+    dangerous_transformer = VRDTransformer(
+        dangerous_config, transformer_config=dangerous_filter_config
+    )
 
     with pytest.raises(NameError):
         dangerous_transformer._transform(df)

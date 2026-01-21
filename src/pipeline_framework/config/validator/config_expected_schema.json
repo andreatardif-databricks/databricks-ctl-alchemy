@@ -75,51 +75,34 @@
         "minProperties": 1
       }
     },
-    "layer_transformation_logic": {
+    "transformer_obj": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "$ref": "#/$defs/transformer_enum" },
+        "params": { "type": ["object", "array"] }
+      },
+      "additionalProperties": false,
       "allOf": [
         {
-          "if": { "properties": { "transformers": { "contains": { "const": "type_cast" } } }, "required": ["transformers"] },
-          "then": { "required": ["type_cast"] }
+          "if": { "properties": { "type": { "const": "type_cast" } }, "required": ["type"] },
+          "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/type_cast_config" } } }
         },
         {
-          "if": { "properties": { "transformers": { "contains": { "const": "vrd_filter" } } }, "required": ["transformers"] },
-          "then": { "required": ["vrd_filter"] }
+          "if": { "properties": { "type": { "const": "vrd_filter" } }, "required": ["type"] },
+          "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/vrd_filter_config" } } }
         },
         {
-          "if": { "properties": { "transformers": { "contains": { "const": "decryption" } } }, "required": ["transformers"] },
-          "then": { "required": ["decryption"] }
+          "if": { "properties": { "type": { "const": "decryption" } }, "required": ["type"] },
+          "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/decryption_config" } } }
         },
         {
-          "if": { "properties": { "transformers": { "contains": { "const": "phone_trim" } } }, "required": ["transformers"] },
-          "then": { "required": ["phone_trim"] }        
+          "if": { "properties": { "type": { "const": "phone_trim" } }, "required": ["type"] },
+          "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/phone_trim_config" } } }
         },
         {
-          "if": { "properties": { "transformers_extend": { "contains": { "const": "redaction" } } }, "required": ["transformers_extend"] },
-          "then": { "required": ["redaction"] }        
-        }
-      ]
-    },
-    "table_transformation_logic": {
-      "allOf": [
-        {
-          "if": { "properties": { "transformers_extend": { "contains": { "const": "type_cast" } } }, "required": ["transformers_extend"] },
-          "then": { "required": ["type_cast"] }
-        },
-        {
-          "if": { "properties": { "transformers_extend": { "contains": { "const": "vrd_filter" } } }, "required": ["transformers_extend"] },
-          "then": { "required": ["vrd_filter"] }
-        },
-        {
-          "if": { "properties": { "transformers_extend": { "contains": { "const": "decryption" } } }, "required": ["transformers_extend"] },
-          "then": { "required": ["decryption"] }
-        },
-        {
-          "if": { "properties": { "transformers_extend": { "contains": { "const": "phone_trim" } } }, "required": ["transformers_extend"] },
-          "then": { "required": ["phone_trim"] }
-        },
-        {
-          "if": { "properties": { "transformers_extend": { "contains": { "const": "redaction" } } }, "required": ["transformers_extend"] },
-          "then": { "required": ["redaction"] }
+          "if": { "properties": { "type": { "const": "redaction" } }, "required": ["type"] },
+          "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/redaction_config" } } }
         }
       ]
     }
@@ -133,27 +116,15 @@
           "type": "object",
           "required": ["reader", "loader"],
           "properties": {
-            "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
-            "type_cast": { "$ref": "#/$defs/type_cast_config" },
-            "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
-            "decryption": { "$ref": "#/$defs/decryption_config" },
-            "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
-            "redaction": { "$ref": "#/$defs/redaction_config" }
-          },
-          "allOf": [{ "$ref": "#/$defs/layer_transformation_logic" }]
+            "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_obj" }, "uniqueItems": true }
+          }
         },
         "silver": {
           "type": "object",
           "required": ["reader", "loader", "source_catalog", "source_schema"],
           "properties": {
-            "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
-            "type_cast": { "$ref": "#/$defs/type_cast_config" },
-            "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
-            "decryption": { "$ref": "#/$defs/decryption_config" },
-            "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
-            "redaction": { "$ref": "#/$defs/redaction_config" }
-          },
-          "allOf": [{ "$ref": "#/$defs/layer_transformation_logic" }]
+            "transformers": { "type": "array", "items": { "$ref": "#/$defs/transformer_obj" }, "uniqueItems": true }
+          }
         }
       }
     },
@@ -170,26 +141,14 @@
           "bronze": {
             "type": "object",
             "properties": {
-              "transformers_extend": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
-              "type_cast": { "$ref": "#/$defs/type_cast_config" },
-              "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
-              "decryption": { "$ref": "#/$defs/decryption_config" },
-              "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
-              "redaction": { "$ref": "#/$defs/redaction_config" }
-            },
-            "allOf": [{ "$ref": "#/$defs/table_transformation_logic" }]
+              "transformers_extend": { "type": "array", "items": { "$ref": "#/$defs/transformer_obj" }, "uniqueItems": true }
+            }
           },
           "silver": {
             "type": "object",
             "properties": {
-              "transformers_extend": { "type": "array", "items": { "$ref": "#/$defs/transformer_enum" }, "uniqueItems": true },
-              "type_cast": { "$ref": "#/$defs/type_cast_config" },
-              "vrd_filter": { "$ref": "#/$defs/vrd_filter_config" },
-              "decryption": { "$ref": "#/$defs/decryption_config" },
-              "phone_trim": { "$ref": "#/$defs/phone_trim_config" },
-              "redaction": { "$ref": "#/$defs/redaction_config" }
-            },
-            "allOf": [{ "$ref": "#/$defs/table_transformation_logic" }]
+              "transformers_extend": { "type": "array", "items": { "$ref": "#/$defs/transformer_obj" }, "uniqueItems": true }
+            }
           }
         }
       }
