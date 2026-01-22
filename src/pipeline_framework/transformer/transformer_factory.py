@@ -5,9 +5,13 @@ Factory for creating transformer instances
 from config.pipeline_config import PipelineConfig
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
-
-# Temporarily disabling DecryptionTransformer due to library issue
+from transformer.transformers.batch_privateai_scrubber_transformer import (
+    BatchPrivateAIScrubberTransformer,
+)
 from transformer.transformers.decryption_transformer import DecryptionTransformer
+from transformer.transformers.field_redaction_transformer import (
+    FieldRedactionTransformer,
+)
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
 from transformer.transformers.trim_phone_transformer import TrimPhoneTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
@@ -37,7 +41,9 @@ def create_transformer_pipeline(
         "load_timestamp": LoadTimestampTransformer,
         "type_cast": TypeCastTransformer,
         "vrd_filter": VRDTransformer,
+        "redaction": FieldRedactionTransformer,
         "phone_trim": TrimPhoneTransformer,
+        "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
         "decryption": DecryptionTransformer,
     }
 

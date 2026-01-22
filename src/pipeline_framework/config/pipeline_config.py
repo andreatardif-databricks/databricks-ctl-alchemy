@@ -18,6 +18,9 @@ class PipelineConfig:
     # Table configuration
     table: str
 
+    # default redaction value
+    default_redaction_value: str = ""
+
     # Pipeline-level configuration
     catalog: str | None = ""
     schema: str | None = ""
@@ -46,6 +49,7 @@ class PipelineConfig:
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
     type_cast_config: dict[str, str] = field(default_factory=dict)
+    batch_privateai_scrubber: dict[str, Any] = field(default_factory=dict)
     redaction_config: list[Any] = field(default_factory=list)
     phone_trim_config: dict[str, any] = field(default_factory=dict)
 
@@ -99,11 +103,13 @@ class PipelineConfig:
             loader_config=config.get("loader_config", {}),
             reader=reader,
             source_path=config.get("source_path", ""),
+            default_redaction_value=config.get("default_redaction_value"),
             otherproperties=otherproperties,
             kafka_spec=kafka_spec,
             json_spec=json_spec,
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
+            batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
             redaction_config=config.get("redaction", []),
             phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
@@ -140,11 +146,13 @@ class PipelineConfig:
             loader_config=config.get("loader_config", {}),
             reader=reader,
             source_path=config.get("source_path", ""),
+            default_redaction_value=config.get("default_redaction_value"),
             otherproperties=otherproperties,
             kafka_spec=kafka_spec,
             json_spec=json_spec,
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
+            batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
             redaction_config=config.get("redaction", []),
             phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
