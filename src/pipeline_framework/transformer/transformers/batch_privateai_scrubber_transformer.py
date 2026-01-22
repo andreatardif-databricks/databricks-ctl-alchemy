@@ -59,12 +59,13 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         # Extract each setting with defaults
         self.scrub_columns = transformer_config.get("scrub_columns", [])
-        self.url = transformer_config.get("privateai_url")
-        self.privateai_config = transformer_config.get("privateai_config", {})
-        self.phone_region = transformer_config.get("privateai_phone_region", "US")
-        self.max_retries = transformer_config.get("privateai_max_retries", 3)
-        self.backoff_factor = transformer_config.get("privateai_backoff_factor", 2)
-        self.batch_size = transformer_config.get("privateai_batch_size", 500)
+        private_ai_config = config.batch_privateai_scrubber
+        self.url = private_ai_config.get("privateai_url")
+        self.privateai_config = private_ai_config.get("privateai_config", {})
+        self.phone_region = private_ai_config.get("privateai_phone_region", "US")
+        self.max_retries = private_ai_config.get("privateai_max_retries", 3)
+        self.backoff_factor = private_ai_config.get("privateai_backoff_factor", 2)
+        self.batch_size = private_ai_config.get("privateai_batch_size", 500)
         self.enable_logging = enable_logging
 
         if self.url is None or self.url == "":

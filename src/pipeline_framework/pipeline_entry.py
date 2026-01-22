@@ -133,7 +133,10 @@ def build_table_config(
     if (
         layer == "silver"
         and privateai_config
-        and "batch_privateai_scrubber" in config.get("transformers", [])
+        and any(
+            (t.get("type") == "batch_privateai_scrubber")
+            for t in config.get("transformers", [])
+        )
     ):
         table_scrubber_cfg = layer_config.get("batch_privateai_scrubber", {})
 
