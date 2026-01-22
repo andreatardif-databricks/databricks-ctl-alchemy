@@ -53,7 +53,6 @@ layer_defaults:
     identity: [id]
     read_change_feed: true  # Enable CDF reading from Bronze tables with MERGE
     # AUTO CDC parameters (dp.create_auto_cdc_flow)
-    apply_as_deletes: "_change_type = 'delete'"  # Identify DELETE operations
     except_column_list: ["_change_type", "_commit_version", "_commit_timestamp"]  # Exclude CDF columns
     stored_as_scd_type: 1  # SCD Type 1 (latest state only)
     transformers:
