@@ -96,9 +96,14 @@ jobs:
         env:
           SP_CLIENT_ID: ${{ secrets.DATABRICKS_SP_CLIENT_ID }}
           SP_CLIENT_SECRET: ${{ secrets.DATABRICKS_SP_CLIENT_SECRET }}
+          ENV_NAME: ${{ inputs.environment }}
         run: |
           set -euo pipefail
           if [ -z "${SP_CLIENT_ID:-}" ] || [ -z "${SP_CLIENT_SECRET:-}" ]; then
+            if [ "${ENV_NAME}" = "ctl-external-contractors" ]; then
+              echo "Service Principal secrets are required for ${ENV_NAME}. Set DATABRICKS_SP_CLIENT_ID and DATABRICKS_SP_CLIENT_SECRET in the GitHub environment." >&2
+              exit 1
+            fi
             echo "SP secrets not provided; continuing with PAT-based auth"
             exit 0
           fi
