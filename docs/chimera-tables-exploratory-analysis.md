@@ -12,6 +12,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Total Tables Analyzed:** 7 tables (all Chimera tables were investigated)
 
 ---
+---
 
 # Table 1: callers
 
@@ -25,7 +26,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Key Insights:**
 - High-volume table with millions of records
 - Contains caller names, contact info (hashed phone), crisis type, and conversation status
-- Multiple operations (insert/update) indicate active lifecycle management
+- Multiple operations (insert/update)
 - Status field tracks conversation state (resolved, assigned)
 
 **Columns (8):**
@@ -51,12 +52,10 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Recommendations:**
 - Implement primary key uniqueness validation on `id` field
 - Monitor duplicate ID occurrences - investigate root cause
-- Set up volume baseline monitoring (~9M expected records)
-- Validate email hash format consistency (MD5 pattern)
-- Track crisis type distribution for resource planning
-- Monitor status transitions and time-to-resolution metrics
-- Alert on unexpected NULL rates in key fields
+- Set up volume baseline monitoring for each month
+- Alert on unexpected NULL % rates in key fields
 
+---
 ---
 
 # Table 2: counselors
@@ -72,7 +71,6 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Moderate volume table tracking counselor workforce
 - Availability tracking for resource allocation
 - Specializations align with crisis types
-- Active operations (insert/update) show roster management
 
 **Columns (6):**
 
@@ -99,6 +97,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Alert on unexpected specialization values
 
 ---
+---
 
 # Table 3: feedback_sampleaff1
 
@@ -110,9 +109,8 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Expected total records: 1 record
 
 **Key Insights:**
-- This is test/sample data only - NOT production volume
+- Low current volume - early stage data. This is test/sample data only
 - Single example record for affiliate "sampleaff1"
-- Not a priority for data quality rules
 
 **Columns (4):**
 
@@ -129,11 +127,9 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - May grow if affiliate goes live
 
 **Recommendations:**
-- Exclude from production monitoring and alerting
-- Consider separate schema/namespace for test data
-- Document as non-production reference data
-- If affiliate goes live, establish baseline metrics
+- Make sure all ID fields are not null
 
+---
 ---
 
 # Table 4: follow_up_attempts_ctl
@@ -146,7 +142,6 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Expected total records: 7 records
 
 **Key Insights:**
-- NEW TABLE for follow-ups feature
 - Low current volume - early stage data
 - All attempts currently in "initiated" status
 - Links to conversation and follow-up IDs
@@ -166,7 +161,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 | `updated_at` | 0.0% | 7 | 14.29% - 1 record - 2025-12-19T19:59:49.506337Z<br>14.29% - 1 record - 2025-12-18T22:13:19.535308Z<br>14.29% - 1 record - 2025-12-18T22:11:14.81439Z<br>14.29% - 1 record - 2025-12-18T15:27:37.72304Z<br>14.29% - 1 record - 2025-12-19T18:55:55.495862Z |
 
 **Data Quality Notes:**
-- `notes` column is 100% NULL - this is expected (optional)
+- `notes` column is 100% NULL - this may be expected (optional)
 - All attempts currently in "initiated" state
 - Foreign key `followup_id` links to follow_ups_ctl table
 - Timestamps are consistent (created_at = updated_at for new records)
@@ -175,7 +170,6 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Implement foreign key validation: `followup_id` → `follow_ups_ctl.id`
 - Monitor status transitions (initiated → completed/failed)
 - Track attempt success rates and patterns
-- Alert if `notes` field starts receiving unexpected non-NULL values
 - Document `notes` field as optional in schema
 
 ---
@@ -237,10 +231,8 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Expected total records: 60 records
 
 **Key Insights:**
-- NEW TABLE - core follow-ups feature
 - Low current volume, early stage
 - Mix of pending and initiated follow-ups
-- Scheduled follow-ups typically next day
 - Links to prompts, texters, and source conversations
 
 **Columns (11):**
@@ -268,10 +260,8 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Recommendations:**
 - Implement foreign key validation: `followup_prompt_id` → `follow_up_prompts_ctl.id`
 - Monitor status transition rates (pending → initiated completion %)
-- Track scheduling patterns for capacity planning
 - Alert on stale pending records (scheduled_for in past)
-- Validate context field values match expected patterns
-- Monitor affiliate_id for new affiliate additions
+- Monitor matching affiliate_id for new affiliate additions
 
 ---
 
@@ -287,7 +277,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Key Insights:**
 - High-volume operational table
 - Tracks real-time queue state
-- Multiple status values indicate queue lifecycle
+- Multiple status values indicate lifecycle
 - Position tracking for queue management
 - Links callers to counselors
 
@@ -306,7 +296,6 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Data Quality Notes:**
 - No null values in any column
 - Foreign keys link to callers and counselors tables
-- Queue position ranges from 1-10
 - Status tracks complete queue lifecycle
 - Only insert operations (no updates/deletes observed)
 
@@ -314,11 +303,8 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 - Implement foreign key validations:
   - `caller_id` → `callers.id`
   - `counselor_id` → `counselors.id`
-- Validate position values remain within 1-10 range
-- Monitor status distribution changes for queue health
 - Track completed vs waiting ratios for capacity metrics
-- Alert on unusual position distribution patterns
-- Set up volume baseline monitoring (~361K expected records)
+- Set up volume baseline monitoring per month (~361K expected records)
 
 ---
 
@@ -354,15 +340,9 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 **Known NULL Fields (Expected):**
 - `follow_up_attempts_ctl.notes`: 100% NULL - optional field
 
-**Monitoring Recommendations:**
-1. Volume anomaly detection for high-volume tables
-2. Track status distributions over time
-3. Monitor follow-up completion rates (pending → initiated transition)
-4. Alert on unexpected NULL rates in previously complete fields
-
-### Next Steps
-
-1. Implement foreign key validation transformers in pipeline framework
-2. Set up volume baseline monitoring in Datadog
-3. Configure alerts for critical validation failures
-4. Document expected NULL patterns for optional fields
+**Recommendations:**
+1. Track status distributions over time
+2. Monitor follow-up completion rates (pending → initiated transition)
+3. Alert on unexpected NULL rates in previously complete fields
+4. Implement foreign key validation
+5. Configure alerts for critical validation failures
