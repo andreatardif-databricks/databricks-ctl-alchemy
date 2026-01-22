@@ -56,6 +56,21 @@ class PipelineConfig:
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)
     sequence_by: list[str] = field(default_factory=list)
+    read_change_feed: bool = (
+        False  # Enable CDF reading for sources with MERGE operations
+    )
+
+    # AUTO CDC parameters for dp.create_auto_cdc_flow()
+    apply_as_deletes: str | None = (
+        None  # Expression to identify delete operations (e.g., "_change_type = 'delete'")
+    )
+    apply_as_truncates: str | None = (
+        None  # Expression to identify truncate operations (optional)
+    )
+    except_column_list: list[str] = field(
+        default_factory=list
+    )  # Columns to exclude from target table (e.g., CDF metadata)
+    stored_as_scd_type: int = 1  # SCD Type: 1 (default) or 2
 
     # Additional configuration
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -114,6 +129,11 @@ class PipelineConfig:
             phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
+            read_change_feed=config.get("read_change_feed", False),
+            apply_as_deletes=config.get("apply_as_deletes"),
+            apply_as_truncates=config.get("apply_as_truncates"),
+            except_column_list=config.get("except_column_list", []),
+            stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
             spark=spark,
         )
@@ -157,6 +177,11 @@ class PipelineConfig:
             phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
+            read_change_feed=config.get("read_change_feed", False),
+            apply_as_deletes=config.get("apply_as_deletes"),
+            apply_as_truncates=config.get("apply_as_truncates"),
+            except_column_list=config.get("except_column_list", []),
+            stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
             spark=spark,
         )

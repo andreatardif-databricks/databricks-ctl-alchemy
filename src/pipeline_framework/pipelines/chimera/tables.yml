@@ -45,14 +45,20 @@ layer_defaults:
       - message: "message is not None"
   
   silver:
+    # AUTO CDC automatically handles changes from Bronze CDF
     reader: streaming_table
     loader: merge
     source_catalog: ctl_${env}_bronze
     source_schema: chimeradb
     identity: [id]
+    read_change_feed: true  # Enable CDF reading from Bronze tables with MERGE
+    # AUTO CDC parameters (dp.create_auto_cdc_flow)
+    apply_as_deletes: "_change_type = 'delete'"  # Identify DELETE operations
+    except_column_list: ["_change_type", "_commit_version", "_commit_timestamp"]  # Exclude CDF columns
+    stored_as_scd_type: 1  # SCD Type 1 (latest state only)
     transformers:
       - load_timestamp
-      - batch_privateai_scrubber
+    #  - batch_privateai_scrubber
     default_redaction_value: "[redacted]"
 
 # ============================================================================
@@ -68,8 +74,8 @@ tables:
     silver:
       transformers_extend:
         - type_cast
-        - redaction
-        - phone_trim
+      #  - redaction
+      #  - phone_trim
       type_cast:
         - enqueue_time: timestamp
       redaction:

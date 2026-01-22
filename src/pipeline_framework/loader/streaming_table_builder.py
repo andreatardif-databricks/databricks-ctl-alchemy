@@ -5,7 +5,7 @@ Platform-agnostic wrapper around streaming pipeline functions
 
 from config.pipeline_config import PipelineConfig
 from pyspark import pipelines as dp
-from pyspark.sql.functions import col, struct
+from pyspark.sql.functions import col, expr, struct
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
 
@@ -72,21 +72,38 @@ class StreamingTableBuilder:
         source: str,
         primary_keys: list,
         sequence_by: list = None,
+        apply_as_deletes: str = None,
+        apply_as_truncates: str = None,
+        except_column_list: list = None,
+        stored_as_scd_type: int = 1,
         **kwargs,
     ):
         """
-        Register a CDC (Change Data Capture) flow
+        Register a CDC (Change Data Capture) flow using AUTO CDC API
+
+        This uses dp.create_auto_cdc_flow() which automatically handles:
+        - Reading from CDF-enabled source tables
+        - Processing INSERT/UPDATE/DELETE operations based on _change_type
+        - Handling out-of-sequence records
 
         Args:
             target: Target table name
-            source: Source table name or DataFrame
+            source: Source view name (NOT the raw table - use a view)
             primary_keys: List of primary key column names for deduplication
             sequence_by: List of column names to use for ordering changes (e.g., timestamps)
+            apply_as_deletes: Expression for identifying delete operations (e.g., "operation = 'DELETE'")
+            apply_as_truncates: Expression for identifying truncate operations (optional)
+            except_column_list: Columns to exclude from target (e.g., ["operation", "sequenceNum"])
+            stored_as_scd_type: 1 for SCD Type 1 (default), 2 for SCD Type 2
             **kwargs: Additional arguments to pass to streaming pipeline
 
         Returns:
             CDC flow registration result
         """
+
+        # Create flow name from target table name
+        flow_name = f"{target}_cdc_flow"
+
         # Prepare sequence_by column - required by CDC
         if sequence_by:
             if len(sequence_by) == 1:
@@ -97,13 +114,29 @@ class StreamingTableBuilder:
             # If no sequence_by provided, use load_ts which is added by load_timestamp transformer
             sequence_col = col("load_ts")
 
-        dp.create_auto_cdc_flow(
-            flow_name=f"{target.replace('.', '_')}_cdc_flow",
-            target=target,
-            source=source,
-            keys=primary_keys,
-            sequence_by=sequence_col,
-        )
+        # Build parameters for create_auto_cdc_flow
+        cdc_params = {
+            "flow_name": flow_name,
+            "target": target,
+            "source": source,
+            "keys": primary_keys,
+            "sequence_by": sequence_col,
+            "stored_as_scd_type": stored_as_scd_type,
+        }
+
+        # Add optional parameters if provided
+        if apply_as_deletes:
+            cdc_params["apply_as_deletes"] = expr(apply_as_deletes)
+
+        if apply_as_truncates:
+            cdc_params["apply_as_truncates"] = expr(apply_as_truncates)
+
+        if except_column_list:
+            cdc_params["except_column_list"] = except_column_list
+
+        # Use dp.create_auto_cdc_flow() - this is the AUTO CDC API
+        # It automatically detects and processes CDF from the source
+        dp.create_auto_cdc_flow(**cdc_params)
 
     @classmethod
     def register_view(
