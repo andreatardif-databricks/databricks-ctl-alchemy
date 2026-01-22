@@ -48,6 +48,7 @@ class PipelineConfig:
 
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
+    batch_privateai_scrubber: dict[str, Any] = field(default_factory=dict)
 
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)

@@ -15,7 +15,8 @@
         "decryption",
         "load_timestamp",
         "phone_trim",
-        "redaction"
+        "redaction",
+        "batch_privateai_scrubber"
       ]
     },
     "vrd_filter_config": {
@@ -75,6 +76,34 @@
         "minProperties": 1
       }
     },
+    "batch_privateai_scrubber_config": {
+      "type": "object",
+      "properties": {
+        "scrub_columns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "privateai_url": { "type": "string" },
+        "privateai_config": { "type": "object" },
+        "privateai_batch_size": { "type": "integer", "default": 500 },
+        "privateai_phone_region": { "type": "string", "default": "US" },
+        "privateai_max_retries": { "type": "integer", "default": 3 },
+        "privateai_backoff_factor": { "type": "integer", "default": 2 }
+      },
+      "required": ["scrub_columns"]
+    },
+    "privateai_global_config": {
+      "type": "object",
+      "properties": {
+        "privateai_url": { "type": "string" },
+        "privateai_config": { "type": "object" },
+        "privateai_batch_size": { "type": "integer" },
+        "privateai_max_retries": { "type": "integer" },
+        "privateai_phone_region": { "type": "string" },
+        "privateai_backoff_factor": { "type": "integer" }
+      }
+    },
     "transformer_obj": {
       "type": "object",
       "required": ["type"],
@@ -103,11 +132,16 @@
         {
           "if": { "properties": { "type": { "const": "redaction" } }, "required": ["type"] },
           "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/redaction_config" } } }
+        },
+        {
+          "if": { "properties": { "type": { "const": "batch_privateai_scrubber" } }, "required": ["type"] },
+          "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/batch_privateai_scrubber_config" } } }
         }
       ]
     }
   },
   "properties": {
+    "privateai": { "$ref": "#/$defs/privateai_global_config" },
     "layer_defaults": {
       "type": "object",
       "required": ["bronze", "silver"],
