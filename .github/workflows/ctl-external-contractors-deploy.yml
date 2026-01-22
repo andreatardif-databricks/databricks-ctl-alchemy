@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - dev
-      - "DATA-1642/Wheel_lifecycle_mgmt"
+      - 'DATA-1642/Wheel_lifecycle_mgmt'
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev
@@ -17,7 +17,7 @@ jobs:
     with:
       environment: ctl-external-contractors
       aws_region: us-east-1
-      github_environment: ctl-databricks/ctl-external-contractors-tests
+      github_environment: ctl-databricks/ctl-external-contractors
       project_packages_group: dev
     secrets: inherit
 
@@ -27,7 +27,7 @@ jobs:
     with:
       environment: ctl-external-contractors
       aws_region: us-east-1
-      github_environment: ctl-databricks/ctl-external-contractors-tests
+      github_environment: ctl-databricks/ctl-external-contractors
       project_packages_group: dev
     secrets: inherit
 
@@ -38,8 +38,8 @@ jobs:
     with:
       environment: ctl-external-contractors
       aws_region: us-east-1
-      github_environment: ctl-databricks/ctl-external-contractors-tests
-      project_packages_group: dev
+      github_environment: ctl-databricks/ctl-external-contractors
+      project_packages_group: external-contractors
     secrets: inherit
 
   deploy-external-contractors:

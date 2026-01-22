@@ -71,10 +71,26 @@ jobs:
       - name: Install build deps
         run: uv sync --group dev
 
+      - name: Resolve AWS Role ARN
+        id: resolve-aws-role
+        run: |
+          set -euo pipefail
+          ROLE_FROM_SECRET="${{ secrets.AWS_ROLE_ARN }}"
+          ROLE_FROM_VAR="${{ vars.GH_AWS_ROLE_ARN }}"
+          ROLE="${ROLE_FROM_SECRET:-}"
+          if [ -z "$ROLE" ]; then
+            ROLE="$ROLE_FROM_VAR"
+          fi
+          if [ -z "$ROLE" ]; then
+            echo "AWS role ARN not provided. Set environment secret 'AWS_ROLE_ARN' or repo/org variable 'GH_AWS_ROLE_ARN'." >&2
+            exit 1
+          fi
+          echo "AWS_ROLE_ARN=$ROLE" >> $GITHUB_ENV
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws_region }}
           role-session-name: GitHubActions-PublishPrivate-${{ inputs.environment }}
 

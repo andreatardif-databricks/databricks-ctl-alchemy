@@ -67,9 +67,11 @@ jobs:
         run: uv sync --group ${{ inputs.project_packages_group }}
 
       - name: Configure AWS credentials
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          role-to-assume: ${{ env.AWS_ROLE_ARN || vars.GH_AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws_region }}
           role-session-name: GitHubActions-Pytest-${{ inputs.environment }}
 
