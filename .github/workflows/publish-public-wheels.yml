@@ -27,12 +27,12 @@ on:
       phone_package_name:
         description: 'Phone utility package name on PyPI'
         required: false
-        default: 'my_phone_number_utility'
+        default: 'phonenumbers'
         type: string
       phone_package_version:
         description: 'Phone utility package version to publish'
         required: false
-        default: '0.1.0'
+        default: '9.0.21'
         type: string
   workflow_call:
     inputs:
@@ -55,11 +55,11 @@ on:
       phone_package_name:
         required: false
         type: string
-        default: 'my_phone_number_utility'
+        default: 'phonenumbers'
       phone_package_version:
         required: false
         type: string
-        default: '0.1.0'
+        default: '9.0.21'
 
 env:
   AWS_REGION: us-east-1
@@ -131,10 +131,6 @@ jobs:
           echo "Ensuring target directory exists: $TARGET_DIR"
           databricks fs mkdirs "$TARGET_DIR" || true
 
-          # Determine expected target basenames to match pipeline config
-          PHONE_EXPECTED="${PHONE_NAME}-${PHONE_VER}-py3-none-any.whl"
-          PYCR_EXPECTED="pycryptodome-${PYCR_VER}-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-
           # Locate downloaded wheels
           PHONE_LOCAL=$(ls -1 dist/${PHONE_NAME}-${PHONE_VER}*.whl | head -n 1 || true)
           PYCR_LOCAL=$(ls -1 dist/pycryptodome-${PYCR_VER}*.whl | head -n 1 || true)
@@ -146,9 +142,11 @@ jobs:
             echo "Pycryptodome wheel not found in dist/ for pycryptodome==${PYCR_VER}" && exit 1
           fi
 
+          PHONE_EXPECTED=$(basename "$PHONE_LOCAL")
           echo "Uploading $PHONE_LOCAL to $TARGET_DIR/$PHONE_EXPECTED (overwrite)"
           databricks fs cp --overwrite "$PHONE_LOCAL" "$TARGET_DIR/$PHONE_EXPECTED"
 
+          PYCR_EXPECTED=$(basename "$PYCR_LOCAL")
           echo "Uploading $PYCR_LOCAL to $TARGET_DIR/$PYCR_EXPECTED (overwrite)"
           databricks fs cp --overwrite "$PYCR_LOCAL" "$TARGET_DIR/$PYCR_EXPECTED"
 
