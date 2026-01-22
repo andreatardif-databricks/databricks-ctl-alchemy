@@ -110,12 +110,15 @@ jobs:
           echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
 
       - name: Use Databricks Service Principal if provided
-        if: ${{ secrets.DATABRICKS_SP_CLIENT_ID != '' && secrets.DATABRICKS_SP_CLIENT_SECRET != '' }}
         env:
           SP_CLIENT_ID: ${{ secrets.DATABRICKS_SP_CLIENT_ID }}
           SP_CLIENT_SECRET: ${{ secrets.DATABRICKS_SP_CLIENT_SECRET }}
         run: |
           set -euo pipefail
+          if [ -z "${SP_CLIENT_ID:-}" ] || [ -z "${SP_CLIENT_SECRET:-}" ]; then
+            echo "SP secrets not provided; continuing with PAT-based auth"
+            exit 0
+          fi
           PROFILE=gha-sp
           echo "Configuring Databricks CLI to use service principal profile: $PROFILE"
           # Ensure host is available from previous step
