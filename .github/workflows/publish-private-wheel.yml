@@ -112,6 +112,22 @@ jobs:
       - name: Setup Databricks CLI
         uses: databricks/setup-cli@main
 
+      - name: Preflight UC Volume access
+        env:
+          PKG_GROUP: ${{ inputs.project_packages_group }}
+        run: |
+          set -euo pipefail
+          echo "Databricks host: ${DATABRICKS_HOST}"
+          TARGET_DIR="dbfs:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
+          echo "Checking access to $TARGET_DIR"
+          if ! databricks fs ls "$TARGET_DIR"; then
+            echo "Forbidden or not found. Ensure the token principal has:"
+            echo "- USE CATALOG on ctl_${PKG_GROUP}_silver"
+            echo "- USE SCHEMA on ctl_${PKG_GROUP}_silver.chimeradb"
+            echo "- WRITE FILES on volume ctl_${PKG_GROUP}_silver.chimeradb.external_libraries"
+            exit 1
+          fi
+
       - name: Build alchemy wheel
         run: |
           set -euo pipefail
