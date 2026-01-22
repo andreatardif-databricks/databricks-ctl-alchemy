@@ -77,7 +77,7 @@ tables:
       #  - redaction
       #  - phone_trim
       type_cast:
-        - enqueue_time: timestamp
+        enqueue_time: timestamp
       redaction:
         - crisis_type: {"condition": "F.col('crisis_type') == F.lit('domestic abuse')"}
       phone_trim:
