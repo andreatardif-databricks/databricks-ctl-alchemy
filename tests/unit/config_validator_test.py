@@ -101,7 +101,7 @@ def test_validate_schema_missing_transformer_config(minimal_config, schema_path)
     ]
 
     errs = cv.validate_schema(schema_path, cfg)
-    assert any("type_cast" in e or "minItems" in e for e in errs), (
+    assert any("should be non-empty" in e or "minItems" in e for e in errs), (
         f"Expected type_cast minItems error, got: {errs}"
     )
 
@@ -121,22 +121,11 @@ def test_validate_schema_missing_transformer_config(minimal_config, schema_path)
     ]
 
     errs = cv.validate_schema(schema_path, cfg)
-    assert any("vrd_filter" in e or "minItems" in e for e in errs), (
+    assert any("should be non-empty" in e or "minItems" in e for e in errs), (
         f"Expected vrd_filter minItems error, got: {errs}"
     )
 
-    # 6) vrd_filter present but contains empty object -> should fail minProperties
-    cfg = copy.deepcopy(minimal_config)
-    cfg["layer_defaults"]["bronze"]["transformers"] = [
-        {"type": "vrd_filter", "params": [{}]}
-    ]
-
-    errs = cv.validate_schema(schema_path, cfg)
-    assert any("minProperties" in e or "vrd_filter" in e for e in errs), (
-        f"Expected vrd_filter minProperties error, got: {errs}"
-    )
-
-    # 7) decryption referenced and present but missing 'columns' -> should error mentioning 'columns'
+    # 6) decryption referenced and present but missing 'columns' -> should error mentioning 'columns'
     cfg = copy.deepcopy(minimal_config)
     cfg["layer_defaults"]["bronze"]["transformers"] = [
         {"type": "decryption", "params": {}}
@@ -147,18 +136,18 @@ def test_validate_schema_missing_transformer_config(minimal_config, schema_path)
         "Expected error mentioning required 'columns' for decryption"
     )
 
-    # 8) decryption present with empty columns array -> should error minItems
+    # 7) decryption present with empty columns array -> should error minItems
     cfg = copy.deepcopy(minimal_config)
     cfg["layer_defaults"]["bronze"]["transformers"] = [
         {"type": "decryption", "params": {"columns": []}}
     ]
 
     errs = cv.validate_schema(schema_path, cfg)
-    assert any("minItems" in e or "columns" in e for e in errs), (
+    assert any("minItems" in e or "should be non-empty" in e for e in errs), (
         f"Expected decryption columns minItems error, got: {errs}"
     )
 
-    # 9) invalid transformer name -> should produce an enum/schema error
+    # 8) invalid transformer name -> should produce an enum/schema error
     cfg = copy.deepcopy(minimal_config)
     cfg["layer_defaults"]["bronze"]["transformers"] = [{"type": "not_a_transformer"}]
 

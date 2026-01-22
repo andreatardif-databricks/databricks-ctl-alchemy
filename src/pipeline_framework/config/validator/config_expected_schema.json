@@ -109,7 +109,7 @@
       "required": ["type"],
       "properties": {
         "type": { "$ref": "#/$defs/transformer_enum" },
-        "params": { "type": ["object", "array"] }
+        "params": { "anyOf": [ { "type": "object" }, { "type": "array", "minItems": 1 } ] }
       },
       "additionalProperties": false,
       "allOf": [

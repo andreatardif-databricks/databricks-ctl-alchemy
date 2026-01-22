@@ -72,7 +72,11 @@ def no_url_config_empty():
 
 def test_transformer_initializes_with_valid_config(basic_config):
     """Test transformer initializes correctly with valid config."""
-    transformer = BatchPrivateAIScrubberTransformer(basic_config, enable_logging=False)
+    transformer = BatchPrivateAIScrubberTransformer(
+        basic_config,
+        transformer_config=basic_config.batch_privateai_scrubber,
+        enable_logging=False,
+    )
 
     assert transformer.scrub_columns == ["message"]
     assert transformer.url == "http://test-api.example.com"
@@ -81,15 +85,23 @@ def test_transformer_initializes_with_valid_config(basic_config):
 def test_transformer_raises_error_without_url(no_url_config_none, no_url_config_empty):
     """Test transformer raises ValueError when URL is missing or empty."""
     with pytest.raises(ValueError, match="privateai_url is required"):
-        BatchPrivateAIScrubberTransformer(no_url_config_none)
+        BatchPrivateAIScrubberTransformer(
+            no_url_config_none,
+            transformer_config=no_url_config_none.batch_privateai_scrubber,
+        )
     with pytest.raises(ValueError, match="privateai_url is required"):
-        BatchPrivateAIScrubberTransformer(no_url_config_empty)
+        BatchPrivateAIScrubberTransformer(
+            no_url_config_empty,
+            transformer_config=no_url_config_empty.batch_privateai_scrubber,
+        )
 
 
 def test_transformer_with_empty_scrub_columns(empty_columns_config):
     """Test transformer accepts empty scrub_columns list."""
     transformer = BatchPrivateAIScrubberTransformer(
-        empty_columns_config, enable_logging=False
+        empty_columns_config,
+        transformer_config=empty_columns_config.batch_privateai_scrubber,
+        enable_logging=False,
     )
 
     assert transformer.scrub_columns == []
@@ -101,7 +113,9 @@ def test_transformer_with_empty_scrub_columns(empty_columns_config):
 def test_transform_returns_unchanged_when_no_columns(spark, empty_columns_config):
     """Test that DataFrame is returned unchanged when no columns to scrub."""
     transformer = BatchPrivateAIScrubberTransformer(
-        empty_columns_config, enable_logging=False
+        empty_columns_config,
+        transformer_config=empty_columns_config.batch_privateai_scrubber,
+        enable_logging=False,
     )
 
     input_df = spark.createDataFrame([("1", "test message")], ["id", "message"])
@@ -125,7 +139,11 @@ def test_transform_preserves_schema(spark, basic_config):
 
 def test_transform_with_empty_dataframe(spark, basic_config):
     """Test that transformer handles empty DataFrame."""
-    transformer = BatchPrivateAIScrubberTransformer(basic_config, enable_logging=False)
+    transformer = BatchPrivateAIScrubberTransformer(
+        basic_config,
+        transformer_config=basic_config.batch_privateai_scrubber,
+        enable_logging=False,
+    )
 
     empty_df = spark.createDataFrame([], "id STRING, message STRING")
 

@@ -45,7 +45,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
     def __init__(
         self,
         config: PipelineConfig,
-        transformer_config: list = None,
+        transformer_config: dict = None,
         enable_logging: bool = True,
     ):
         """
@@ -53,6 +53,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         Args:
             config: Pipeline configuration object
+            transformer_config: dict or None with keys for batch_privateai_scrubber
             enable_logging: Whether to enable logging output
         """
 
