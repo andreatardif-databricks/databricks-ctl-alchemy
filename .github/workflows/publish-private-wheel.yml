@@ -127,12 +127,22 @@ jobs:
           if [ -z "$WHEEL_PATH" ]; then
             echo "Wheel not found in dist/." && exit 1
           fi
-          TARGET_DIR="files:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
-          TARGET_PATH="$TARGET_DIR/$(basename "$WHEEL_PATH")"
-          echo "Creating target directory: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
-          echo "Uploading $WHEEL_PATH to $TARGET_PATH"
-          databricks fs cp --overwrite "$WHEEL_PATH" "$TARGET_PATH"
+          TARGET_DIR="/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
+          TARGET_FILE="$(basename "$WHEEL_PATH")"
+          TARGET_PATH="$TARGET_DIR/$TARGET_FILE"
+
+          echo "Ensuring target directory exists via Files API: $TARGET_DIR"
+          curl -sfSL -X POST "${DATABRICKS_HOST%/}/api/2.0/files/create-directory" \
+            -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"path\": \"$TARGET_DIR\"}" || true
+
+          echo "Uploading $WHEEL_PATH to $TARGET_PATH via Files API"
+          curl -sfSL -X POST "${DATABRICKS_HOST%/}/api/2.0/files/upload" \
+            -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+            -F "contents=@${WHEEL_PATH}" \
+            -F "path=$TARGET_PATH" \
+            -F "overwrite=true"
 
       - name: Summary
         run: |

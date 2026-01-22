@@ -127,9 +127,12 @@ jobs:
           PHONE_VER: ${{ inputs.phone_package_version }}
         run: |
           set -euo pipefail
-          TARGET_DIR="files:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
+          TARGET_DIR="/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
+          echo "Ensuring target directory exists via Files API: $TARGET_DIR"
+          curl -sfSL -X POST "${DATABRICKS_HOST%/}/api/2.0/files/create-directory" \
+            -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"path\": \"$TARGET_DIR\"}" || true
 
           # Locate downloaded wheels
           PHONE_LOCAL=$(ls -1 dist/${PHONE_NAME}-${PHONE_VER}*.whl | head -n 1 || true)
@@ -143,12 +146,20 @@ jobs:
           fi
 
           PHONE_EXPECTED=$(basename "$PHONE_LOCAL")
-          echo "Uploading $PHONE_LOCAL to $TARGET_DIR/$PHONE_EXPECTED (overwrite)"
-          databricks fs cp --overwrite "$PHONE_LOCAL" "$TARGET_DIR/$PHONE_EXPECTED"
+          echo "Uploading $PHONE_LOCAL to $TARGET_DIR/$PHONE_EXPECTED (overwrite) via Files API"
+          curl -sfSL -X POST "${DATABRICKS_HOST%/}/api/2.0/files/upload" \
+            -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+            -F "contents=@${PHONE_LOCAL}" \
+            -F "path=$TARGET_DIR/$PHONE_EXPECTED" \
+            -F "overwrite=true"
 
           PYCR_EXPECTED=$(basename "$PYCR_LOCAL")
-          echo "Uploading $PYCR_LOCAL to $TARGET_DIR/$PYCR_EXPECTED (overwrite)"
-          databricks fs cp --overwrite "$PYCR_LOCAL" "$TARGET_DIR/$PYCR_EXPECTED"
+          echo "Uploading $PYCR_LOCAL to $TARGET_DIR/$PYCR_EXPECTED (overwrite) via Files API"
+          curl -sfSL -X POST "${DATABRICKS_HOST%/}/api/2.0/files/upload" \
+            -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+            -F "contents=@${PYCR_LOCAL}" \
+            -F "path=$TARGET_DIR/$PYCR_EXPECTED" \
+            -F "overwrite=true"
 
       - name: Summary
         run: |
