@@ -7,7 +7,7 @@
 
 ## Overview
 
-This document provides an exploratory analysis of Chimera tables to prepare for ingesting new Chimera tables.
+This document provides an exploratory analysis of all Chimera tables to prepare for ingesting new Chimera tables.
 
 **Total Tables Analyzed:** 4 tables
 
@@ -141,7 +141,7 @@ This document provides an exploratory analysis of Chimera tables to prepare for 
 
 ---
 
-# Table 6: follow_ups_ctl
+# Table 4: follow_ups_ctl
 
 **Purpose:** Primary follow-up records - main table for follow-up conversations
 
