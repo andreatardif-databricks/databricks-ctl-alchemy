@@ -130,9 +130,9 @@ jobs:
           TARGET_DIR="/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
           TARGET_PATH="$TARGET_DIR/$(basename "$WHEEL_PATH")"
           echo "Creating target directory: $TARGET_DIR"
-          databricks files mkdirs "$TARGET_DIR" || true
+          databricks fs mkdirs "$TARGET_DIR" || true
           echo "Uploading $WHEEL_PATH to $TARGET_PATH"
-          databricks files upload --path "$TARGET_PATH" --local-file "$WHEEL_PATH" --overwrite
+          databricks fs cp --overwrite "$WHEEL_PATH" "$TARGET_PATH"
 
       - name: Summary
         run: |

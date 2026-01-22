@@ -129,7 +129,7 @@ jobs:
           set -euo pipefail
           TARGET_DIR="/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
           echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks files mkdirs "$TARGET_DIR" || true
+          databricks fs mkdirs "$TARGET_DIR" || true
 
           # Determine expected target basenames to match pipeline config
           PHONE_EXPECTED="${PHONE_NAME}-${PHONE_VER}-py3-none-any.whl"
@@ -147,10 +147,10 @@ jobs:
           fi
 
           echo "Uploading $PHONE_LOCAL to $TARGET_DIR/$PHONE_EXPECTED (overwrite)"
-          databricks files upload --path "$TARGET_DIR/$PHONE_EXPECTED" --local-file "$PHONE_LOCAL" --overwrite
+          databricks fs cp --overwrite "$PHONE_LOCAL" "$TARGET_DIR/$PHONE_EXPECTED"
 
           echo "Uploading $PYCR_LOCAL to $TARGET_DIR/$PYCR_EXPECTED (overwrite)"
-          databricks files upload --path "$TARGET_DIR/$PYCR_EXPECTED" --local-file "$PYCR_LOCAL" --overwrite
+          databricks fs cp --overwrite "$PYCR_LOCAL" "$TARGET_DIR/$PYCR_EXPECTED"
 
       - name: Summary
         run: |
