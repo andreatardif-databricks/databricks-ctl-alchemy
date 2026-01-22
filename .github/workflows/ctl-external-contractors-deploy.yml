@@ -18,9 +18,8 @@ jobs:
       environment: ctl-external-contractors
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
-      project_packages_group: dev
+      project_packages_group: external-contractors
     secrets: inherit
-
   publish-private-wheel:
     name: Publish Private Wheel
     uses: ./.github/workflows/publish-private-wheel.yml
@@ -28,9 +27,8 @@ jobs:
       environment: ctl-external-contractors
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
-      project_packages_group: dev
+      project_packages_group: external-contractors
     secrets: inherit
-
   test:
     name: Run Tests
     needs: [publish-public-wheels, publish-private-wheel]
@@ -41,7 +39,6 @@ jobs:
       github_environment: ctl-databricks/ctl-external-contractors
       project_packages_group: external-contractors
     secrets: inherit
-
   deploy-external-contractors:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
