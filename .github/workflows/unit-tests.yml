@@ -89,6 +89,9 @@ jobs:
           echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
           echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
 
+      - name: Setup Databricks CLI (for SP auth only)
+        uses: databricks/setup-cli@main
+
       - name: Use Databricks Service Principal if provided
         env:
           SP_CLIENT_ID: ${{ secrets.DATABRICKS_SP_CLIENT_ID }}
