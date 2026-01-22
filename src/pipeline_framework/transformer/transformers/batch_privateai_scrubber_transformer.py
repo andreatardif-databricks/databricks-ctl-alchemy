@@ -42,7 +42,12 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         privateai_backoff_factor: Backoff multiplier for retries (default: 2)
     """
 
-    def __init__(self, config: PipelineConfig, enable_logging: bool = True):
+    def __init__(
+        self,
+        config: PipelineConfig,
+        transformer_config: list = None,
+        enable_logging: bool = True,
+    ):
         """
         Initialize the batch Private AI scrubber transformer.
 
@@ -50,8 +55,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
             config: Pipeline configuration object
             enable_logging: Whether to enable logging output
         """
-        # Fetch the batch_privateai_scrubber section
-        transformer_config = config.batch_privateai_scrubber or {}
 
         # Extract each setting with defaults
         self.scrub_columns = transformer_config.get("scrub_columns", [])
