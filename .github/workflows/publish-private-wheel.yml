@@ -109,6 +109,30 @@ jobs:
           echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
           echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
 
+      - name: Use Databricks Service Principal if provided
+        if: ${{ secrets.DATABRICKS_SP_CLIENT_ID != '' && secrets.DATABRICKS_SP_CLIENT_SECRET != '' }}
+        env:
+          SP_CLIENT_ID: ${{ secrets.DATABRICKS_SP_CLIENT_ID }}
+          SP_CLIENT_SECRET: ${{ secrets.DATABRICKS_SP_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          PROFILE=gha-sp
+          echo "Configuring Databricks CLI to use service principal profile: $PROFILE"
+          # Ensure host is available from previous step
+          if [ -z "${DATABRICKS_HOST:-}" ]; then
+            echo "DATABRICKS_HOST is not set; cannot configure SP auth" >&2
+            exit 1
+          fi
+          databricks auth login \
+            --host "$DATABRICKS_HOST" \
+            --client-id "$SP_CLIENT_ID" \
+            --client-secret "$SP_CLIENT_SECRET" \
+            --profile "$PROFILE"
+          echo "DATABRICKS_CONFIG_PROFILE=$PROFILE" >> $GITHUB_ENV
+          # Ensure tests/CLI don't prefer PAT over profile
+          echo "DATABRICKS_TOKEN=" >> $GITHUB_ENV
+          echo "Verified identity:" && databricks current-user me --profile "$PROFILE" --output json || true
+
       - name: Setup Databricks CLI
         uses: databricks/setup-cli@main
 

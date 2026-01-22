@@ -119,6 +119,21 @@ jobs:
             fi
 
             cd "$ORIGINAL_DIR"
+            # Sanity check UC Volume access using same creds
+            CATALOG="ctl_${{ inputs.dab_target }}_silver"
+            SCHEMA="chimeradb"
+            VOLUME="external_libraries"
+            TARGET_DIR="dbfs:/Volumes/${CATALOG}/${SCHEMA}/${VOLUME}"
+            echo "Checking UC volume path with deploy credentials: ${TARGET_DIR}"
+            if ! databricks fs ls "$TARGET_DIR"; then
+              echo "⚠ UC volume access check failed for ${TARGET_DIR}."
+              echo "   If bundle deploy works but volume access fails, grant:"
+              echo "   - USE CATALOG on ${CATALOG}"
+              echo "   - USE SCHEMA on ${CATALOG}.${SCHEMA}"
+              echo "   - WRITE FILES on volume ${CATALOG}.${SCHEMA}.${VOLUME}"
+            else
+              echo "✓ UC volume access check passed."
+            fi
           else
             echo "✗ Failed to retrieve secret: ${SECRET_NAME}"
             echo "Error: ${SECRET_VALUE}"
