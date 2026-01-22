@@ -127,7 +127,7 @@ jobs:
           PHONE_VER: ${{ inputs.phone_package_version }}
         run: |
           set -euo pipefail
-          TARGET_DIR="/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
+          TARGET_DIR="files:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
           echo "Ensuring target directory exists: $TARGET_DIR"
           databricks fs mkdirs "$TARGET_DIR" || true
 

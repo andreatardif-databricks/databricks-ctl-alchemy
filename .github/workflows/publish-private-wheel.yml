@@ -127,7 +127,7 @@ jobs:
           if [ -z "$WHEEL_PATH" ]; then
             echo "Wheel not found in dist/." && exit 1
           fi
-          TARGET_DIR="/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
+          TARGET_DIR="files:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
           TARGET_PATH="$TARGET_DIR/$(basename "$WHEEL_PATH")"
           echo "Creating target directory: $TARGET_DIR"
           databricks fs mkdirs "$TARGET_DIR" || true
