@@ -17,9 +17,6 @@ layer_defaults:
     identity: [id]
     transformers:
       - type: load_timestamp
-      - type: vrd_filter
-        params:
-          - message: "message is not None"
   
   silver:
     reader: streaming_table
@@ -41,7 +38,11 @@ layer_defaults:
 tables:
   - table: callers
     sequence_by: enqueue_time
-    bronze: {}
+    bronze: 
+      transformers_extend:
+        - type: vrd_filter
+          params:
+            - last_name: "F.col('last_name').isNull()"
     silver:
       transformers_extend:
         - type: type_cast
