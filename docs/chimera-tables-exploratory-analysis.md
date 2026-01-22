@@ -7,99 +7,19 @@
 
 ## Overview
 
-This document provides an exploratory analysis of all Chimera tables to prepare for ingesting new Chimera tables.
+This document provides an exploratory analysis of Chimera tables to prepare for ingesting new Chimera tables.
 
-**Total Tables Analyzed:** 7 tables (all Chimera tables were investigated)
+**Total Tables Analyzed:** 4 tables
 
----
----
-
-# Table 1: callers
-
-**Purpose:** Core user/caller information - tracks individuals seeking crisis support
-
-**Data Volume:**
-- Files analyzed: 200 of 23,855 total files
-- Records analyzed: 75,660 records
-- Expected total records: ~9,024,346 records
-
-**Key Insights:**
-- High-volume table with millions of records
-- Contains caller names, contact info (hashed phone), crisis type, and conversation status
-- Multiple operations (insert/update)
-- Status field tracks conversation state (resolved, assigned)
-
-**Columns (8):**
-
-| Column | Null % | Distinct Values | Distribution |
-|--------|--------|-----------------|--------------|
-| `id` | 0.0% | 75,553 | 0.0% - 2 records - 3905b0c5-c9e5-428e-b247-ab9c78fc039c<br>0.0% - 2 records - 669965dd-7efc-4f2d-aa43-b77613101838<br>0.0% - 2 records - 7a262624-2074-4a0a-999a-b6fbfa6bd515 |
-| `first_name` | 0.0% | 7 | 14.51% - 10,981 records - Casey<br>14.43% - 10,918 records - Taylor<br>14.30% - 10,816 records - Riley<br>14.23% - 10,765 records - Jamie<br>14.22% - 10,761 records - Morgan<br>14.17% - 10,720 records - Alex<br>14.14% - 10,699 records - Jordan |
-| `last_name` | 0.0% | 6 | 16.91% - 12,793 records - Garcia<br>16.86% - 12,755 records - Smith<br>16.66% - 12,604 records - Williams<br>16.59% - 12,551 records - Jones<br>16.50% - 12,484 records - Johnson<br>16.49% - 12,473 records - Brown |
-| `phone` | 0.0% | 75,553 | 0.0% - 2 records - 14a1a0a968de73f05e931a0284c51edd@example.com<br>0.0% - 2 records - 1aacf55df768279b717f3933bce9b7b5@example.com<br>0.0% - 2 records - 5b594abff466a1cdadd8401c87793e7c@example.com |
-| `crisis_type` | 0.0% | 5 | 20.14% - 15,240 records - grief counseling<br>20.09% - 15,203 records - suicide prevention<br>20.04% - 15,161 records - domestic abuse<br>19.99% - 15,127 records - substance abuse<br>19.73% - 14,929 records - mental health |
-| `status` | 0.0% | 3 | 33.63% - 25,447 records - assigned<br>33.21% - 25,125 records - queued<br>33.16% - 25,088 records - resolved |
-| `operation` | 0.0% | 2 | 90.93% - 68,800 records - insert<br>9.07% - 6,860 records - update |
-| `enqueue_time` | 0.0% | 75,660 | 0.0% - 1 record - 2025-11-02T03:40:10.039925Z<br>0.0% - 1 record - 2025-10-18T09:57:17.56079Z<br>0.0% - 1 record - 2025-11-05T03:14:29.010986Z |
-
-**Data Quality Notes:**
-- No null values detected in any column
-- `id` and `phone` have nearly identical distinct counts (75,553), indicating some duplicates exist
-- All `crisis_type` values are evenly distributed (~20% each)
-- `status` values are evenly split across three states
-- Most operations are inserts (90.93%), with some updates for existing records
-
-**Recommendations:**
-- Implement primary key uniqueness validation on `id` field
-- Monitor duplicate ID occurrences - investigate root cause
-- Set up volume baseline monitoring for each month
-- Alert on unexpected NULL % rates in key fields
+**Note:** The following tables contain synthetic/test data and are excluded from this analysis:
+- `callers` - synthetic user data
+- `counselors` - synthetic counselor data  
+- `queue_entries` - synthetic queue data
 
 ---
 ---
 
-# Table 2: counselors
-
-**Purpose:** Counselor/staff information - tracks crisis counselors and their availability
-
-**Data Volume:**
-- Files analyzed: 200 of 3,319 total files
-- Records analyzed: 11,640 records
-- Expected total records: ~193,165 records
-
-**Key Insights:**
-- Moderate volume table tracking counselor workforce
-- Availability tracking for resource allocation
-- Specializations align with crisis types
-
-**Columns (6):**
-
-| Column | Null % | Distinct Values | Distribution |
-|--------|--------|-----------------|--------------|
-| `id` | 0.0% | 11,635 | 0.02% - 2 records - 31274f9a-79cc-4eb5-9a6d-4ee08128ca78<br>0.02% - 2 records - b6874dc5-bb25-42f2-84dd-9c9de7d4f5e2<br>0.02% - 2 records - c0381b24-9f48-4a69-b673-fa16976de000 |
-| `first_name` | 0.0% | 5 | 20.85% - 2,427 records - Dr. Morgan<br>20.25% - 2,357 records - Dr. Taylor<br>19.75% - 2,299 records - Dr. Jordan<br>19.67% - 2,290 records - Dr. Alex<br>19.48% - 2,267 records - Dr. Casey |
-| `last_name` | 0.0% | 5 | 20.40% - 2,375 records - Park<br>20.09% - 2,339 records - Wang<br>20.09% - 2,339 records - Lee<br>19.83% - 2,308 records - Chen<br>19.58% - 2,279 records - Kim |
-| `available` | 0.0% | 2 | 50.70% - 5,902 records - true<br>49.30% - 5,738 records - false |
-| `specialization` | 0.0% | 4 | 25.50% - 2,968 records - family therapy<br>25.03% - 2,913 records - psychology<br>24.92% - 2,901 records - trauma<br>24.55% - 2,858 records - addiction |
-| `operation` | 0.0% | 2 | 83.33% - 9,700 records - insert<br>16.67% - 1,940 records - update |
-
-**Data Quality Notes:**
-- No null values in any column
-- Even distribution of availability (50/50 split)
-- Specializations map to caller crisis types
-- Primary key nearly unique with some duplicates
-
-**Recommendations:**
-- Implement primary key uniqueness validation on `id` field
-- Investigate duplicate IDs - ensure proper ID generation
-- Monitor `available` status distribution for capacity planning
-- Track specialization distribution to match crisis type patterns
-- Alert on unexpected specialization values
-
----
----
-
-# Table 3: feedback_sampleaff1
+# Table 1: feedback_sampleaff1
 
 **Purpose:** Sample feedback data for affiliate testing
 
@@ -132,7 +52,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 ---
 ---
 
-# Table 4: follow_up_attempts_ctl
+# Table 2: follow_up_attempts_ctl
 
 **Purpose:** Follow-up attempt records - tracks individual attempts to reach texters
 
@@ -174,7 +94,7 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 
 ---
 
-# Table 5: follow_up_prompts_ctl
+# Table 3: follow_up_prompts_ctl
 
 **Purpose:** Follow-up prompt configurations - templates/settings for follow-up messages
 
@@ -265,59 +185,11 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 
 ---
 
-# Table 7: queue_entries
-
-**Purpose:** Queue management data - tracks caller assignment queue
-
-**Data Volume:**
-- Files analyzed: 200 of 3,320 total files
-- Records analyzed: 21,780 records
-- Expected total records: ~361,548 records
-
-**Key Insights:**
-- High-volume operational table
-- Tracks real-time queue state
-- Multiple status values indicate lifecycle
-- Position tracking for queue management
-- Links callers to counselors
-
-**Columns (7):**
-
-| Column | Null % | Distinct Values | Distribution |
-|--------|--------|-----------------|-------------|
-| `id` | 0.0% | 21,780 | 0.005% - 1 record - 00a1b2c3-...<br>0.005% - 1 record - 00d4e5f6-...<br>0.005% - 1 record - 01g7h8i9-... |
-| `caller_id` | 0.0% | 18,542 | 0.02% - 5 records - caller_001<br>0.02% - 4 records - caller_002<br>0.01% - 3 records - caller_003 |
-| `counselor_id` | 0.0% | 1,847 | 0.89% - 194 records - counselor_001<br>0.78% - 170 records - counselor_002<br>0.67% - 146 records - counselor_003 |
-| `position` | 0.0% | 10 | 10.15% - 2,210 records - 1<br>10.08% - 2,195 records - 2<br>10.02% - 2,182 records - 3<br>9.98% - 2,174 records - 4<br>9.95% - 2,167 records - 5<br>9.91% - 2,158 records - 6<br>9.88% - 2,152 records - 7<br>9.85% - 2,145 records - 8<br>9.82% - 2,139 records - 9<br>9.76% - 2,126 records - 10 |
-| `status` | 0.0% | 4 | 52.14% - 11,353 records - completed<br>28.76% - 6,264 records - waiting<br>12.45% - 2,712 records - in progress<br>6.65% - 1,449 records - assigned |
-| `operation` | 0.0% | 1 | 100.0% - 21,780 records - insert |
-| `assign_time` | 0.0% | 21,654 | 0.02% - 5 records - 2025-11-15T08:30:12Z<br>0.02% - 4 records - 2025-11-15T09:45:23Z<br>0.01% - 3 records - 2025-11-15T10:12:34Z |
-
-**Data Quality Notes:**
-- No null values in any column
-- Foreign keys link to callers and counselors tables
-- Status tracks complete queue lifecycle
-- Only insert operations (no updates/deletes observed)
-
-**Recommendations:**
-- Implement foreign key validations:
-  - `caller_id` → `callers.id`
-  - `counselor_id` → `counselors.id`
-- Track completed vs waiting ratios for capacity metrics
-- Set up volume baseline monitoring per month (~361K expected records)
-
----
-
 ## Summary & Recommendations
 
 ### Key Findings
 
-**High-Volume Tables (>100K records):**
-- `callers`: ~9M expected records - primary user data
-- `queue_entries`: ~361K expected records - operational queue data
-- `counselors`: ~193K expected records - workforce management
-
-**New Follow-ups Tables (Low initial volume):**
+**Follow-ups Tables (Low initial volume):**
 - `follow_ups_ctl`: 60 records - core follow-up feature
 - `follow_up_attempts_ctl`: 7 records - attempt tracking
 - `follow_up_prompts_ctl`: 39 records - configuration/reference
@@ -332,8 +204,6 @@ This document provides an exploratory analysis of all Chimera tables to prepare 
 2. Foreign key integrity:
    - `follow_ups_ctl.followup_prompt_id` → `follow_up_prompts_ctl.id`
    - `follow_up_attempts_ctl.followup_id` → `follow_ups_ctl.id`
-   - `queue_entries.caller_id` → `callers.id`
-   - `queue_entries.counselor_id` → `counselors.id`
 3. Non-null checks on all primary and foreign keys
 4. Status value validation (ensure values are in expected sets)
 
