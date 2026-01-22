@@ -1,7 +1,7 @@
 name: Deploy Databricks Bundle to External Contractors
 
 on:
-  workflow_call:
+  # workflow_call:
   push:
     branches:
       - dev
