@@ -27,7 +27,7 @@ class MergeLoader(BaseLoader):
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
-        # Construct view name once
+        # Construct clean view names (underscored for TEMP VIEW compatibility)
         view_name = f"{self.config.table}_view"
         if self.config.catalog and self.config.schema:
             full_view_name = (
@@ -38,27 +38,47 @@ class MergeLoader(BaseLoader):
         else:
             full_view_name = view_name.replace(".", "_")
 
-        # First register the streaming table
+        # 1) Register streaming table
         StreamingTableBuilder.register_streaming_table(self.config)
 
-        # Then register a view with the processed data
+        # 2) Register clean view
         StreamingTableBuilder.register_view(
             self.config, reader, transformer, full_view_name
         )
 
-        # Construct target table name
+        # 3) Build target table names
+        target_q_table = None
         if self.config.catalog and self.config.schema:
             target_table = (
                 f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
             )
+            target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
         else:
             target_table = self.config.table
+            target_q_table = f"{self.config.table}_quarantine"
 
-        # Finally register CDC flow for merging/updating data
-        # The view serves as the source for the CDC flow
+        # target_q_table = None
+        # if self.config.enable_quarantine:
+        #     if self.config.catalog and self.config.schema:
+        #         target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.quarantine_table}"
+        #     else:
+        #         target_q_table = self.config.quarantine_table
+
+        # 4) Register CDC flows
+        #    Normal target: only good rows (error_details IS NULL)
         StreamingTableBuilder.register_cdc_flow(
             target=target_table,
             source=full_view_name,
             primary_keys=self.config.primary_keys,
             sequence_by=self.config.sequence_by,
         )
+
+        #    Quarantine target: only errored rows (error_details IS NOT NULL)
+        if target_q_table:
+            StreamingTableBuilder.quarantine_append_flow(
+                target=target_q_table,
+                source=full_view_name,
+                config=self.config,
+                condition="error_details IS NOT NULL",
+                flow_name=f"{target_q_table}_quarantine_append",
+            )

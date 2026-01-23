@@ -46,6 +46,9 @@ class PipelineConfig:
     # JSON-specific configuration (derived from otherproperties)
     json_spec: JSONSpec | None = None
 
+    # enable_quarantine: bool = False
+    # quarantine_table: str = ""
+
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
     type_cast_config: dict[str, str] = field(default_factory=dict)
@@ -106,6 +109,8 @@ class PipelineConfig:
             otherproperties=otherproperties,
             kafka_spec=kafka_spec,
             json_spec=json_spec,
+            # enable_quarantine=config.get("enable_quarantine", False),
+            # quarantine_table=config.get("quarantine_table", ""),
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
             redaction_config=config.get("redaction", []),
@@ -146,6 +151,8 @@ class PipelineConfig:
             source_path=config.get("source_path", ""),
             default_redaction_value=config.get("default_redaction_value"),
             otherproperties=otherproperties,
+            # enable_quarantine=config.get("enable_quarantine", False),
+            # quarantine_table=config.get("quarantine_table", ""),
             kafka_spec=kafka_spec,
             json_spec=json_spec,
             transformers=config.get("transformers", []),

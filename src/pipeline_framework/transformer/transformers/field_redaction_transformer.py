@@ -5,6 +5,8 @@ from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
 from transformer.base_transformer import BaseTransformer
 
+from utils.exception_handler import append_errors, build_error_column
+
 logger = logging.getLogger(__name__)
 
 
@@ -110,30 +112,28 @@ class FieldRedactionTransformer(BaseTransformer):
                                 F.col(col_name)
                             ),
                         )
-
-                    except SyntaxError as e:
-                        raise ConfigError(
-                            f"Invalid configuration in YML: syntax error in condition "
-                            f"'{condition_expr['condition']}' for column '{col_name}': {e}"
-                        ) from e
-
-                    except NameError as e:
-                        raise ConfigError(
-                            f"Invalid configuration in YML: undefined variable in condition "
-                            f"'{condition_expr['condition']}' for column '{col_name}': {e}. "
-                            "Allowed names are Spark 'F' functions and 'df' columns."
-                        ) from e
-
-                    except TypeError as e:
-                        raise ConfigError(
-                            f"Invalid configuration in YML: type mismatch in condition "
-                            f"'{condition_expr['condition']}' for column '{col_name}': {e}"
-                        ) from e
-
                     except Exception as e:
-                        # Unexpected error, still convert for consistent handling
-                        raise ConfigError(
-                            f"Failed to evaluate condition {condition_expr['condition']} or failed to transform column '{col_name}': {e}"
-                        ) from e
+                        # ---------------------------------------------------------
+                        # LOGIC REPLICATION: build_error_dict -> error_details
+                        # ---------------------------------------------------------
+                        logger.error(f"Config error for {col_name}: {e}")
+
+                        # 1. Build the error dictionary using your helper
+
+                        err_col = build_error_column(
+                            error_code="REDACTION_CONFIG_ERROR",
+                            transformer="FieldRedactionTransformer",
+                            field=col_name,
+                            error_message=str(e),
+                            exception=e,
+                        )
+
+                        # 3. Append to error_details column
+                        # We wrap error_map_col in F.array() because append_errors
+                        # usually expects a List of errors (matches TrimPhone logic: "errors": [err])
+                        df = df.withColumn(
+                            "error_details",
+                            append_errors(F.col("error_details"), F.array(err_col)),
+                        )
 
         return df
