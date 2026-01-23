@@ -50,14 +50,7 @@ jobs:
       - name: Setup Databricks CLI
         uses: databricks/setup-cli@main
 
-      - name: Debug variables
-        run: |
-          echo "GH_AWS_ROLE_ARN: ${{ vars.GH_AWS_ROLE_ARN }}"
-          echo "AWS_REGION: ${{ inputs.aws_region }}"
-          echo "Event: ${{ github.event_name }}"
-          echo "Target Environment: ${{ inputs.environment }}"
-          echo "DAB Target: ${{ inputs.dab_target }}"
-          echo "Git Ref: ${{ inputs.git_ref || github.ref }}"
+      # Debug variables step removed for minimal output
 
 
       - name: Configure AWS credentials
@@ -69,71 +62,25 @@ jobs:
 
       - name: Test access to ${{ inputs.environment }} environment
         run: |
-          echo "Testing access to Secrets Manager for ${{ inputs.environment }}..."
           SECRET_NAME="${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials"
 
           if SECRET_VALUE=$(aws secretsmanager get-secret-value \
             --secret-id "${SECRET_NAME}" \
             --query SecretString \
             --output text 2>&1); then
-
-            echo "✓ Successfully retrieved secret: ${SECRET_NAME}"
-
             HOST=$(echo $SECRET_VALUE | jq -r '.host')
             TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
 
-            echo "Host: ${HOST}"
-            echo "Token (last 5 chars): ...${TOKEN: -5}"
-            echo "Target: ${{ inputs.dab_target }}"
-            echo "Testing Databricks API..."
-
             export DATABRICKS_HOST=$HOST
             export DATABRICKS_TOKEN=$TOKEN
-
-            # Validate bundle configuration with the target
-            echo "Validating bundle for target: ${{ inputs.dab_target }}"
-            if databricks bundle validate -t ${{ inputs.dab_target }} > /dev/null 2>&1; then
-              echo "✓ Bundle validation successful for ${{ inputs.dab_target }}"
-            else
-              echo "⚠ Bundle validation failed, trying direct API test..."
-            fi
-
-            # Test API connection in a clean directory (no bundle interference)
+            # Minimal validation: verify API auth silently
             ORIGINAL_DIR=$(pwd)
             cd $(mktemp -d)
-
-            if databricks current-user me --output json > /dev/null 2>&1; then
-              echo "✓ Databricks API authentication successful for ${{ inputs.environment }}"
-              databricks current-user me --output json  
-            else
-              echo "⚠ Current user check failed, trying workspace list..."
-              if databricks workspace list / --output json > /dev/null 2>&1; then
-                echo "✓ Databricks workspace list successful for ${{ inputs.environment }}"
-              else
-                echo "✗ Databricks API authentication failed"
-                echo "Attempting to get more details..."
-                databricks current-user me 2>&1 || true
-                cd "$ORIGINAL_DIR"
-                exit 1
-              fi
+            if ! databricks current-user me --output json > /dev/null 2>&1; then
+              cd "$ORIGINAL_DIR"
+              exit 1
             fi
-
             cd "$ORIGINAL_DIR"
-            # Sanity check UC Volume access using same creds
-            CATALOG="ctl_${{ inputs.dab_target }}_silver"
-            SCHEMA="chimeradb"
-            VOLUME="external_libraries"
-            TARGET_DIR="dbfs:/Volumes/${CATALOG}/${SCHEMA}/${VOLUME}"
-            echo "Checking UC volume path with deploy credentials: ${TARGET_DIR}"
-            if ! databricks fs ls "$TARGET_DIR"; then
-              echo "⚠ UC volume access check failed for ${TARGET_DIR}."
-              echo "   If bundle deploy works but volume access fails, grant:"
-              echo "   - USE CATALOG on ${CATALOG}"
-              echo "   - USE SCHEMA on ${CATALOG}.${SCHEMA}"
-              echo "   - WRITE FILES on volume ${CATALOG}.${SCHEMA}.${VOLUME}"
-            else
-              echo "✓ UC volume access check passed."
-            fi
           else
             echo "✗ Failed to retrieve secret: ${SECRET_NAME}"
             echo "Error: ${SECRET_VALUE}"
@@ -189,13 +136,7 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Debug variables
-        run: |
-          echo "GH_AWS_ROLE_ARN: ${{ vars.GH_AWS_ROLE_ARN }}"
-          echo "AWS_REGION: ${{ inputs.aws_region }}"
-          echo "Target Environment: ${{ inputs.environment }}"
-          echo "DAB Target: ${{ inputs.dab_target }}"
-          echo "Git Ref: ${{ inputs.git_ref || github.ref }}"
+      # Debug variables step removed for minimal output
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4

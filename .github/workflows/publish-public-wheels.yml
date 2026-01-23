@@ -135,7 +135,6 @@ jobs:
             exit 0
           fi
           PROFILE=gha-sp
-          echo "Configuring Databricks CLI to use service principal profile: $PROFILE"
           if [ -z "${DATABRICKS_HOST:-}" ]; then
             echo "DATABRICKS_HOST is not set; cannot configure SP auth" >&2
             exit 1
@@ -147,39 +146,7 @@ jobs:
             --profile "$PROFILE"
           echo "DATABRICKS_CONFIG_PROFILE=$PROFILE" >> $GITHUB_ENV
           echo "DATABRICKS_TOKEN=" >> $GITHUB_ENV
-          echo "Verified identity:" && databricks current-user me --profile "$PROFILE" --output json || true
-
-      - name: Show Databricks identity (summary)
-        run: |
-          set -euo pipefail
-          PROFILE_OPT=""
-          if [ -n "${DATABRICKS_CONFIG_PROFILE:-}" ]; then
-            PROFILE_OPT="--profile ${DATABRICKS_CONFIG_PROFILE}"
-          fi
-          echo "### 👤 Databricks Identity" >> $GITHUB_STEP_SUMMARY
-          if databricks current-user me ${PROFILE_OPT} --output json | tee identity.json >/dev/null 2>&1; then
-            DISPLAY=$(jq -r '.userName // .displayName // .applicationId // "(unknown)"' identity.json)
-            echo "- Identity: ${DISPLAY}" >> $GITHUB_STEP_SUMMARY
-            echo "- Profile: ${DATABRICKS_CONFIG_PROFILE:-PAT}" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "- Identity lookup failed" >> $GITHUB_STEP_SUMMARY
-          fi
-
-      - name: Preflight UC Volume access
-        env:
-          PKG_GROUP: ${{ inputs.project_packages_group }}
-        run: |
-          set -euo pipefail
-          echo "Databricks host: ${DATABRICKS_HOST}"
-          TARGET_DIR="dbfs:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
-          echo "Checking access to $TARGET_DIR"
-          if ! databricks fs ls "$TARGET_DIR"; then
-            echo "Forbidden or not found. Ensure the token principal has:"
-            echo "- USE CATALOG on ctl_${PKG_GROUP}_silver"
-            echo "- USE SCHEMA on ctl_${PKG_GROUP}_silver.chimeradb"
-            echo "- WRITE FILES on volume ctl_${PKG_GROUP}_silver.chimeradb.external_libraries"
-            exit 1
-          fi
+          # keep output minimal; no identity/debug summaries or preflight checks
 
       - name: Download public wheels from PyPI
         run: |

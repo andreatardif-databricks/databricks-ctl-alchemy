@@ -46,12 +46,7 @@ jobs:
         with:
           ref: ${{ inputs.git_ref || github.ref }}
 
-      - name: Debug inputs and environment
-        run: |
-          echo "Environment: ${{ inputs.environment }}"
-          echo "AWS Region: ${{ inputs.aws_region }}"
-          echo "GitHub Environment: ${{ inputs.github_environment }}"
-          echo "Secrets Manager path: ${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials"
+      # Debug step removed for minimal output
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -118,7 +113,6 @@ jobs:
             exit 0
           fi
           PROFILE=gha-sp
-          echo "Configuring Databricks CLI to use service principal profile: $PROFILE"
           if [ -z "${DATABRICKS_HOST:-}" ]; then
             echo "DATABRICKS_HOST is not set; cannot configure SP auth" >&2
             exit 1
@@ -131,7 +125,7 @@ jobs:
           echo "DATABRICKS_CONFIG_PROFILE=$PROFILE" >> $GITHUB_ENV
           # Ensure tests use profile path in conftest
           echo "DATABRICKS_TOKEN=" >> $GITHUB_ENV
-          echo "Verified identity:" && databricks current-user me --profile "$PROFILE" --output json || true
+          # minimal output; skip identity echo
 
       - name: Run tests with coverage
         env:
