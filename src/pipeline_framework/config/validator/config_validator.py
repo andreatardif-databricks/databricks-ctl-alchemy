@@ -29,13 +29,12 @@ def load_schema(path: str) -> dict[str, Any]:
 def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
     """
     Validate a configuration dict against the JSON Schema at schema_path.
-    Returns a list of human-readable error messages (empty => valid).
+    Returns a list of messages (empty => valid).
     """
     schema = load_schema(schema_path)
     validator = Draft202012Validator(schema)
 
     errors: list[str] = []
-    # Sort errors by path for stable, readable output
     for error in sorted(validator.iter_errors(config), key=lambda e: list(e.path)):
         loc = "/".join([str(p) for p in error.path]) or "<root>"
         errors.append(f"Schema error at '{loc}': {error.message}")
