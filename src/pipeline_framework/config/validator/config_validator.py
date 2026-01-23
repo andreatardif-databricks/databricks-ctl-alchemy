@@ -236,7 +236,7 @@ def main_validation_run() -> None:
         sys.exit(0)
 
     else:
-        logger.info("All files passed validation successfully.")
+        logger.warning("All files passed validation successfully.")
         sys.exit(0)
 
 
