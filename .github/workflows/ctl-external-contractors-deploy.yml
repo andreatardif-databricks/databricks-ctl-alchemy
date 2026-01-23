@@ -7,8 +7,8 @@ on:
       - 'DATA-1642/Wheel_lifecycle_mgmt'
   pull_request:
     branches:
-      - dev                       # Validate for PRs to dev
-  workflow_dispatch:              # Allow manual deployment
+      - dev                       # Validate for PRs to dev1
+  workflow_dispatch:              # Allow manual deployment1
 
 jobs:
   publish-public-wheels:
