@@ -94,7 +94,9 @@ tables:
   #       columns: [notes, comments]
   #     redaction:
   #       - email: {"condition": null, "redaction_value": "[redacted]"}
-  #       - phone_number: {"condition": 'F.col("country") == "US"', "redaction_value": "[redacted]"}
+  #       - phone_number: {"condition": 'F.lower(F.trim(F.col("country"))) == "US"', "redaction_value": "[redacted]"}
+
+  #         Apply casing normalization and trimming to avoid mismatches due to data variations to all the conditions under redaction transformer.
 
   #    or - email:
   #         - condition: null
