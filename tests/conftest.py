@@ -2,14 +2,25 @@
 
 import os
 
+from databricks.connect import DatabricksEnv, DatabricksSession
+
 try:
     import pytest
-    from databricks.connect import DatabricksSession
+    from databricks.connect import DatabricksEnv, DatabricksSession
     from pyspark.sql import SparkSession
 except ImportError as err:
     raise ImportError(
         "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
     ) from err
+
+custom_libraries = ["phonenumbers"]
+# These are the libraries which are to be installed on the remote cluster.
+# "Enhanced Python UDFs in Unity Catalog" feature enablement is required.
+# This allows Python UDFs to incorporate custom libraries beyond the base environment, unit tests can now be executed directly on serverless compute.
+
+project_packages = [
+    "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+]
 
 
 @pytest.fixture(scope="session")
@@ -33,6 +44,11 @@ def spark() -> SparkSession:
     serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
 
     builder = DatabricksSession.builder
+    env = (
+        DatabricksEnv()
+        .withDependencies(custom_libraries)
+        .withDependencies(project_packages)
+    )
 
     if host and token:
         # CI/CD: Use direct credentials
@@ -53,4 +69,4 @@ def spark() -> SparkSession:
     elif serverless:
         builder = builder.clusterId(serverless)
 
-    return builder.getOrCreate()
+    return builder.withEnvironment(env).getOrCreate()

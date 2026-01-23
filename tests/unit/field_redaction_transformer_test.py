@@ -5,8 +5,9 @@ import sys
 
 import pytest
 from chispa.dataframe_comparer import assert_df_equality
+from chispa.schema_comparer import SchemasNotEqualError
 from pyspark.sql import SparkSession
-from pyspark.sql.types import StringType, StructField, StructType
+from pyspark.sql.types import LongType, StringType, StructField, StructType
 
 # Add pipeline_framework to path for imports
 pipeline_framework_path = os.path.join(
@@ -236,3 +237,139 @@ def test_invalid_condition_expression_raises_error(
     msg = str(excinfo.value)
     assert "Invalid YML configuration" in msg or "Invalid configuration in YML" in msg
     assert "column 'message'" in msg
+
+
+def test_default_redaction_value_for_integer_column(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    sample_config.redaction_config = [
+        {"id": {"condition": "true"}},  # unconditional via "true" string
+    ]
+    sample_config.default_redaction_value = "[redacted]"
+
+    df = spark.createDataFrame(
+        [
+            (1123, "US"),
+            (4567, "IN"),
+        ],
+        ["id", "country"],
+    )
+
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    out = tr._transform(df)
+
+    expected_schema = StructType(
+        [
+            StructField("id", StringType(), False),
+            StructField("country", StringType(), True),
+        ]
+    )
+
+    expected = spark.createDataFrame(
+        [
+            ("[redacted]", "US"),
+            ("[redacted]", "IN"),
+        ],
+        expected_schema,
+    )
+
+    assert_df_equality(out, expected)
+
+
+def test_integer_redaction_value_for_integer_column(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    sample_config.redaction_config = [
+        {"id": {"condition": "F.col('country') == 'US'", "redaction_value": 1111}},
+    ]
+
+    df = spark.createDataFrame(
+        [
+            (1234, "US"),
+            (5678, "IN"),
+            (9101, "US"),
+        ],
+        ["id", "country"],
+    )
+
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    out = tr._transform(df)
+
+    expected_schema = StructType(
+        [
+            StructField("id", LongType(), True),
+            StructField("country", StringType(), True),
+        ]
+    )
+
+    expected = spark.createDataFrame(
+        [
+            (1111, "US"),
+            (5678, "IN"),
+            (1111, "US"),
+        ],
+        expected_schema,
+    )
+
+    assert_df_equality(out, expected)
+
+
+def test_conditional_redaction_with_string_redaction_value_for_integer_column_(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    sample_config.redaction_config = [
+        {
+            "id": {
+                "condition": "F.col('country') == 'US'",
+                "redaction_value": "[redacted1]",
+            }
+        },
+    ]
+
+    df = spark.createDataFrame([(1123, "US"), (4567, "IN")], ["id", "country"])
+
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    out = tr._transform(df)
+    expected_schema = StructType(
+        [
+            StructField("id", StringType(), True),
+            StructField("country", StringType(), True),
+        ]
+    )
+    expected = spark.createDataFrame(
+        [
+            ("[redacted1]", "US"),
+            (4567, "IN"),
+        ],
+        expected_schema,
+    )
+    with pytest.raises(SchemasNotEqualError):
+        assert_df_equality(out, expected)
+
+
+def test_multiple_rules_same_column(spark: SparkSession, sample_config: PipelineConfig):
+    sample_config.redaction_config = [
+        {"name": {"condition": "F.col('country') == 'US'", "redaction_value": "1"}},
+        {"name": {"condition": "F.col('country') == 'IN'"}},
+    ]
+
+    sample_config.default_redaction_value = "[redacted2]"
+    df = spark.createDataFrame([("Alice", "US"), ("Bob", "IN")], ["name", "country"])
+
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    out = tr._transform(df)
+    expected_schema = StructType(
+        [
+            StructField("name", StringType(), True),
+            StructField("country", StringType(), True),
+        ]
+    )
+
+    expected = spark.createDataFrame(
+        [
+            ("1", "US"),
+            ("[redacted2]", "IN"),
+        ],
+        expected_schema,
+    )
+    assert_df_equality(out, expected)

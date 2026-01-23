@@ -1711,4 +1711,3 @@ With the proposed simplifications, data integrity is **preserved and enhanced**:
 - DLT expectations for data quality
 - Quarantine bad data instead of failing
 - Monitor quality metrics over time
-
