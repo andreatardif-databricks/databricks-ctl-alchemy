@@ -222,8 +222,6 @@ def main_validation_run() -> None:
     ):
         os.remove(final_log_path)
 
-    logger.warning(master_has_warnings)
-
     # Final Exit Status Control
     if master_has_errors:
         logger.error(
@@ -233,6 +231,9 @@ def main_validation_run() -> None:
 
     elif master_has_warnings:
         logger.error(
+            f"Validation PASSED with WARNINGS. Details written to {final_log_path}"
+        )
+        sys.stderr.write(
             f"Validation PASSED with WARNINGS. Details written to {final_log_path}"
         )
         sys.exit(0)
