@@ -73,8 +73,8 @@ tables:
     silver:
       transformers_extend:
         - type_cast
-      #  - redaction
-      #  - phone_trim
+        - redaction
+        - phone_trim
       type_cast:
         enqueue_time: timestamp
       redaction:
@@ -83,8 +83,6 @@ tables:
         columns:
           - column: phone
             mode: geocode
-      batch_privateai_scrubber:
-        scrub_columns: [first_name]
 
   - table: counselors
     bronze: {}
@@ -93,8 +91,6 @@ tables:
         - redaction
       redaction:
         - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
-      batch_privateai_scrubber:
-        scrub_columns: [last_name]
   
   - table: queue_entries
     sequence_by: assign_time
