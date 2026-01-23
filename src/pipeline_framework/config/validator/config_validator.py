@@ -35,6 +35,7 @@ def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
     validator = Draft202012Validator(schema)
 
     errors: list[str] = []
+    # Sort errors by path for stable, readable output
     for error in sorted(validator.iter_errors(config), key=lambda e: list(e.path)):
         loc = "/".join([str(p) for p in error.path]) or "<root>"
         errors.append(f"Schema error at '{loc}': {error.message}")
