@@ -43,22 +43,17 @@ def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
 
 
 def check_redaction_condition(config: dict[str, Any]) -> list[str]:
-    """
-    Warn when redaction transformer compares string columns without:
-    lower/upper + trim
-    """
-
     warnings: list[str] = []
 
     tables = config.get("tables", [])
     for table in tables:
         silver = table.get("silver", {})
-        redaction = silver.get("redaction")
+        redactions = silver.get("redaction", [])
 
-        if not isinstance(redaction, list):
+        if not isinstance(redactions, list):
             continue
 
-        for redaction_entry in redaction:
+        for redaction_entry in redactions:
             if not isinstance(redaction_entry, dict):
                 continue
 
@@ -70,14 +65,22 @@ def check_redaction_condition(config: dict[str, Any]) -> list[str]:
                 if not isinstance(condition, str):
                     continue
 
-                is_string_comparision = "F.col" in condition and "==" in condition
-                has_case_norm = "lower(" in condition or "upper(" in condition
-                has_trim = "trim(" in condition
+                if "==" not in condition or "F.col" not in condition:
+                    continue
 
-                if is_string_comparision and not (has_case_norm and has_trim):
+                left, right = condition.split("==", 1)
+
+                def is_normalized(expr: str) -> bool:
+                    expr = expr.lower()
+                    return ("lower(" in expr or "upper(" in expr) and "trim(" in expr
+
+                if not (is_normalized(left) and is_normalized(right)):
                     warnings.append(
-                        f"Redaction transformer compares string columns without lower/upper + trim: {condition}"
+                        "Redaction transformer compares string columns without "
+                        "normalization (lower/upper + trim) on both sides: "
+                        f"{condition}"
                     )
+
     return warnings
 
 
