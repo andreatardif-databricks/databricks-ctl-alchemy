@@ -42,6 +42,16 @@ def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
     return errors
 
 
+def extract_condition(expr: str) -> dict[str, bool | str | None]:
+    expr = expr.lower()
+
+    return {
+        "has_trim": "trim(" in expr,
+        "has_lower": "lower(" in expr,
+        "has_upper": "upper(" in expr,
+    }
+
+
 def check_redaction_condition(config: dict[str, Any]) -> list[str]:
     warnings: list[str] = []
 
@@ -57,7 +67,7 @@ def check_redaction_condition(config: dict[str, Any]) -> list[str]:
             if not isinstance(redaction_entry, dict):
                 continue
 
-            for _, rule in redaction_entry.items():
+            for field, rule in redaction_entry.items():
                 if not isinstance(rule, dict):
                     continue
 
@@ -65,20 +75,48 @@ def check_redaction_condition(config: dict[str, Any]) -> list[str]:
                 if not isinstance(condition, str):
                     continue
 
-                if "==" not in condition or "F.col" not in condition:
+                if "==" not in condition or "f.col" not in condition.lower():
                     continue
 
                 left, right = condition.split("==", 1)
 
-                def is_normalized(expr: str) -> bool:
-                    expr = expr.lower()
-                    return ("lower(" in expr or "upper(" in expr) and "trim(" in expr
+                left_norm = extract_condition(left)
+                right_norm = extract_condition(right)
 
-                if not (is_normalized(left) and is_normalized(right)):
+                issues: list[str] = []
+
+                if not left_norm["has_trim"] or not right_norm["has_trim"]:
+                    issues.append("trim() must be applied on both sides")
+
+                left_case = (
+                    "lower"
+                    if left_norm["has_lower"]
+                    else "upper"
+                    if left_norm["has_upper"]
+                    else None
+                )
+                right_case = (
+                    "lower"
+                    if right_norm["has_lower"]
+                    else "upper"
+                    if right_norm["has_upper"]
+                    else None
+                )
+
+                if not left_case or not right_case:
+                    issues.append(
+                        "case normalization (lower/upper) must be applied on both sides"
+                    )
+                elif left_case != right_case:
+                    issues.append(
+                        f"case normalization mismatch: left uses {left_case}(), right uses {right_case}()"
+                    )
+
+                if issues:
                     warnings.append(
-                        "Redaction transformer compares string columns without "
-                        "normalization (lower/upper + trim) on both sides: "
-                        f"{condition}"
+                        f"Redaction string comparison for '{field}' is not consistently normalized: "
+                        + "; ".join(issues)
+                        + f". Condition: {condition}"
                     )
 
     return warnings
