@@ -280,7 +280,12 @@ def test_integer_redaction_value_for_integer_column(
     spark: SparkSession, sample_config: PipelineConfig
 ):
     sample_config.redaction_config = [
-        {"id": {"condition": "F.col('country') == 'US'", "redaction_value": 1111}},
+        {
+            "id": {
+                "condition": "F.lower(F.trim(F.col('country'))) == 'us'",
+                "redaction_value": 1111,
+            }
+        },
     ]
 
     df = spark.createDataFrame(
@@ -320,7 +325,7 @@ def test_conditional_redaction_with_string_redaction_value_for_integer_column_(
     sample_config.redaction_config = [
         {
             "id": {
-                "condition": "F.col('country') == 'US'",
+                "condition": "F.lower(F.trim(F.col('country'))) == 'us'",
                 "redaction_value": "[redacted1]",
             }
         },
@@ -349,8 +354,13 @@ def test_conditional_redaction_with_string_redaction_value_for_integer_column_(
 
 def test_multiple_rules_same_column(spark: SparkSession, sample_config: PipelineConfig):
     sample_config.redaction_config = [
-        {"name": {"condition": "F.col('country') == 'US'", "redaction_value": "1"}},
-        {"name": {"condition": "F.col('country') == 'IN'"}},
+        {
+            "name": {
+                "condition": "F.lower(F.trim(F.col('country'))) == 'us'",
+                "redaction_value": "1",
+            }
+        },
+        {"name": {"condition": "F.lower(F.trim(F.col('country'))) == 'in'"}},
     ]
 
     sample_config.default_redaction_value = "[redacted2]"
