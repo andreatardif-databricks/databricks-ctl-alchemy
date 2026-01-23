@@ -174,6 +174,8 @@ def main_validation_run() -> None:
     """
     Handles CLI arguments, runs validation for all files, and controls the final exit status.
     """
+    sys.stderr.write("CONFIG VALIDATOR STARTED")
+    sys.stderr.flush()
     if len(sys.argv) < 2:
         # Output to stderr so pre-commit/shell displays the usage error
         logger.error(
