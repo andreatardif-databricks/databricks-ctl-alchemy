@@ -20,7 +20,7 @@ The validator detects two classes of issues:
 - **Schema validation errors** (via JSON Schema)
   - Invalid top-level shape (missing `layer_defaults` or `tables`, unexpected top-level keys)
   - Missing/incorrect types for required fields (`reader`, `loader`, `identity`, etc.)
-  - Transformer objects with invalid `type` or missing `params` (transformers are now object-form)
+  - Transformer objects with invalid `type` or missing `params`
   - Transformer `params` shape errors (e.g., `decryption.params.columns` must be a non-empty array; `vrd_filter.params` must be a non-empty array of objects)
   - Table-level shape errors (missing `table`, invalid `bronze`/`silver` overrides)
 
