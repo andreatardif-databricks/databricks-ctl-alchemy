@@ -35,7 +35,7 @@ class VRDTransformer(BaseTransformer):
                           Useful in test environments. Defaults to True.
         """
         self.config = config
-        self.vrd_filters = config.otherproperties.get("vrd_filters", [])
+        self.vrd_filters = config.vrd_filter_config
         self.table = config.table
         self.enable_logging = enable_logging
 
