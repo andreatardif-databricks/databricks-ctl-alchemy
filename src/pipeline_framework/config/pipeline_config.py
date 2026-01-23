@@ -49,6 +49,7 @@ class PipelineConfig:
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
     type_cast_config: dict[str, str] = field(default_factory=dict)
+    batch_privateai_scrubber: dict[str, Any] = field(default_factory=dict)
     redaction_config: list[Any] = field(default_factory=list)
     phone_trim_config: dict[str, any] = field(default_factory=dict)
 
@@ -108,6 +109,7 @@ class PipelineConfig:
             json_spec=json_spec,
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
+            batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
             redaction_config=config.get("redaction", []),
             phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
@@ -150,6 +152,7 @@ class PipelineConfig:
             json_spec=json_spec,
             transformers=config.get("transformers", []),
             type_cast_config=config.get("type_cast", {}),
+            batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
             redaction_config=config.get("redaction", []),
             phone_trim_config=config.get("phone_trim", {}),
             primary_keys=config.get("primary_keys", []),
