@@ -29,7 +29,7 @@ def load_schema(path: str) -> dict[str, Any]:
 def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
     """
     Validate a configuration dict against the JSON Schema at schema_path.
-    Returns a list of messages (empty => valid).
+    Returns a list of human-readable error messages (empty => valid).
     """
     schema = load_schema(schema_path)
     validator = Draft202012Validator(schema)
