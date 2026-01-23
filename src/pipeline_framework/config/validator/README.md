@@ -20,9 +20,8 @@ The validator detects two classes of issues:
 - **Schema validation errors** (via JSON Schema)
   - Invalid top-level shape (missing `layer_defaults` or `tables`, unexpected top-level keys)
   - Missing/incorrect types for required fields (`reader`, `loader`, `identity`, etc.)
-  - Unknown transformer names (controlled by `$defs/transformer_enum`)
-  - Missing transformer config when a transformer is declared (conditional `if`/`then` rules)
-  - Transformer-specific shape errors (e.g., `decryption.columns` must be a non-empty array; `vrd_filter` must be an array of objects)
+  - Transformer objects with invalid `type` or missing `params` (transformers are now object-form)
+  - Transformer `params` shape errors (e.g., `decryption.params.columns` must be a non-empty array; `vrd_filter.params` must be a non-empty array of objects)
   - Table-level shape errors (missing `table`, invalid `bronze`/`silver` overrides)
 
 - **Semantic checks** (implemented in `config_validator.py`)
@@ -62,31 +61,26 @@ Key points:
 
 ## Validations done by the JSON Schema
 
-The schema contains the following major validations:
+The schema contains the following major validations (highlights):
 
 - **Top-level shape**
   - Root must be an object and must include `layer_defaults` and `tables`.
   - `additionalProperties: false` prevents unknown top-level keys.
+  - **Optional**: A top-level `privateai` object may be provided to hold global Private AI configuration (e.g., `privateai_url`, `privateai_config`, `privateai_batch_size`, etc.). When present, `build_table_config` will merge `privateai` into a table's `batch_privateai_scrubber` params for the `silver` layer where applicable.
 
-- **Layer defaults (`layer_defaults`)**
-  - Must contain both `bronze` and `silver` objects.
-  - `bronze` and `silver` have their own `required` fields (e.g., `reader`, `loader`, `source_prefix`/`source_catalog`, `identity`, `transformers`).
-  - Each layer can declare a `transformers` array (enum-restricted) and may include transformer config properties (`type_cast`, `vrd_filter`, `decryption`).
+- **Transformer objects (NEW)**
+  - Transformers are represented as objects: `{ "type": "<name>", "params": <object|array> }`.
+  - `layer_defaults.*.transformers` and `tables.*.*.transformers_extend` now accept *only* transformer objects (not plain strings).
+  - The schema defines `$defs/transformer_obj` which requires a `type` and (for many transformer types) requires a `params` value validated per-type.
+  - For transformer types that accept an array of items (e.g., `vrd_filter`, `type_cast`) the schema enforces `minItems: 1` for the array form. `params` can be an object or an array depending on transformer type.
 
-- **Transformer enum**
-  - The allowed transformer names are defined in `$defs/transformer_enum` (e.g. `"vrd_filter"`, `"type_cast"`, `"decryption"`, `"load_timestamp"`).
-
-- **Transformer-specific configs** (examples)
-  - `vrd_filter` is an array of objects (minItems: 1). Each object must have at least one property and property values must be strings (implementation detail: restrict values to strings where applicable).
-  - `decryption` require `columns` arrays with `minItems: 1` and no additional properties.
-  - `type_cast` is an object (open-ended in current schema).
-
-- **Conditional requirements (important)**
-  - If a transformer name appears in the `transformers` (or `transformers_extend`) array, the schema uses `if`/`then` to require that the corresponding config object (e.g., `decryption`) is present at the same level.
+- **Transformer-type-specific validation**
+  - The schema uses conditional `if`/`then` rules inside `$defs/transformer_obj` so that when `type` == `decryption`, `params` must match `$defs/decryption_config` (which requires `columns` with `minItems: 1`), when `type` == `vrd_filter`, `params` must match `$defs/vrd_filter_config`, and so on.
+  - This means *transformer-specific configuration must live inside `params`* of the transformer object — not as top-level per-transformer keys anymore.
 
 - **Tables section**
   - `tables` is an array of objects; each object must have `table` (string), and optionally `identity`, `sequence_by`, `bronze`/`silver` overrides.
-  - Table-level `transformers_extend` can list transformers — the same conditional requirement applies: if present the corresponding transformer config must also be present at the table level.
+  - Table-level `transformers_extend` is an array of transformer objects; when a transformer object is present, its `params` are validated according to the transformer `type`.
 
 ---
 
@@ -103,61 +97,30 @@ These checks run after schema validation and their messages are included in the 
 
 ## How to add a new transformer (step-by-step)
 
-If you add a new transformer in code (e.g., implement `my_transformer`), update the schema so configs referencing it are validated and required as appropriate.
+When adding a new transformer implementation, follow this updated pattern which validates and enforces object-form transformers:
 
 1. **Add transformer name to enum**
-   - Edit `$defs/transformer_enum` and add the string name:
+   - Edit `$defs/transformer_enum` and add the string name (e.g., `"my_transformer"`).
 
-```json
-"transformer_enum": {
-  "type": "string",
-  "enum": [
-    "vrd_filter",
-    "type_cast",
-    "decryption",
-    "load_timestamp",
-    "my_transformer"  
-  ]
-}
-```
+2. **Add transformer params definition**
+   - Under `$defs`, add a new `$defs/my_transformer_config` describing the expected structure of `params` (types, required props, `additionalProperties` flag).
+   - If `params` is conceptually an array, enforce `minItems: 1` to avoid empty arrays.
 
-2. **Add transformer config definition**
-   - Under `$defs`, add a new `$defs/my_transformer_config` describing its expected structure and constraints (types, required props, additionalProperties, etc.). Example:
-
-```json
-"my_transformer_config": {
-  "type": "object",
-  "properties": {
-    "param": { "type": "string" },
-    "columns": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
-  },
-  "required": ["param"],
-  "additionalProperties": false
-}
-```
-
-3. **Reference the config in layer/table properties**
-   - In each place where transformer configs are allowed (e.g., `layer_defaults.bronze.properties` and `layer_defaults.silver.properties` and the table-level `bronze`/`silver`), add:
-
-```json
-"my_transformer": { "$ref": "#/$defs/my_transformer_config" }
-```
-
-4. **Add conditional `if`/`then` rule**
-   - Update `$defs/layer_transformation_logic` and `$defs/table_transformation_logic` to require the presence of `my_transformer` when `transformers` (or `transformers_extend`) contains `"my_transformer"`. Follow existing pattern:
+3. **Add conditional validation inside `transformer_obj`**
+   - Update the `$defs/transformer_obj` `allOf` array with a conditional that matches the `type` and requires `params` to match your `$defs/my_transformer_config`. Example:
 
 ```json
 {
-  "if": {
-    "properties": { "transformers": { "contains": { "const": "my_transformer" } } },
-    "required": ["transformers"]
-  },
-  "then": { "required": ["my_transformer"] }
+  "if": { "properties": { "type": { "const": "my_transformer" } }, "required": ["type"] },
+  "then": { "required": ["params"], "properties": { "params": { "$ref": "#/$defs/my_transformer_config" } } }
 }
 ```
 
-5. **Add / update tests**
-   - Add unit tests covering schema failure when transformer is listed but config missing, invalid config shapes, and success when valid config is present (see `tests/unit/test_config_validator.py` for existing examples).
+4. **Update tests**
+   - Add unit tests covering cases where the transformer object is listed but `params` missing, invalid `params`, and valid `params` success cases. Update existing tests to use object-form transformer declarations.
+
+5. **Code integration**
+   - Ensure your transformer factory/constructors accept the `transformer_config` structure (the validator now expects `params` under each transformer object). For some transformers (e.g., batch PrivateAI scrubber) we also added logic to merge global `privateai` config into `params` during `build_table_config` when a `type == batch_privateai_scrubber` is present.
 
 ---
 
@@ -176,4 +139,17 @@ If you add a new transformer in code (e.g., implement `my_transformer`), update 
 
 ## Notes
 
-If you add a transformer that requires a complex config shape, prefer to keep the schema explicit (set `additionalProperties: false` and list required props). This makes future troubleshooting and validation much easier.
+- **Migration**: Existing configs that use string-only transformer declarations (e.g., `transformers: ["decryption"]`) should be migrated to object form:
+
+```yaml
+transformers:
+  - type: "decryption"
+    params:
+      columns: ["col1", "col2"]
+```
+
+- **Backward compatibility**: Some code paths still tolerate legacy string entries for compatibility, but the schema and validator enforce object-form transformers in defaults and extends.
+
+- **Testing & diagnostics**: Unit tests were updated to use object-form transformers and to assert that schema errors for missing transformer `params` mention `"params"` in their messages for clearer guidance.
+
+- If you add a transformer that requires a complex config shape, prefer to keep the schema explicit (set `additionalProperties: false` and list required props). This makes future troubleshooting and validation much easier.
