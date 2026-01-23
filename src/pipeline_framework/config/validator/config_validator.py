@@ -230,7 +230,7 @@ def main_validation_run() -> None:
         sys.exit(1)
 
     elif master_has_warnings:
-        logger.error(
+        logger.warning(
             f"Validation PASSED with WARNINGS. Details written to {final_log_path}"
         )
         sys.exit(0)

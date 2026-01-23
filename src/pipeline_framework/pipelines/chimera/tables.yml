@@ -73,7 +73,7 @@ tables:
       type_cast:
         - enqueue_time: timestamp
       redaction:
-        - crisis_type: {"condition": "F.lower(F.trim(F.col('crisis_type'))) == F.lit('domestic abuse')"}
+        - crisis_type: {"condition": "F.lower(F.col('crisis_type')) == F.lit('domestic abuse')"}
       phone_trim:
         columns:
           - column: phone
