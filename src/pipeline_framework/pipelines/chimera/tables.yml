@@ -5,6 +5,29 @@
 # This single file defines all tables once, with layer-specific configurations.
 # Bronze pipeline reads 'bronze' section, Silver reads 'silver' section.
 
+# separate config for private ai
+
+privateai:
+  privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"
+
+  privateai_config:
+    entity_detection:
+      entity_types:
+        - type: "ENABLE"
+          value:
+            - PHONE_NUMBER
+            - EMAIL_ADDRESS
+            - NAME_GIVEN
+            - LOCATION_ADDRESS
+            - AGE
+
+      return_entity: true
+
+  privateai_batch_size: 500
+  privateai_max_retries: 3
+  privateai_phone_region: "US"
+  privateai_backoff_factor: 2
+
 # ============================================================================
 # PIPELINE DEFAULTS
 # ============================================================================
@@ -29,6 +52,7 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
+      - batch_privateai_scrubber
     default_redaction_value: "[redacted]"
 
 # ============================================================================
@@ -54,7 +78,9 @@ tables:
         columns:
           - column: phone
             mode: geocode
-  
+      batch_privateai_scrubber:
+        scrub_columns: [first_name]
+
   - table: counselors
     bronze: {}
     silver: 
@@ -62,7 +88,8 @@ tables:
         - redaction
       redaction:
         - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
-
+      batch_privateai_scrubber:
+        scrub_columns: [last_name]
   
   - table: queue_entries
     sequence_by: assign_time
