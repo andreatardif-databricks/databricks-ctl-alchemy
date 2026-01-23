@@ -128,7 +128,7 @@ def test_multiple_rules_unconditional_and_conditional(
         },  # unconditional
         {
             "message": {
-                "condition": "F.col('message').rlike('(?i)secret')",
+                "condition": "F.lower(F.trim(F.col('message'))).rlike('(?i)secret')",
                 "redaction_value": "[redacted]",
             }
         },  # conditional
@@ -213,7 +213,7 @@ def test_invalid_condition_expression_raises_error(
         # Invalid Python expression (syntax error)
         {
             "message": {
-                "condition": "F.col('score') ==",
+                "condition": "F.lower(F.trim(F.col('score'))) ==",
                 "redaction_value": "[redacted]",
             }
         },
