@@ -19,7 +19,8 @@ custom_libraries = ["phonenumbers"]
 # This allows Python UDFs to incorporate custom libraries beyond the base environment, unit tests can now be executed directly on serverless compute.
 
 project_packages = [
-    "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    "/Workspace/Shared/.bundle/alchemy/external_contractors_v4c/wheels//my_phone_number_utility-*.whl"
+    # "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
 ]
 
 
