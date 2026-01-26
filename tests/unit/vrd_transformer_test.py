@@ -43,7 +43,7 @@ def test_vrd_transformer_no_filters(spark: SparkSession, sample_config: Pipeline
     df = spark.createDataFrame(data, ["user_id", "email", "age"])
 
     # Configure transformer with no filters
-    sample_config.otherproperties = {}
+    sample_config.vrd_filter_config = []
     transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
@@ -68,9 +68,9 @@ def test_vrd_transformer_single_value_filter(
     df = spark.createDataFrame(data, ["user_id", "email", "age"])
 
     # Configure transformer with VRD filter
-    sample_config.otherproperties = {
-        "vrd_filters": [{"user_id": "F.col('user_id') == F.lit('vrd_delete')"}]
-    }
+    sample_config.vrd_filter_config = [
+        {"user_id": "F.col('user_id') == F.lit('vrd_delete')"}
+    ]
     transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
@@ -97,9 +97,9 @@ def test_vrd_transformer_multiple_values_filter(
     df = spark.createDataFrame(data, ["user_id", "email", "age"])
 
     # Configure transformer with VRD filter for multiple values
-    sample_config.otherproperties = {
-        "vrd_filters": [{"user_id": "F.col('user_id').isin(['vrd_001', 'vrd_002'])"}]
-    }
+    sample_config.vrd_filter_config = [
+        {"user_id": "F.col('user_id').isin(['vrd_001', 'vrd_002'])"}
+    ]
     transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
@@ -126,12 +126,10 @@ def test_vrd_transformer_multiple_column_filters(
     df = spark.createDataFrame(data, ["user_id", "email", "phone"])
 
     # Configure transformer with filters on multiple columns
-    sample_config.otherproperties = {
-        "vrd_filters": [
-            {"user_id": "F.col('user_id') == F.lit('vrd_user')"},
-            {"phone": "F.col('phone').isin(['555-5678'])"},
-        ]
-    }
+    sample_config.vrd_filter_config = [
+        {"user_id": "F.col('user_id') == F.lit('vrd_user')"},
+        {"phone": "F.col('phone').isin(['555-5678'])"},
+    ]
     transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
@@ -170,9 +168,9 @@ def test_vrd_transformer_100_records(
     assert df.count() == 100
 
     # Configure transformer to filter VRD users (every 100th user)
-    sample_config.otherproperties = {
-        "vrd_filters": [{"user_id": "F.col('user_id').startswith('vrd_user_')"}]
-    }
+    sample_config.vrd_filter_config = [
+        {"user_id": "F.col('user_id').startswith('vrd_user_')"}
+    ]
     transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
@@ -220,12 +218,10 @@ def test_vrd_transformer_100_records_multiple_filters(
     df = spark.createDataFrame(data, ["user_id", "email", "status"])
 
     # Configure transformer with multiple filters
-    sample_config.otherproperties = {
-        "vrd_filters": [
-            {"email": "F.col('email').contains('vrd_delete')"},
-            {"status": "F.col('status') == F.lit('deleted')"},
-        ]
-    }
+    sample_config.vrd_filter_config = [
+        {"email": "F.col('email').contains('vrd_delete')"},
+        {"status": "F.col('status') == F.lit('deleted')"},
+    ]
     transformer = VRDTransformer(sample_config, enable_logging=False)
 
     # Apply transformation
