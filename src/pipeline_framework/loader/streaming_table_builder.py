@@ -41,15 +41,9 @@ class StreamingTableBuilder:
                 "Cleaned": "error_details IS NULL",
             },
         )
-        dp.create_streaming_table(name=q_table_name)
-
-        # Create quarantine table only if enabled and quarantine_table name is provided
-        # if config.enable_quarantine and config.quarantine_table:
-        #     if config.catalog and config.schema:
-        #         q_table_name = f"{config.catalog}.{config.schema}.{config.quarantine_table}"
-        #     else:
-        #         q_table_name = config.quarantine_table
-        #     dp.create_streaming_table(name=q_table_name)
+        layer = getattr(config, "metadata", {}).get("layer") if config else None
+        if layer == "silver":
+            dp.create_streaming_table(name=q_table_name)
 
     @classmethod
     def build_append_flow(
@@ -162,32 +156,32 @@ class StreamingTableBuilder:
 
             return df
 
-    @classmethod
-    def register_filtered_view(
-        cls,
-        source_view: str,
-        filtered_view_name: str,
-        condition: str,
-    ):
-        """
-        Register a filtered view that applies a WHERE condition to a source view
+    # @classmethod
+    # def register_filtered_view(
+    #     cls,
+    #     source_view: str,
+    #     filtered_view_name: str,
+    #     condition: str,
+    # ):
+    #     """
+    #     Register a filtered view that applies a WHERE condition to a source view
 
-        Args:
-            source_view: Name of the source view/table to filter
-            filtered_view_name: Name for the new filtered view
-            condition: SQL condition to apply (e.g., "error_details IS NULL")
-        """
+    #     Args:
+    #         source_view: Name of the source view/table to filter
+    #         filtered_view_name: Name for the new filtered view
+    #         condition: SQL condition to apply (e.g., "error_details IS NULL")
+    #     """
 
-        @dp.view(
-            name=filtered_view_name,
-        )
-        def filtered_view():
-            spark = SparkSession.getActiveSession()
-            if spark is None:
-                spark = SparkSession.builder.getOrCreate()
+    #     @dp.view(
+    #         name=filtered_view_name,
+    #     )
+    #     def filtered_view():
+    #         spark = SparkSession.getActiveSession()
+    #         if spark is None:
+    #             spark = SparkSession.builder.getOrCreate()
 
-            # Read from source view and apply condition
-            return spark.readStream.table(source_view).filter(condition)
+    #         # Read from source view and apply condition
+    #         return spark.readStream.table(source_view).filter(condition)
 
     @classmethod
     def quarantine_append_flow(

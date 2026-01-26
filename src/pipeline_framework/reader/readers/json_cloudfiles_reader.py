@@ -6,6 +6,7 @@ import logging
 
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.functions import lit
 from reader.base_reader import BaseReader
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,13 @@ class JSONCloudFilesReader(BaseReader):
 
         # Load the data
         df = reader.load(self.source_path)
+
+        df = df.withColumn(
+            "error_details",
+            lit(None).cast(
+                "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
+            ),
+        )
 
         logger.info("CloudFiles JSON reader initialized for path: %s", self.source_path)
         return df

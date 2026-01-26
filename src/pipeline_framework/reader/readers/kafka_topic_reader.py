@@ -4,6 +4,7 @@ Kafka Cloud Stream Reader for streaming data from Kafka topics
 
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql.functions import lit
 from reader.base_reader import BaseReader
 
 
@@ -70,6 +71,13 @@ class KafkaStreamReader(BaseReader):
             "partition",
             "offset",
             "timestamp AS enqueue_time",
+        )
+
+        df = df.withColumn(
+            "error_details",
+            lit(None).cast(
+                "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
+            ),
         )
 
         return df

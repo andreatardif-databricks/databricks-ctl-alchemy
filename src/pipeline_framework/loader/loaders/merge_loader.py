@@ -57,15 +57,8 @@ class MergeLoader(BaseLoader):
             target_table = self.config.table
             target_q_table = f"{self.config.table}_quarantine"
 
-        # target_q_table = None
-        # if self.config.enable_quarantine:
-        #     if self.config.catalog and self.config.schema:
-        #         target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.quarantine_table}"
-        #     else:
-        #         target_q_table = self.config.quarantine_table
-
         # 4) Register CDC flows
-        #    Normal target: only good rows (error_details IS NULL)
+
         StreamingTableBuilder.register_cdc_flow(
             target=target_table,
             source=full_view_name,
@@ -74,7 +67,8 @@ class MergeLoader(BaseLoader):
         )
 
         #    Quarantine target: only errored rows (error_details IS NOT NULL)
-        if target_q_table:
+        layer = getattr(self.config, "metadata", {}).get("layer")
+        if target_q_table and layer == "silver":
             StreamingTableBuilder.quarantine_append_flow(
                 target=target_q_table,
                 source=full_view_name,

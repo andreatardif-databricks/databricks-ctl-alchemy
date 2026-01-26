@@ -108,21 +108,6 @@ def build_table_config(
         seq_val = table_def["sequence_by"]
         config["sequence_by"] = seq_val if isinstance(seq_val, list) else [seq_val]
 
-    # Add table-level properties (quarantine_table, enable_quarantine, etc.)
-    # These are inherited by both layers unless overridden at layer level
-    # table_level_keys = [
-    #     "enable_quarantine",
-    #     "quarantine_table",
-    # ]
-    # for key in table_level_keys:
-    #     if key in table_def:
-    #         value = table_def[key]
-    #         # Apply user prefix to quarantine_table if user_prefix is provided
-    #         if key == "quarantine_table" and user_prefix and value:
-    #             firstname = user_prefix.split(".")[0].split("_")[0]
-    #             value = f"{firstname}_{value}"
-    #         config[key] = value
-
     # Merge layer-specific overrides (vrd_filters, transformers, etc.)
     for key, value in layer_config.items():
         if key not in [
@@ -156,6 +141,10 @@ def build_table_config(
         merged_scrubber_cfg.update(table_scrubber_cfg)
 
         config["batch_privateai_scrubber"] = merged_scrubber_cfg
+    # Record layer in metadata
+    metadata = config.get("metadata", {})
+    metadata["layer"] = layer
+    config["metadata"] = metadata
 
     return config
 
