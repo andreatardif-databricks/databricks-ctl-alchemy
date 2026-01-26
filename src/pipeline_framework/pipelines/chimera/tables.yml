@@ -40,9 +40,6 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
-      - vrd_filter
-    vrd_filter: 
-      - message: "message is not None"
   
   silver:
     reader: streaming_table
@@ -70,6 +67,7 @@ tables:
         - type_cast
         - redaction
         - phone_trim
+        - vrd_filter
       type_cast:
         - enqueue_time: timestamp
       redaction:
@@ -80,6 +78,8 @@ tables:
             mode: geocode
       batch_privateai_scrubber:
         scrub_columns: [first_name]
+      vrd_filter:
+        - last_name: "F.col('last_name').isNull()"
 
   - table: counselors
     bronze: {}
