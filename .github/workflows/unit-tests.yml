@@ -1,31 +1,33 @@
 name: Python Tests
 
 on:
-  push:
-    branches:
-      - main
-      - dev
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/unit-tests.yml'
-  pull_request:
-    branches:
-      - main
-      - dev
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/unit-tests.yml'
   workflow_call:
+    inputs:
+      environment:
+        description: 'Target environment (e.g., ctl-dev, ctl-stage, ctl-prod, tai-prod)'
+        required: true
+        type: string
+      aws_region:
+        description: 'AWS region (e.g., us-east-1, eu-west-1)'
+        required: true
+        type: string
+      github_environment:
+        description: 'GitHub environment name for protection rules (e.g., ctl-databricks/ctl-dev-tests)'
+        required: true
+        type: string
+      project_packages_group:
+        description: 'uv dependency group to install (e.g., dev)'
+        required: true
+        type: string
+      git_ref:
+        description: 'Git ref to checkout (branch, tag, or SHA)'
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
 
 env:
-  AWS_REGION: us-east-1
+  AWS_REGION: ${{ inputs.aws_region }}
 
 jobs:
   test:
@@ -64,7 +66,7 @@ jobs:
         id: get-databricks-creds
         run: |
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
-            --secret-id "ctl-dev-us-east-1/ctl-dev-us-east-1-github-actions/credentials" \
+            --secret-id "ctl-external-contractors-us-east-1/ctl-external-contractors-us-east-1-github-actions/credentials" \
             --query SecretString \
             --output text)
 

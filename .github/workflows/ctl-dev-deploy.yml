@@ -13,6 +13,12 @@ jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-dev
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-dev
+      project_packages_group: dev
+      git_ref: ${{ github.ref }}
     secrets: inherit
 
   deploy-dev:

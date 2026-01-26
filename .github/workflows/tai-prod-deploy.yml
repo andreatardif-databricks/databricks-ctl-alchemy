@@ -14,6 +14,12 @@ jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: tai-prod
+      aws_region: eu-west-1
+      github_environment: tai-databricks/tai-prod
+      project_packages_group: dev
+      git_ref: ${{ inputs.version || github.event.release.tag_name }}
     secrets: inherit
 
   deploy-tai-prod:
