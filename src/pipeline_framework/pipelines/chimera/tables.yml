@@ -71,7 +71,7 @@ tables:
       type_cast:
         - enqueue_time: timestamp
       redaction:
-        - crisis_type: {"condition": "F.col('crisis_type') == F.lit('domestic abuse')"}
+        - crisis_type: {"condition": "F.lower(F.trim(F.col('crisis_type'))) == F.lit('domestic abuse')"}
       phone_trim:
         columns:
           - column: phone
@@ -134,7 +134,9 @@ tables:
   #       columns: [notes, comments]
   #     redaction:
   #       - email: {"condition": null, "redaction_value": "[redacted]"}
-  #       - phone: {"condition": null}
+  #       - phone_number: {"condition": 'F.lower(F.trim(F.col("country"))) == "US"', "redaction_value": "[redacted]"}
+
+  #         Apply casing normalization and trimming to avoid mismatches due to data variations to all the conditions under redaction transformer.
 
   #    or - email:
   #         - condition: null
