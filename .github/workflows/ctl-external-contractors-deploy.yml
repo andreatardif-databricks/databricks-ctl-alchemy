@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - sujith/fix_unit_test
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev
