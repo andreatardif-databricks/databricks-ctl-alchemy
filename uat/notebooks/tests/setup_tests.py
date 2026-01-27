@@ -97,7 +97,7 @@ class SetupTests(BaseTest):
 
             # Private AI URL from config
             privateai_url = (
-                "https://private-ai.private.ctl-contractors.ctlinternal.org:443"
+                f"https://private-ai.private.ctl-{self.env}.ctlinternal.org:443"
             )
 
             # Simple health check
