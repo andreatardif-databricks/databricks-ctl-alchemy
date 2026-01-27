@@ -162,7 +162,13 @@ class UATTestRunner:
 
             print(f"{status_icon} {test_name}: {status} ({execution_time:.2f}s)")
             if notes:
-                print(f"   📝 {notes}")
+                # Handle multi-line notes with proper indentation
+                note_lines = notes.split('\n')
+                for i, line in enumerate(note_lines):
+                    if i == 0:
+                        print(f"   📝 {line}")
+                    else:
+                        print(f"      {line}")
 
             return test_result
 
