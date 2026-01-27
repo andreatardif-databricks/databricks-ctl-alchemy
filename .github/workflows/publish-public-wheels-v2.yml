@@ -98,7 +98,7 @@ jobs:
 
           DATABRICKS_HOST=$(echo "$SECRET_VALUE" | jq -r '.host')
           TOKEN=$(echo "$SECRET_VALUE" | jq -r '.token')
-          echo "::add-mask::$TOKEN"
+          # echo "::add-mask::$TOKEN"
           echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
           echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
           
