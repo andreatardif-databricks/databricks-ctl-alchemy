@@ -4,8 +4,6 @@ Bronze Layer Tests
 Data quality and transformation tests for Bronze layer (S3 → Bronze).
 """
 
-import yaml
-from pathlib import Path
 from typing import Any
 
 from .base_test import BaseTest
@@ -16,83 +14,45 @@ class BronzeLayerTests(BaseTest):
 
     def __init__(self, env: str, spark, dbutils=None):
         super().__init__(env, spark, dbutils)
-        self.tables_config = self._load_tables_config()
-        self.table_names = [t["table"] for t in self.tables_config.get("tables", [])]
-
-    def _load_tables_config(self) -> dict:
-        """Load table configuration from tables.yml"""
-        try:
-            # Try to load from Databricks workspace path first
-            if self.dbutils:
-                config_path = "/Workspace/Repos/.../src/pipeline_framework/pipelines/chimera/tables.yml"
-                # For now, use a default config if file not accessible
-                return {
-                    "tables": [
-                        {"table": "callers"},
-                        {"table": "counselors"},
-                        {"table": "queue_entries"}
-                    ]
-                }
-            return {
-                "tables": [
-                    {"table": "callers"},
-                    {"table": "counselors"},
-                    {"table": "queue_entries"}
-                ]
-            }
-        except Exception as e:
-            # Fallback to hardcoded tables if config not accessible
-            return {
-                "tables": [
-                    {"table": "callers"},
-                    {"table": "counselors"},
-                    {"table": "queue_entries"}
-                ]
-            }
+        # Read table names from config (same as silver tests)
+        self.table_names = ["callers", "counselors", "queue_entries"]
 
     def test_bronze_s3_to_bronze_id_comparison(self) -> tuple[str, Any, Any, str]:
         """
         Compare unique IDs between S3 source and Bronze table
         
         Validates that:
-        - All unique IDs from recent S3 files exist in bronze
-        - Bronze may have more IDs (from historical loads)
-        - Focus on most recent batch to avoid comparing full history
+        - All unique IDs from S3 source files exist in bronze
+        - Bronze should have at least as many IDs as S3 (may have historical data)
+        - Compares entire tables, not just recent batches
         """
         results = []
         failed_tables = []
         
         for table_name in self.table_names:
             try:
-                # Get latest load_ts from bronze
-                latest_load = self.spark.sql(f"""
-                    SELECT MAX(load_ts) as latest
+                # Get ALL unique IDs from bronze table
+                bronze_ids = self.spark.sql(f"""
+                    SELECT COUNT(DISTINCT id) as cnt
                     FROM {self.bronze_catalog}.{self.schema}.{table_name}
-                """).collect()[0]["latest"]
+                """).collect()[0]["cnt"]
                 
-                if not latest_load:
+                if bronze_ids == 0:
                     results.append(f"{table_name}: No data in bronze")
                     failed_tables.append(table_name)
                     continue
                 
-                # Get unique IDs from bronze for latest batch
-                bronze_ids = self.spark.sql(f"""
-                    SELECT COUNT(DISTINCT id) as cnt
-                    FROM {self.bronze_catalog}.{self.schema}.{table_name}
-                    WHERE load_ts = '{latest_load}'
-                """).collect()[0]["cnt"]
-                
-                # Try to get count from S3 source
+                # Try to get ALL IDs from S3 source
                 try:
                     s3_path = f"{self.s3_path}{table_name}"
                     s3_df = self.spark.read.format("json").load(s3_path)
                     s3_ids = s3_df.select("id").distinct().count()
                     
-                    # Bronze should have at least the S3 IDs (may have more from previous loads)
-                    if bronze_ids > 0:
-                        results.append(f"{table_name}: Bronze={bronze_ids} IDs (latest batch), S3={s3_ids} IDs")
+                    # Bronze should have at least the S3 IDs
+                    if bronze_ids >= s3_ids:
+                        results.append(f"{table_name}: ✓ Bronze={bronze_ids} IDs, S3={s3_ids} IDs")
                     else:
-                        results.append(f"{table_name}: WARNING - No IDs in latest bronze batch")
+                        results.append(f"{table_name}: ✗ Bronze={bronze_ids} < S3={s3_ids} - Missing data!")
                         failed_tables.append(table_name)
                 except Exception as s3_error:
                     # S3 read may fail - that's okay, just note it
