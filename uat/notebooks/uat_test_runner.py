@@ -84,6 +84,9 @@ from tests import (
     TestResult,
 )
 
+# Note: If you see "BaseTest.__init__() takes 3 positional arguments but 4 were given",
+# you need to restart the Python kernel or detach/reattach the notebook to clear the module cache
+
 # COMMAND ----------
 
 
