@@ -48,16 +48,18 @@ class TestResult:
 class BaseTest:
     """Base class for all test categories"""
 
-    def __init__(self, env: str, spark: SparkSession):
+    def __init__(self, env: str, spark: SparkSession, dbutils=None):
         """
         Initialize base test
 
         Args:
             env: Environment name (dev/stg/prod)
             spark: SparkSession instance
+            dbutils: Databricks utilities instance
         """
         self.env = env
         self.spark = spark
+        self.dbutils = dbutils
 
         # Environment configuration
         self.bronze_catalog = f"ctl_{env}_bronze"

@@ -112,10 +112,10 @@ class UATTestRunner:
         self.s3_path = "s3://redpanda-ingest-raw/public/"
 
         # Initialize test categories
-        self.setup_tests = SetupTests(env, self.spark)
-        self.bronze_tests = BronzeLayerTests(env, self.spark)
-        self.silver_tests = SilverLayerTests(env, self.spark)
-        self.e2e_tests = EndToEndTests(env, self.spark)
+        self.setup_tests = SetupTests(env, self.spark, dbutils)
+        self.bronze_tests = BronzeLayerTests(env, self.spark, dbutils)
+        self.silver_tests = SilverLayerTests(env, self.spark, dbutils)
+        self.e2e_tests = EndToEndTests(env, self.spark, dbutils)
 
         print(f"🚀 UAT Test Runner initialized for environment: {env.upper()}")
         print(f"   Bronze Catalog: {self.bronze_catalog}")
