@@ -73,6 +73,7 @@ jobs:
       - name: Get Databricks credentials from Secrets Manager
         id: get-databricks-creds
         run: |
+          echo "Secret ID - ${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials"
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
             --secret-id "${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" \
             --query SecretString \
