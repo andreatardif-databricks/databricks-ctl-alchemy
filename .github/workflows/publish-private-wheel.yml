@@ -113,18 +113,14 @@ jobs:
           echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
           # Optionally surface SP client credentials if present in secret JSON
           # Supports multiple common key paths to reuse existing secrets
-          SP_ID_JSON=$(echo "$SECRET_VALUE" | jq -r '(.client_id // .service_principal.client_id // .sp_client_id // empty)')
-          SP_SECRET_JSON=$(echo "$SECRET_VALUE" | jq -r '(.client_secret // .service_principal.client_secret // .sp_client_secret // empty)')
-          if [ -n "$SP_ID_JSON" ] && [ -n "$SP_SECRET_JSON" ]; then
-            echo "SP_CLIENT_ID=$SP_ID_JSON" >> $GITHUB_ENV
-            echo "SP_CLIENT_SECRET=$SP_SECRET_JSON" >> $GITHUB_ENV
-          fi
-
-      - name: Setup Databricks CLI
-        uses: databricks/setup-cli@main
-
+          # SP_ID_JSON=$(echo "$SECRET_VALUE" | jq -r '(.client_id // .service_principal.client_id // .sp_client_id // empty)')
+          # SP_SECRET_JSON=$(echo "$SECRET_VALUE" | jq -r '(.client_secret // .service_principal.client_secret // .sp_client_secret // empty)')
+          # if [ -n "$SP_ID_JSON" ] && [ -n "$SP_SECRET_JSON" ]; then
+          #   echo "SP_CLIENT_ID=$SP_ID_JSON" >> $GITHUB_ENV
+          #   echo "SP_CLIENT_SECRET=$SP_SECRET_JSON" >> $GITHUB_ENV
+          # fi
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
       
-
       - name: Build alchemy wheel
         run: |
           set -euo pipefail
