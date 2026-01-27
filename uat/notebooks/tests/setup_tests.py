@@ -36,7 +36,7 @@ class SetupTests(BaseTest):
 
         except Exception as e:
             return self._create_result(
-                "FAIL", "Access granted", f"Access denied: {str(e)}", ""
+                "FAIL", "Access granted", "Access denied", str(e)
             )
 
     def test_s3_access(self) -> tuple[str, Any, Any, str]:
@@ -54,7 +54,7 @@ class SetupTests(BaseTest):
 
         except Exception as e:
             return self._create_result(
-                "FAIL", "S3 accessible", f"Access denied: {str(e)}", ""
+                "FAIL", "S3 accessible", "Access denied", str(e)
             )
 
     def test_tables_exist(self) -> tuple[str, Any, Any, str]:
@@ -88,7 +88,7 @@ class SetupTests(BaseTest):
             notes = (
                 f"Bronze missing: {bronze_missing}, Silver missing: {silver_missing}"
             )
-            return self._create_result("FAIL", "All tables exist", notes, "")
+            return self._create_result("FAIL", "All tables exist", "Missing tables", notes)
 
     def test_privateai_service(self) -> tuple[str, Any, Any, str]:
         """Test Private AI service connectivity"""
@@ -112,7 +112,7 @@ class SetupTests(BaseTest):
                 )
             else:
                 return self._create_result(
-                    "FAIL", "Status 200", f"Status: {response.status_code}", ""
+                    "FAIL", "Status 200", f"Status: {response.status_code}", f"Unexpected status code: {response.status_code}"
                 )
 
         except Exception as e:
