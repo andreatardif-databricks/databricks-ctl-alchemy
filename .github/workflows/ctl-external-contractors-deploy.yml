@@ -31,7 +31,8 @@ jobs:
   #   secrets: inherit
   test:
     name: Run Tests
-    needs: [publish-public-wheels, publish-private-wheel]
+    # needs: [publish-public-wheels, publish-private-wheel]
+    needs: [publish-public-wheels]
     uses: ./.github/workflows/unit-tests.yml
     with:
       environment: ctl-external-contractors
