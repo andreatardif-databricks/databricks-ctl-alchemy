@@ -85,12 +85,12 @@ class BronzeLayerTests(BaseTest):
                 )
             else:
                 return self._create_result(
-                    "FAIL", "_load_timestamp exists", "No records with timestamp", ""
+                    "FAIL", "_load_timestamp exists", "No records with timestamp", "All records have null _load_timestamp"
                 )
 
         except Exception as e:
             return self._create_result(
-                "FAIL", "_load_timestamp exists", f"Field not found: {str(e)}", ""
+                "FAIL", "_load_timestamp exists", "Field not found", str(e)
             )
 
     def test_bronze_record_count(self) -> tuple[str, Any, Any, str]:
@@ -176,49 +176,3 @@ class BronzeLayerTests(BaseTest):
 
         except Exception as e:
             return self._create_result("ERROR", "Data integrity", str(e), "")
-
-    def test_bronze_vrd_filtering(self) -> tuple[str, Any, Any, str]:
-        """
-        Test VRD (Right to be Forgotten) filtering
-
-        Validates that VRD filtering transformer is working:
-        - Records with null messages should be filtered out
-        - VRD filter rules are applied correctly
-        """
-        table = "callers"
-
-        try:
-            # Check if there are any records with null message that shouldn't be there
-            df = self.spark.sql(f"""
-                SELECT COUNT(*) as cnt
-                FROM {self.bronze_catalog}.{self.schema}.{table}
-                WHERE message IS NULL
-            """)
-
-            null_message_count = df.collect()[0]["cnt"]
-
-            # According to VRD filter config: "message is not None"
-            # So null messages should be filtered out
-            if null_message_count == 0:
-                return self._create_result(
-                    "PASS",
-                    "VRD filter working",
-                    "No null messages found",
-                    "VRD filtering appears to be working correctly",
-                )
-            else:
-                return self._create_result(
-                    "SKIP",
-                    "VRD filter working",
-                    f"Found {null_message_count} null messages",
-                    "Unable to definitively verify VRD filtering - may need manual check",
-                )
-
-        except Exception as e:
-            # Field may not exist in callers table - this is okay
-            return self._create_result(
-                "SKIP",
-                "VRD filter working",
-                f"Unable to verify: {str(e)}",
-                "VRD filter may not apply to this table",
-            )

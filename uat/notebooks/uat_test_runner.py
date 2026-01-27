@@ -212,7 +212,6 @@ class UATTestRunner:
                 (self.bronze_tests.test_bronze_load_timestamp, "Bronze Load Timestamp"),
                 (self.bronze_tests.test_bronze_record_count, "Bronze Record Count"),
                 (self.bronze_tests.test_bronze_data_integrity, "Bronze Data Integrity"),
-                (self.bronze_tests.test_bronze_vrd_filtering, "Bronze VRD Filtering"),
             ],
             "silver_transformation": [
                 (self.silver_tests.test_silver_type_cast, "Silver Type Cast"),

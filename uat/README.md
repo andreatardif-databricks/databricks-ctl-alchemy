@@ -30,12 +30,11 @@ uat/
 - Required tables existence
 - Private AI service connectivity
 
-#### 2. **Bronze Layer Tests** (5 tests)
+#### 2. **Bronze Layer Tests** (4 tests)
 - Merge operation behavior validation
 - Load timestamp verification
 - Record count validation
 - Data integrity sampling
-- VRD (Right to be Forgotten) filtering
 
 #### 3. **Silver Layer Tests** (5 tests)
 - Type casting transformer
