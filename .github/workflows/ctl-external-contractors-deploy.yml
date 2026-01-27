@@ -22,7 +22,7 @@ jobs:
     secrets: inherit
   publish-private-wheel:
     name: Publish Private Wheel
-    uses: ./.github/workflows/publish-private-wheel.yml
+    uses: ./.github/workflows/publish-private-wheel-v2.yml
     with:
       environment: ctl-external-contractors
       aws_region: us-east-1
