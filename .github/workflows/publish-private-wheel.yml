@@ -42,6 +42,9 @@ on:
         required: false
         type: string
         default: ''
+    secrets:
+      AWS_ROLE_ARN:
+        required: false
 
 jobs:
   publish:
@@ -90,7 +93,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.GH_AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws_region }}
           role-session-name: GitHubActions-PublishPrivate-${{ inputs.environment }}
 
@@ -133,16 +136,24 @@ jobs:
           PKG_GROUP: ${{ inputs.project_packages_group }}
         run: |
           set -euo pipefail
-          WHEEL_PATH=$(ls dist/alchemy-*-py3-none-any.whl | head -n 1)
-          if [ -z "$WHEEL_PATH" ]; then
-            echo "Wheel not found in dist/." && exit 1
-          fi
           TARGET_DIR="dbfs:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
-          TARGET_PATH="$TARGET_DIR/$(basename "$WHEEL_PATH")"
           echo "Ensuring target directory exists: $TARGET_DIR"
           databricks fs mkdirs "$TARGET_DIR" || true
-          echo "Uploading $WHEEL_PATH to $TARGET_PATH (overwrite)"
-          databricks fs cp --overwrite "$WHEEL_PATH" "$TARGET_PATH"
+
+          # Upload all built alchemy wheels found in dist/
+          uploaded=false
+          for wheel in dist/alchemy-*-py3-none-any.whl; do
+            if [ -f "$wheel" ]; then
+              echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
+              databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
+              uploaded=true
+            fi
+          done
+
+          if [ "$uploaded" != "true" ]; then
+            echo "No alchemy wheel found in dist/." >&2
+            exit 1
+          fi
 
       - name: Summary
         run: |
