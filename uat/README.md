@@ -138,7 +138,7 @@ Validates test environment configuration:
 Validates Bronze layer (S3 → Bronze) data quality:
 - ⚠️ **Important**: Bronze layer uses `merge` operation, not `append`
 - Validates merge behavior (updates vs duplicate inserts)
-- Checks `_load_timestamp` field
+- Checks `load_ts` field
 - Data integrity sampling
 
 ### Phase: silver_transformation
@@ -181,7 +181,7 @@ End-to-end integration tests:
 3. **Testing strategy**
    - Initial load: Validate unique ID count
    - Incremental load: Verify records are updated, not duplicated
-   - Use `_load_timestamp` to track update times
+   - Use `load_ts` to track update times
 
 ## 🔧 Adding Custom Tests
 

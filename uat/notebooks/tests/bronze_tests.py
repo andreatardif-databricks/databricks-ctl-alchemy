@@ -55,10 +55,10 @@ class BronzeLayerTests(BaseTest):
 
     def test_bronze_load_timestamp(self) -> tuple[str, Any, Any, str]:
         """
-        Test Bronze layer _load_timestamp field
+        Test Bronze layer load_ts field
 
         Validates that:
-        - _load_timestamp field exists
+        - load_ts field exists
         - Field is populated with valid timestamps
         - Timestamps are reasonable (not null, not future dates)
         """
@@ -66,31 +66,31 @@ class BronzeLayerTests(BaseTest):
 
         try:
             df = self.spark.sql(f"""
-                SELECT _load_timestamp, COUNT(*) as cnt
+                SELECT load_ts, COUNT(*) as cnt
                 FROM {self.bronze_catalog}.{self.schema}.{table}
-                WHERE _load_timestamp IS NOT NULL
-                GROUP BY _load_timestamp
-                ORDER BY _load_timestamp DESC
+                WHERE load_ts IS NOT NULL
+                GROUP BY load_ts
+                ORDER BY load_ts DESC
                 LIMIT 5
             """)
 
             rows = df.collect()
 
             if len(rows) > 0:
-                latest_load = rows[0]["_load_timestamp"]
+                latest_load = rows[0]["load_ts"]
                 total_records = sum(r["cnt"] for r in rows)
                 notes = f"Latest load: {latest_load}, Recent records: {total_records}"
                 return self._create_result(
-                    "PASS", "_load_timestamp exists", "_load_timestamp exists", notes
+                    "PASS", "load_ts exists", "load_ts exists", notes
                 )
             else:
                 return self._create_result(
-                    "FAIL", "_load_timestamp exists", "No records with timestamp", "All records have null _load_timestamp"
+                    "FAIL", "load_ts exists", "No records with timestamp", "All records have null load_ts"
                 )
 
         except Exception as e:
             return self._create_result(
-                "FAIL", "_load_timestamp exists", "Field not found", str(e)
+                "FAIL", "load_ts exists", "Field not found", str(e)
             )
 
     def test_bronze_record_count(self) -> tuple[str, Any, Any, str]:
@@ -146,7 +146,7 @@ class BronzeLayerTests(BaseTest):
         try:
             # Randomly sample 5 records and check key fields
             df = self.spark.sql(f"""
-                SELECT id, phone, enqueue_time, _load_timestamp
+                SELECT id, phone, enqueue_time, load_ts
                 FROM {self.bronze_catalog}.{self.schema}.{table}
                 WHERE id IS NOT NULL
                 LIMIT 5

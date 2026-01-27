@@ -27,7 +27,7 @@ class EndToEndTests(BaseTest):
         try:
             # Check latest load timestamps
             bronze_latest = self.spark.sql(f"""
-                SELECT MAX(_load_timestamp) as latest
+                SELECT MAX(load_ts) as latest
                 FROM {self.bronze_catalog}.{self.schema}.{table}
             """).collect()[0]["latest"]
 
