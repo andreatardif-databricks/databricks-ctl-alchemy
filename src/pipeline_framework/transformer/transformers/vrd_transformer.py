@@ -35,7 +35,7 @@ class VRDTransformer(BaseTransformer):
                           Useful in test environments. Defaults to True.
         """
         self.config = config
-        self.vrd_filters = config.otherproperties.get("vrd_filters", [])
+        self.vrd_filters = config.vrd_filter_config
         self.table = config.table
         self.enable_logging = enable_logging
 
@@ -61,7 +61,6 @@ class VRDTransformer(BaseTransformer):
             for col_name, filter_expr in filter_config.items():
                 if self.enable_logging:
                     logger.info(f"  Column: {col_name}, Expression: {filter_expr}")
-                    pre_count = df.count()
 
                 # Apply filter - remove rows matching the expression
                 # Use ~eval to negate the condition (keep rows that DON'T match)
@@ -69,9 +68,5 @@ class VRDTransformer(BaseTransformer):
                 df = df.filter(
                     ~eval(filter_expr, {"__builtins__": {}}, {"F": F, "df": df})  # noqa: S307
                 )
-
-                if self.enable_logging:
-                    post_count = df.count()
-                    logger.info(f"  Removed rows: {pre_count - post_count}")
 
         return df
