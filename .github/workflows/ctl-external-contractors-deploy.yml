@@ -13,22 +13,22 @@ on:
 jobs:
   publish-public-wheels:
     name: Publish Public Wheels
-    uses: ./.github/workflows/publish-public-wheels.yml
+    uses: ./.github/workflows/publish-public-wheels-v2.yml
     with:
       environment: ctl-external-contractors
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
       project_packages_group: external_contractors_v4c
     secrets: inherit
-  publish-private-wheel:
-    name: Publish Private Wheel
-    uses: ./.github/workflows/publish-private-wheel.yml
-    with:
-      environment: ctl-external-contractors
-      aws_region: us-east-1
-      github_environment: ctl-databricks/ctl-external-contractors
-      project_packages_group: external_contractors_v4c
-    secrets: inherit
+  # publish-private-wheel:
+  #   name: Publish Private Wheel
+  #   uses: ./.github/workflows/publish-private-wheel.yml
+  #   with:
+  #     environment: ctl-external-contractors
+  #     aws_region: us-east-1
+  #     github_environment: ctl-databricks/ctl-external-contractors
+  #     project_packages_group: external_contractors_v4c
+  #   secrets: inherit
   test:
     name: Run Tests
     needs: [publish-public-wheels, publish-private-wheel]
