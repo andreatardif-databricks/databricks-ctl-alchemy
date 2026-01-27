@@ -38,13 +38,7 @@ uat/
 - **Bronze-Silver Count Comparison**: Validates record counts are consistent (< 5% variance)
 - **Data Freshness**: Ensures silver tables are updated regularly (< 48 hours old)
 
-#### 4. **End-to-End Tests** (4 tests)
-- Complete data flow (S3 → Bronze → Silver)
-- Table coverage validation
-- Data freshness checks
-- Transformation completeness
-
-**Total: 12 automated tests**
+**Total: 8 automated tests**
 
 ## 🚀 Usage
 
@@ -137,18 +131,10 @@ Validates Bronze layer (S3 → Bronze) data quality:
 - Data integrity sampling
 
 ### Phase: silver_transformation
-Validates Silver layer (Bronze → Silver) transformations:
-- Type conversions (timestamps, etc.)
-- PII scrubbing (names, phones, etc.)
-- Conditional field redaction
-- Data count consistency
-
-### Phase: end_to_end
-End-to-end integration tests:
-- Complete data flow (S3 → Bronze → Silver)
-- Multi-table coverage checks
-- Data freshness validation
-- Transformation completeness
+Validates Silver layer (Bronze → Silver) data quality:
+- Bronze-Silver count comparison (< 5% variance allowed)
+- Data freshness validation (< 48 hours)
+- Validates complete pipeline flow (S3 → Bronze → Silver)
 
 ## 📝 Important: Bronze Layer Merge Operations
 

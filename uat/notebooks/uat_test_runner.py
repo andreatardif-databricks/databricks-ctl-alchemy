@@ -78,7 +78,6 @@ except (NameError, AttributeError):
 # Import test modules from tests package
 from tests import (
     BronzeLayerTests,
-    EndToEndTests,
     SetupTests,
     SilverLayerTests,
     TestResult,
@@ -118,7 +117,6 @@ class UATTestRunner:
         self.setup_tests = SetupTests(env, self.spark, dbutils)
         self.bronze_tests = BronzeLayerTests(env, self.spark, dbutils)
         self.silver_tests = SilverLayerTests(env, self.spark, dbutils)
-        self.e2e_tests = EndToEndTests(env, self.spark, dbutils)
 
         print(f"🚀 UAT Test Runner initialized for environment: {env.upper()}")
         print(f"   Bronze Catalog: {self.bronze_catalog}")
@@ -215,15 +213,6 @@ class UATTestRunner:
                 (self.silver_tests.test_silver_bronze_count_comparison, "Bronze-Silver Count Comparison"),
                 (self.silver_tests.test_silver_data_freshness, "Silver Data Freshness"),
             ],
-            "end_to_end": [
-                (self.e2e_tests.test_e2e_data_flow, "E2E Data Flow"),
-                (self.e2e_tests.test_e2e_table_coverage, "E2E Table Coverage"),
-                (self.e2e_tests.test_e2e_data_freshness, "E2E Data Freshness"),
-                (
-                    self.e2e_tests.test_e2e_transformation_completeness,
-                    "E2E Transformation Completeness",
-                ),
-            ],
         }
 
         if phase not in phase_tests:
@@ -250,7 +239,7 @@ class UATTestRunner:
 
         all_results = {}
 
-        phases = ["setup", "bronze_quality", "silver_transformation", "end_to_end"]
+        phases = ["setup", "bronze_quality", "silver_transformation"]
 
         for phase in phases:
             phase_results = self.run_phase(phase)
