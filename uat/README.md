@@ -8,16 +8,14 @@ This directory contains the end-to-end UAT (User Acceptance Testing) framework f
 uat/
 ├── README.md                           # This file
 ├── UAT_TEST_PLAN.md                   # Complete UAT test plan document
-├── run_uat_tests_v2.py                # Local execution wrapper script
 └── notebooks/
-    ├── uat_test_runner_v2.py          # Main Databricks notebook test runner
+    ├── uat_test_runner.py             # Main Databricks notebook test runner
     └── tests/                          # Organized test modules
         ├── __init__.py
         ├── base_test.py                # Base test classes and utilities
         ├── setup_tests.py              # Environment setup tests
         ├── bronze_tests.py             # Bronze layer data quality tests
-        ├── silver_tests.py             # Silver layer transformation tests
-        └── e2e_tests.py                # End-to-end integration tests
+        └── silver_tests.py             # Silver layer data quality tests
 ```
 
 ## 🎯 Test Coverage
@@ -42,57 +40,19 @@ uat/
 
 ## 🚀 Usage
 
-### Method 1: Run Directly in Databricks Notebook
+Upload the `notebooks/` folder to your Databricks workspace, then run:
 
-1. Upload `notebooks/uat_test_runner_v2.py` and `notebooks/tests/` to Databricks workspace
-
-2. Create a new notebook and import:
 ```python
-%run /Workspace/uat/notebooks/uat_test_runner_v2
+%run /Workspace/uat/notebooks/uat_test_runner
 
 # Run all tests
 runner = UATTestRunner(env="dev")
 runner.run_all_tests()
 runner.generate_report()
-```
 
-3. View report and results
-
-### Method 2: Use Local Wrapper Script
-
-#### Install Dependencies
-
-```bash
-# Install Databricks CLI
-pip install databricks-cli
-
-# Configure authentication
-databricks configure --token
-```
-
-#### Basic Usage
-
-```bash
-# Run all tests in dev environment
-python uat/run_uat_tests_v2.py --env dev
-
-# Run specific test phase in stg environment
-python uat/run_uat_tests_v2.py --env stg --phase bronze_quality
-
-# Run tests in prod and export results
-python uat/run_uat_tests_v2.py --env prod --export-results
-
-# Use specific Databricks profile
-python uat/run_uat_tests_v2.py --env dev --profile my-profile
-```
-
-#### Use Environment Variables
-
-```bash
-export DATABRICKS_HOST=https://dbc-xxxxx.cloud.databricks.com
-export DATABRICKS_TOKEN=dapi...
-
-python uat/run_uat_tests_v2.py --env dev
+# Or run specific phase
+runner.run_phase("bronze_quality")
+runner.generate_report()
 ```
 
 ## 📊 Test Reports
