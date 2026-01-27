@@ -121,8 +121,6 @@ class UATTestRunner:
         print(f"   Bronze Catalog: {self.bronze_catalog}")
         print(f"   Silver Catalog: {self.silver_catalog}")
 
-    # COMMAND ----------
-
     def _execute_test(self, test_func, test_name: str, phase: str) -> TestResult:
         """
         Execute a single test and capture results
@@ -183,12 +181,6 @@ class UATTestRunner:
             print(f"   ⚠️  {str(e)}")
 
             return test_result
-
-    # COMMAND ----------
-    # MAGIC %md
-    # MAGIC # 2. Test Phase Definitions
-
-    # COMMAND ----------
 
     def run_phase(self, phase: str) -> list[TestResult]:
         """
@@ -274,12 +266,6 @@ class UATTestRunner:
             all_results[phase] = phase_results
 
         return all_results
-
-    # COMMAND ----------
-    # MAGIC %md
-    # MAGIC # 3. Reporting and Export
-
-    # COMMAND ----------
 
     def generate_report(self) -> None:
         """Generate comprehensive test report"""
