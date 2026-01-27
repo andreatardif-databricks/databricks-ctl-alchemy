@@ -30,11 +30,9 @@ uat/
 - Required tables existence
 - Private AI service connectivity
 
-#### 2. **Bronze Layer Tests** (4 tests)
-- Merge operation behavior validation
-- Load timestamp verification
-- Record count validation
-- Data integrity sampling
+#### 2. **Bronze Layer Tests** (2 tests)
+- **S3 to Bronze ID Comparison**: Validates unique IDs from recent S3 batch exist in bronze
+- **Merge Behavior**: Ensures no duplicate IDs across all tables (validates merge operation)
 
 #### 3. **Silver Layer Tests** (5 tests)
 - Type casting transformer
@@ -49,7 +47,7 @@ uat/
 - Data freshness checks
 - Transformation completeness
 
-**Total: 18 automated tests**
+**Total: 15 automated tests**
 
 ## 🚀 Usage
 

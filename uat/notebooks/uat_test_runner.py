@@ -208,10 +208,8 @@ class UATTestRunner:
                 (self.setup_tests.test_privateai_service, "Private AI Service"),
             ],
             "bronze_quality": [
-                (self.bronze_tests.test_bronze_merge_behavior, "Bronze Merge Behavior"),
-                (self.bronze_tests.test_bronze_load_timestamp, "Bronze Load Timestamp"),
-                (self.bronze_tests.test_bronze_record_count, "Bronze Record Count"),
-                (self.bronze_tests.test_bronze_data_integrity, "Bronze Data Integrity"),
+                (self.bronze_tests.test_bronze_s3_to_bronze_id_comparison, "S3 to Bronze ID Comparison"),
+                (self.bronze_tests.test_bronze_merge_behavior, "Bronze Merge Behavior (No Duplicates)"),
             ],
             "silver_transformation": [
                 (self.silver_tests.test_silver_type_cast, "Silver Type Cast"),
