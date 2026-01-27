@@ -6,7 +6,7 @@ from pyspark.sql import Column, DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
-# ----- 1) Standard error schema -----
+# Standard error schema
 ERROR_STRUCT = T.StructType(
     [
         T.StructField("error_code", T.StringType(), False),
@@ -62,7 +62,6 @@ def build_error_dict(
 
 def error_struct_from_dict(err: dict[str, Any]) -> Column:
     """Create a Spark struct literal matching ERROR_STRUCT from a Python dict."""
-    # Be resilient to missing keys (default to empty string)
     return F.struct(
         F.lit(err.get("error_code", "")).alias("error_code"),
         F.lit(err.get("transformer", "")).alias("transformer"),
@@ -93,7 +92,7 @@ def build_error_column(
     )
 
 
-# ----- 3) Error accumulator helper -----
+# Error accumulator helper
 def append_errors(existing: Column, new_errors: Column) -> Column:
     """
     existing: array<ERROR_STRUCT> or null

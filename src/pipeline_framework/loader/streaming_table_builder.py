@@ -8,7 +8,7 @@ import re
 from config.pipeline_config import PipelineConfig
 from pyspark import pipelines as dp
 from pyspark.sql import SparkSession
-from pyspark.sql.functions import col, struct
+from pyspark.sql.functions import col, lit, struct
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
 
@@ -156,40 +156,13 @@ class StreamingTableBuilder:
 
             return df
 
-    # @classmethod
-    # def register_filtered_view(
-    #     cls,
-    #     source_view: str,
-    #     filtered_view_name: str,
-    #     condition: str,
-    # ):
-    #     """
-    #     Register a filtered view that applies a WHERE condition to a source view
-
-    #     Args:
-    #         source_view: Name of the source view/table to filter
-    #         filtered_view_name: Name for the new filtered view
-    #         condition: SQL condition to apply (e.g., "error_details IS NULL")
-    #     """
-
-    #     @dp.view(
-    #         name=filtered_view_name,
-    #     )
-    #     def filtered_view():
-    #         spark = SparkSession.getActiveSession()
-    #         if spark is None:
-    #             spark = SparkSession.builder.getOrCreate()
-
-    #         # Read from source view and apply condition
-    #         return spark.readStream.table(source_view).filter(condition)
-
     @classmethod
     def quarantine_append_flow(
         cls,
         target: str,
-        source: str,  # view/table name OR a SELECT SQL string
+        source: str,  # view/table name
         config: "PipelineConfig",
-        reader: "BaseReader" = None,  # kept for parity; not required if reading from view/sql
+        reader: "BaseReader" = None,
         transformer: "BaseTransformer" = None,
         condition: str | None = None,  # SQL predicate e.g. "error_details IS NULL"
         flow_name: str | None = None,  # optional custom name
@@ -223,28 +196,27 @@ class StreamingTableBuilder:
                 spark = SparkSession.builder.getOrCreate()
 
             src = source.strip()
-            # Treat as SQL if it looks like a SELECT (with or without wrapping parens)
             is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
 
-            # 1) Read from the view/table or run the SQL
             if is_sql:
                 df = spark.sql(src)
             else:
                 # assumes 'source' is a registered view or existing table
-                # Use readStream for streaming views in DLT pipelines
                 try:
                     df = spark.readStream.table(src)
                 except Exception:
                     # Fallback to regular table read if readStream fails
                     df = spark.table(src)
 
-            # 2) Apply transformation if provided
             if transformer:
                 df = transformer.transform()(df)
 
-            # 3) Apply condition (SQL predicate) if provided
             if condition and condition.strip():
                 df = df.filter(condition)
 
-            # 4) Return the dataframe to be appended to 'target'
+            df = df.withColumn(
+                "recovery_status",
+                lit("pending").cast("string"),
+            )
+
             return df
