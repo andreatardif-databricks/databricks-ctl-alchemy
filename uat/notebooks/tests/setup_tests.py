@@ -42,14 +42,15 @@ class SetupTests(BaseTest):
     def test_s3_access(self) -> tuple[str, Any, Any, str]:
         """Test S3 bucket access permissions"""
         try:
-            # Attempt to list S3 files
-            files = dbutils.fs.ls(self.s3_path)
-
-            file_count = len(files)
-            notes = f"Found {file_count} files/folders in S3"
+            # Attempt to read from S3 using Spark
+            # Try to list files in the S3 path
+            df = self.spark.read.format("binaryFile").load(self.s3_path).limit(1)
+            count = df.count()
+            
+            notes = f"Successfully accessed S3 path: {self.s3_path}"
 
             return self._create_result(
-                "PASS", "S3 accessible", f"Found {file_count} items", notes
+                "PASS", "S3 accessible", "Access verified", notes
             )
 
         except Exception as e:
