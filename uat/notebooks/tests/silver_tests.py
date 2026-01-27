@@ -61,7 +61,7 @@ class SilverLayerTests(BaseTest):
                 results.append(f"{table_name}: ERROR - {str(e)[:100]}")
                 failed_tables.append(table_name)
         
-        notes = "; ".join(results)
+        notes = "\n".join(results)
         
         if len(failed_tables) == 0:
             return self._create_result(
@@ -118,7 +118,7 @@ class SilverLayerTests(BaseTest):
                 results.append(f"{table_name}: ERROR - {str(e)[:100]}")
                 stale_tables.append(table_name)
         
-        notes = "; ".join(results)
+        notes = "\n".join(results)
         
         if len(stale_tables) == 0:
             return self._create_result(

@@ -188,7 +188,7 @@ class UATTestRunner:
         Run a specific test phase
 
         Args:
-            phase: Test phase name (setup/bronze_quality/silver_transformation/end_to_end)
+            phase: Test phase name (setup/bronze_quality/silver)
 
         Returns:
             List of TestResult objects
@@ -209,7 +209,7 @@ class UATTestRunner:
                 (self.bronze_tests.test_bronze_s3_to_bronze_id_comparison, "S3 to Bronze ID Comparison"),
                 (self.bronze_tests.test_bronze_merge_behavior, "Bronze Merge Behavior (No Duplicates)"),
             ],
-            "silver_transformation": [
+            "silver": [
                 (self.silver_tests.test_silver_bronze_count_comparison, "Bronze-Silver Count Comparison"),
                 (self.silver_tests.test_silver_data_freshness, "Silver Data Freshness"),
             ],
@@ -239,7 +239,7 @@ class UATTestRunner:
 
         all_results = {}
 
-        phases = ["setup", "bronze_quality", "silver_transformation"]
+        phases = ["setup", "bronze_quality", "silver"]
 
         for phase in phases:
             phase_results = self.run_phase(phase)
