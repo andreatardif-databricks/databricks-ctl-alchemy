@@ -34,19 +34,55 @@ Supported Environments:
 
 # COMMAND ----------
 
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC # 1. Import Dependencies and Initialize
+
+# COMMAND ----------
+
+import os
+import sys
 import traceback
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import lit
 
-# Import test modules
-from tests.base_test import TestResult
-from tests.bronze_tests import BronzeLayerTests
-from tests.e2e_tests import EndToEndTests
-from tests.setup_tests import SetupTests
-from tests.silver_tests import SilverLayerTests
+# Add tests package to Python path for Databricks compatibility
+try:
+    # Try Databricks workspace path first
+    notebook_context = dbutils.notebook.entry_point.getDbutils().notebook().getContext()
+    notebook_path = notebook_context.notebookPath().get()
+    # Get the directory containing the current notebook
+    notebook_dir = str(Path(notebook_path).parent)
+    # Add the notebook directory to sys.path if not already there
+    if notebook_dir not in sys.path:
+        sys.path.insert(0, notebook_dir)
+        print(f"✅ Added Databricks path: {notebook_dir}")
+except (NameError, AttributeError):
+    # Fallback for local development (VS Code, etc.)
+    try:
+        # Use __file__ if available
+        current_dir = str(Path(__file__).parent.absolute())
+    except NameError:
+        # If __file__ is not defined, use current working directory
+        current_dir = os.getcwd()
+
+    if current_dir not in sys.path:
+        sys.path.insert(0, current_dir)
+        print(f"✅ Added local path: {current_dir}")
+
+# Import test modules from tests package
+from tests import (
+    BronzeLayerTests,
+    EndToEndTests,
+    SetupTests,
+    SilverLayerTests,
+    TestResult,
+)
 
 # COMMAND ----------
 

@@ -1,4 +1,3 @@
-# Databricks notebook source
 """
 Base Test Classes and Utilities
 ================================

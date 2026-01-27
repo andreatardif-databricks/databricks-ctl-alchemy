@@ -1,4 +1,3 @@
-# Databricks notebook source
 """
 End-to-End Integration Tests
 =============================

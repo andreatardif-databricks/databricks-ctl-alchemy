@@ -1,4 +1,3 @@
-# Databricks notebook source
 """
 Bronze Layer Tests
 ==================

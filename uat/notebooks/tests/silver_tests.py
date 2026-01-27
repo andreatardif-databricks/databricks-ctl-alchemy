@@ -1,4 +1,3 @@
-# Databricks notebook source
 """
 Silver Layer Tests
 ==================

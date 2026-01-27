@@ -1,4 +1,3 @@
-# Databricks notebook source
 """
 Setup and Environment Tests
 ============================
