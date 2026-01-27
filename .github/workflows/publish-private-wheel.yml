@@ -54,6 +54,8 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    env:
+      DATABRICKS_AUTH_TYPE: pat
 
     steps:
       - name: Checkout
