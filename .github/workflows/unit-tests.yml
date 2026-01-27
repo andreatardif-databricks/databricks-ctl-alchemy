@@ -73,9 +73,8 @@ jobs:
       - name: Get Databricks credentials from Secrets Manager
         id: get-databricks-creds
         run: |
-          # echo "Secret ID - ${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" >> $GITHUB_ENV
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
-            --secret-id "ctl-external-contractors-us-east-1/ctl-external-contractors-us-east-1-github-actions/credentials" \
+            --secret-id "${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" \
             --query SecretString \
             --output text)
 
@@ -96,37 +95,37 @@ jobs:
       - name: Setup Databricks CLI (for SP auth only)
         uses: databricks/setup-cli@main
 
-      - name: Use Databricks Service Principal if provided
-        env:
-          SP_CLIENT_ID_FROM_GH: ${{ secrets.DATABRICKS_SP_CLIENT_ID }}
-          SP_CLIENT_SECRET_FROM_GH: ${{ secrets.DATABRICKS_SP_CLIENT_SECRET }}
-          ENV_NAME: ${{ inputs.environment }}
-        run: |
-          set -euo pipefail
-          SP_ID="${SP_CLIENT_ID:-${SP_CLIENT_ID_FROM_GH:-}}"
-          SP_SECRET="${SP_CLIENT_SECRET:-${SP_CLIENT_SECRET_FROM_GH:-}}"
-          if [ -z "${SP_ID}" ] || [ -z "${SP_SECRET}" ]; then
-            if [ "${ENV_NAME}" = "ctl-external-contractors" ]; then
-              echo "Service Principal secrets are required for ${ENV_NAME}. Provide DATABRICKS_SP_CLIENT_ID/SECRET in GitHub env or client_id/client_secret in the AWS secret JSON." >&2
-              exit 1
-            fi
-            echo "SP secrets not provided; continuing with PAT-based auth"
-            exit 0
-          fi
-          PROFILE=gha-sp
-          if [ -z "${DATABRICKS_HOST:-}" ]; then
-            echo "DATABRICKS_HOST is not set; cannot configure SP auth" >&2
-            exit 1
-          fi
-          databricks auth login \
-            --host "$DATABRICKS_HOST" \
-            --client-id "$SP_ID" \
-            --client-secret "$SP_SECRET" \
-            --profile "$PROFILE"
-          echo "DATABRICKS_CONFIG_PROFILE=$PROFILE" >> $GITHUB_ENV
-          # Ensure tests use profile path in conftest
-          echo "DATABRICKS_TOKEN=" >> $GITHUB_ENV
-          # minimal output; skip identity echo
+      # - name: Use Databricks Service Principal if provided
+      #   env:
+      #     SP_CLIENT_ID_FROM_GH: ${{ secrets.DATABRICKS_SP_CLIENT_ID }}
+      #     SP_CLIENT_SECRET_FROM_GH: ${{ secrets.DATABRICKS_SP_CLIENT_SECRET }}
+      #     ENV_NAME: ${{ inputs.environment }}
+      #   run: |
+      #     set -euo pipefail
+      #     SP_ID="${SP_CLIENT_ID:-${SP_CLIENT_ID_FROM_GH:-}}"
+      #     SP_SECRET="${SP_CLIENT_SECRET:-${SP_CLIENT_SECRET_FROM_GH:-}}"
+      #     if [ -z "${SP_ID}" ] || [ -z "${SP_SECRET}" ]; then
+      #       if [ "${ENV_NAME}" = "ctl-external-contractors" ]; then
+      #         echo "Service Principal secrets are required for ${ENV_NAME}. Provide DATABRICKS_SP_CLIENT_ID/SECRET in GitHub env or client_id/client_secret in the AWS secret JSON." >&2
+      #         exit 1
+      #       fi
+      #       echo "SP secrets not provided; continuing with PAT-based auth"
+      #       exit 0
+      #     fi
+      #     PROFILE=gha-sp
+      #     if [ -z "${DATABRICKS_HOST:-}" ]; then
+      #       echo "DATABRICKS_HOST is not set; cannot configure SP auth" >&2
+      #       exit 1
+      #     fi
+      #     databricks auth login \
+      #       --host "$DATABRICKS_HOST" \
+      #       --client-id "$SP_ID" \
+      #       --client-secret "$SP_SECRET" \
+      #       --profile "$PROFILE"
+      #     echo "DATABRICKS_CONFIG_PROFILE=$PROFILE" >> $GITHUB_ENV
+      #     # Ensure tests use profile path in conftest
+      #     echo "DATABRICKS_TOKEN=" >> $GITHUB_ENV
+      #     # minimal output; skip identity echo
 
       - name: Run tests with coverage
         env:
