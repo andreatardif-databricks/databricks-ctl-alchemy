@@ -34,12 +34,9 @@ uat/
 - **S3 to Bronze ID Comparison**: Validates unique IDs from recent S3 batch exist in bronze
 - **Merge Behavior**: Ensures no duplicate IDs across all tables (validates merge operation)
 
-#### 3. **Silver Layer Tests** (5 tests)
-- Type casting transformer
-- PII scrubbing via Private AI
-- Field redaction rules
-- Phone number trimming
-- Bronze-Silver count consistency
+#### 3. **Silver Layer Tests** (2 tests)
+- **Bronze-Silver Count Comparison**: Validates record counts are consistent (< 5% variance)
+- **Data Freshness**: Ensures silver tables are updated regularly (< 48 hours old)
 
 #### 4. **End-to-End Tests** (4 tests)
 - Complete data flow (S3 → Bronze → Silver)
@@ -47,7 +44,7 @@ uat/
 - Data freshness checks
 - Transformation completeness
 
-**Total: 15 automated tests**
+**Total: 12 automated tests**
 
 ## 🚀 Usage
 

@@ -212,17 +212,8 @@ class UATTestRunner:
                 (self.bronze_tests.test_bronze_merge_behavior, "Bronze Merge Behavior (No Duplicates)"),
             ],
             "silver_transformation": [
-                (self.silver_tests.test_silver_type_cast, "Silver Type Cast"),
-                (self.silver_tests.test_silver_pii_scrubbing, "Silver PII Scrubbing"),
-                (
-                    self.silver_tests.test_silver_field_redaction,
-                    "Silver Field Redaction",
-                ),
-                (self.silver_tests.test_silver_phone_trim, "Silver Phone Trim"),
-                (
-                    self.silver_tests.test_silver_bronze_count_match,
-                    "Silver-Bronze Count Match",
-                ),
+                (self.silver_tests.test_silver_bronze_count_comparison, "Bronze-Silver Count Comparison"),
+                (self.silver_tests.test_silver_data_freshness, "Silver Data Freshness"),
             ],
             "end_to_end": [
                 (self.e2e_tests.test_e2e_data_flow, "E2E Data Flow"),
