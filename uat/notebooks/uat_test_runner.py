@@ -318,7 +318,7 @@ class UATTestRunner:
 
                 print(f"   {status_icon} {result.test_name}")
 
-                if result.status == "FAIL" and result.notes:
+                if result.status in ("FAIL", "ERROR") and result.notes:
                     print(f"      ⚠️  {result.notes}")
 
             print()
