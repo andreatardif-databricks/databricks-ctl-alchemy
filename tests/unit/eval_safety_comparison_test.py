@@ -65,8 +65,9 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
         table="test_table",
         schema="test_schema",
         primary_keys=["user_id"],
-        otherproperties={"vrd_filters": filter_config},
     )
+    # Set vrd filters on the PipelineConfig directly
+    config.vrd_filter_config = filter_config
     transformer = VRDTransformer(config)
     result_df = transformer._transform(df)
 
@@ -81,8 +82,8 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
         table="test_table",
         schema="test_schema",
         primary_keys=["user_id"],
-        otherproperties={"vrd_filters": dangerous_filter_config},
     )
+    dangerous_config.vrd_filter_config = dangerous_filter_config
     dangerous_transformer = VRDTransformer(dangerous_config)
 
     with pytest.raises(NameError):
