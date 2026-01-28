@@ -19,6 +19,26 @@ uv run pytest tests/unit -v -n auto
 uv run pytest tests/unit --cov=src --cov-report=term-missing
 ```
 
+#### Workspace Configuration
+
+Tests automatically detect the correct Databricks workspace for volume paths. The workspace is determined by:
+
+1. **DATABRICKS_WORKSPACE** environment variable (explicit override)
+2. **DATABRICKS_CONFIG_PROFILE** environment variable (e.g., `ctl-dev` → `dev`)
+3. Default to `dev` workspace
+
+Example:
+```bash
+# Run tests in dev workspace (default)
+DATABRICKS_CONFIG_PROFILE=ctl-dev uv run pytest tests/unit
+
+# Run tests in external contractors workspace
+DATABRICKS_CONFIG_PROFILE=ctl-external-contractors uv run pytest tests/unit
+
+# Explicit workspace override
+DATABRICKS_WORKSPACE=custom_workspace uv run pytest tests/unit
+```
+
 ### Pre-commit Hooks
 
 Tests run automatically on `git push` via pre-commit:

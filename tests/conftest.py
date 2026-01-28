@@ -13,13 +13,44 @@ except ImportError as err:
         "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
     ) from err
 
+
+def _get_workspace_name() -> str:
+    """Dynamically determine the workspace name for volume paths.
+
+    Returns workspace name (e.g., 'dev', 'external_contractors_v4c') based on:
+    1. DATABRICKS_WORKSPACE environment variable (explicit override)
+    2. DATABRICKS_CONFIG_PROFILE environment variable (e.g., 'ctl-dev' -> 'dev')
+    3. Default to 'dev'
+    """
+    # Explicit workspace override
+    workspace = os.getenv("DATABRICKS_WORKSPACE")
+    if workspace:
+        return workspace
+
+    # Derive from profile name
+    profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
+    if profile:
+        # Remove 'ctl-' prefix if present
+        if profile.startswith("ctl-"):
+            workspace = profile[4:]  # Remove 'ctl-' prefix
+            # Map common profile names to workspace names
+            if workspace == "external-contractors":
+                return "external_contractors_v4c"
+            return workspace.replace("-", "_")
+
+    # Default to dev workspace
+    return "dev"
+
+
 custom_libraries = ["phonenumbers"]
 # These are the libraries which are to be installed on the remote cluster.
 # "Enhanced Python UDFs in Unity Catalog" feature enablement is required.
 # This allows Python UDFs to incorporate custom libraries beyond the base environment, unit tests can now be executed directly on serverless compute.
 
+# Dynamically construct the project packages path based on workspace
+workspace_name = _get_workspace_name()
 project_packages = [
-    "/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    f"/Volumes/ctl_{workspace_name}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
 ]
 
 
