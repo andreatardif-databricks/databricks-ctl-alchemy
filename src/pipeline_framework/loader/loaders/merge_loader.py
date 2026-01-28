@@ -27,7 +27,7 @@ class MergeLoader(BaseLoader):
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
-        # Construct clean view names (underscored for TEMP VIEW compatibility)
+        # Construct clean view name once
         view_name = f"{self.config.table}_view"
         if self.config.catalog and self.config.schema:
             full_view_name = (
@@ -38,15 +38,15 @@ class MergeLoader(BaseLoader):
         else:
             full_view_name = view_name.replace(".", "_")
 
-        # 1) Register streaming table
+        # First register the streaming table
         StreamingTableBuilder.register_streaming_table(self.config)
 
-        # 2) Register clean view
+        # Then register a view with the processed data
         StreamingTableBuilder.register_view(
             self.config, reader, transformer, full_view_name
         )
 
-        # 3) Build target table names
+        # Construct target table name
         target_q_table = None
         if self.config.catalog and self.config.schema:
             target_table = (
@@ -57,8 +57,8 @@ class MergeLoader(BaseLoader):
             target_table = self.config.table
             target_q_table = f"{self.config.table}_quarantine"
 
-        # 4) Register CDC flows
-
+        # Finally register CDC flow for merging/updating data
+        # The view serves as the source for the CDC flow
         StreamingTableBuilder.register_cdc_flow(
             target=target_table,
             source=full_view_name,

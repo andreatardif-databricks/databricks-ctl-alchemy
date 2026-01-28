@@ -113,12 +113,9 @@ class FieldRedactionTransformer(BaseTransformer):
                             ),
                         )
                     except Exception as e:
-                        # ---------------------------------------------------------
-                        # LOGIC REPLICATION: build_error_dict -> error_details
-                        # ---------------------------------------------------------
                         logger.error(f"Config error for {col_name}: {e}")
 
-                        # 1. Build the error dictionary using your helper
+                        # Build the error dictionary using your helper
 
                         err_col = build_error_column(
                             error_code="REDACTION_CONFIG_ERROR",
@@ -128,9 +125,7 @@ class FieldRedactionTransformer(BaseTransformer):
                             exception=e,
                         )
 
-                        # 3. Append to error_details column
-                        # We wrap error_map_col in F.array() because append_errors
-                        # usually expects a List of errors (matches TrimPhone logic: "errors": [err])
+                        # Append to error_details column
                         df = df.withColumn(
                             "error_details",
                             append_errors(F.col("error_details"), F.array(err_col)),
