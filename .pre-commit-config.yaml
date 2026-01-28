@@ -31,6 +31,10 @@ repos:
       - id: uv-sync
   - repo: local
     hooks:
+    # Pytest runs on pre-push (not pre-commit) to balance quality with developer experience.
+    # This takes ~3 minutes due to Databricks Spark session initialization.
+    # For rapid iteration, you can skip with: SKIP=pytest git push
+    # See docs/pytest-performance-faq.md for details.
     - id: pytest
       stages: [pre-push]
       name: pytest
