@@ -18,14 +18,14 @@ jobs:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-prod
     secrets: inherit
 
   deploy-ctl-prod:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-prod' }}
+      environment: ctl-prod
       dab_target: prod
       aws_region: us-east-1
       git_ref: ${{ inputs.version || github.event.release.tag_name }}

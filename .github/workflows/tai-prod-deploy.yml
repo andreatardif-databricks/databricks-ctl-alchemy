@@ -9,23 +9,20 @@ on:
         description: 'Version tag to deploy (e.g., v1.0.0)'
         required: false
         type: string
-
-env:
-  TARGET_ENVIRONMENT: tai-prod
-
+        
 jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: tai-prod
     secrets: inherit
 
   deploy-tai-prod:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ${{ vars.TARGET_ENVIRONMENT || 'tai-prod' }}
+      environment: tai-prod
       dab_target: prod
       aws_region: eu-west-1
       git_ref: ${{ inputs.version || github.event.release.tag_name }}

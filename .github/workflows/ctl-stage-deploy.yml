@@ -5,22 +5,19 @@ on:
     types: [published]          # Trigger when a GitHub Release is published from dev
   workflow_dispatch:             # Allow manual deployment
 
-env:
-  TARGET_ENVIRONMENT: ctl-stage
-
 jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-stage
     secrets: inherit
 
   deploy-stage:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-stage
       dab_target: stage
       aws_region: us-east-1
       git_ref: ${{ github.event.release.tag_name || github.ref }}

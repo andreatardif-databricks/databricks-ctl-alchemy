@@ -17,14 +17,14 @@ jobs:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-external-contractors
     secrets: inherit
 
   deploy-external-contractors:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-external-contractors
       dab_target: external_contractors_v4c
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors

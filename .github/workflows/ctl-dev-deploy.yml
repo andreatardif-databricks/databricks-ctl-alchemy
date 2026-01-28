@@ -17,14 +17,14 @@ jobs:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-dev
     secrets: inherit
 
   deploy-dev:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ${{ env.TARGET_ENVIRONMENT }}
+      environment: ctl-dev
       dab_target: dev
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-dev
