@@ -73,8 +73,8 @@ class TestWorkspaceNameResolution:
             {"DATABRICKS_CONFIG_PROFILE": "my-custom-profile"},
             clear=True,
         ):
-            # Should return as-is with hyphens replaced by underscores
-            assert _get_workspace_name() == "my-custom-profile"
+            # Should return with hyphens replaced by underscores
+            assert _get_workspace_name() == "my_custom_profile"
 
     def test_default_to_dev(self):
         """Test default workspace is 'dev' when no env vars are set."""

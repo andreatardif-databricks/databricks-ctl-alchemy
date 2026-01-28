@@ -37,6 +37,8 @@ def _get_workspace_name() -> str:
             if workspace == "external-contractors":
                 return "external_contractors_v4c"
             return workspace.replace("-", "_")
+        # For profiles without 'ctl-' prefix, replace hyphens with underscores
+        return profile.replace("-", "_")
 
     # Default to dev workspace
     return "dev"
