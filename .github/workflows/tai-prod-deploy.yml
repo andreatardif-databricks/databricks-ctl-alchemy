@@ -10,19 +10,22 @@ on:
         required: false
         type: string
 
+env:
+  TARGET_ENVIRONMENT: tai-prod
+
 jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      test_environment: prod
+      environment: ${{ vars.TARGET_ENVIRONMENT || 'tai-prod' }}
     secrets: inherit
 
   deploy-tai-prod:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: tai-prod
+      environment: ${{ vars.TARGET_ENVIRONMENT || 'tai-prod' }}
       dab_target: prod
       aws_region: eu-west-1
       git_ref: ${{ inputs.version || github.event.release.tag_name }}

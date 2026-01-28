@@ -9,19 +9,22 @@ on:
       - dev                      # Validate for PRs to dev
   workflow_dispatch:             # Allow manual deployment
 
+env:
+  TARGET_ENVIRONMENT: ctl-dev
+
 jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      test_environment: dev
+      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-dev' }}
     secrets: inherit
 
   deploy-dev:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ctl-dev
+      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-dev' }}
       dab_target: dev
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-dev

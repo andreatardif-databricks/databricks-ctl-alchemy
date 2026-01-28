@@ -10,19 +10,22 @@ on:
         required: false
         type: string
 
+env:
+  TARGET_ENVIRONMENT: ctl-prod
+
 jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      test_environment: prod
+      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-prod' }}
     secrets: inherit
 
   deploy-ctl-prod:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ctl-prod
+      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-prod' }}
       dab_target: prod
       aws_region: us-east-1
       git_ref: ${{ inputs.version || github.event.release.tag_name }}
