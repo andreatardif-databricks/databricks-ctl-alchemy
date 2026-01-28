@@ -23,11 +23,17 @@ uv run pytest tests/unit --cov=src --cov-report=term-missing
 
 Tests automatically detect the correct Databricks workspace for volume paths. The workspace is determined by:
 
-1. **DATABRICKS_WORKSPACE** environment variable (explicit override)
-2. **DATABRICKS_CONFIG_PROFILE** environment variable (e.g., `ctl-dev` → `dev`)
+1. **DATABRICKS_WORKSPACE** environment variable (set by CI/CD or explicit override)
+2. **DATABRICKS_CONFIG_PROFILE** environment variable (for local development, e.g., `ctl-dev` → `dev`)
 3. Default to `dev` workspace
 
-Example:
+**In CI/CD:** The GitHub Actions workflows automatically pass the correct workspace based on the deployment target:
+- `ctl-dev-deploy.yml` → `dev` workspace
+- `ctl-external-contractors-deploy.yml` → `external_contractors_v4c` workspace
+- `ctl-stage-deploy.yml` → `stage` workspace
+- `ctl-prod-deploy.yml` → `prod` workspace
+
+**For local development:**
 ```bash
 # Run tests in dev workspace (default)
 DATABRICKS_CONFIG_PROFILE=ctl-dev uv run pytest tests/unit
