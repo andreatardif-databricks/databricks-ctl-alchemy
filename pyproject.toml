@@ -32,6 +32,29 @@ dev = [
     "jsonschema"
 ]
 
+external_contractors_v4c = [
+    "pytest",
+    "pytest-cov",
+    "phonenumbers",
+    "pycryptodome",
+    "phonenumbers",
+    "pytest-xdist>=3.5.0",  # Parallel test execution
+    # Code completion support for Lakeflow Declarative Pipelines, also install databricks-connect
+    "databricks-dlt",
+    # databricks-connect can be used to run parts of this project locally.
+    # Note that for local development, you should use a version that is not newer
+    # than the remote cluster or serverless compute you connect to.
+    # See also https://docs.databricks.com/dev-tools/databricks-connect.html.
+    "databricks-connect==17.*",
+    "ipython>=8.37.0",
+    "ipykernel>=7.0.1",
+    "databricks-sdk>=0.68.0",
+    "chispa>=0.11.1",
+    "pre-commit>=4.3.0",
+    "ruff>=0.14.2",
+    "jsonschema"
+]
+
 [tool.pytest.ini_options]
 pythonpath = "src"
 testpaths = [
