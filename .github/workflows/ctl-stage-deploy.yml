@@ -13,14 +13,14 @@ jobs:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
     with:
-      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-stage' }}
+      environment: ${{ env.TARGET_ENVIRONMENT }}
     secrets: inherit
 
   deploy-stage:
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
-      environment: ${{ vars.TARGET_ENVIRONMENT || 'ctl-stage' }}
+      environment: ${{ env.TARGET_ENVIRONMENT }}
       dab_target: stage
       aws_region: us-east-1
       git_ref: ${{ github.event.release.tag_name || github.ref }}
