@@ -31,6 +31,24 @@ uv run pre-commit install --install-hooks
 uv run pre-commit run --all-files
 ```
 
+#### ⚡ Performance Note
+
+The pre-push pytest hook takes **2-3 minutes** to run because it initializes a remote Databricks Spark session. This is intentional to ensure tests run against production-like infrastructure.
+
+**For rapid iteration during development:**
+
+```bash
+# Skip pytest during push (useful for WIP commits)
+SKIP=pytest git push
+
+# Or bypass all pre-commit hooks
+git push --no-verify
+```
+
+**Note:** CI will still run all tests. These options are for local development convenience only.
+
+**Why does it take 3 minutes?** See [PYTEST_PERFORMANCE_ANALYSIS.md](PYTEST_PERFORMANCE_ANALYSIS.md) for detailed performance analysis and recommendations.
+
 ### CI/CD Integration
 
 Tests run automatically in GitHub Actions:
