@@ -53,9 +53,7 @@ class SetupTests(BaseTest):
             )
 
         except Exception as e:
-            return self._create_result(
-                "FAIL", "S3 accessible", "Access denied", str(e)
-            )
+            return self._create_result("FAIL", "S3 accessible", "Access denied", str(e))
 
     def test_tables_exist(self) -> tuple[str, Any, Any, str]:
         """Test that required tables exist in both layers"""
@@ -66,17 +64,19 @@ class SetupTests(BaseTest):
 
         for table in required_tables:
             try:
-                self.spark.sql(
-                    f"SELECT 1 FROM {self.bronze_catalog}.{self.schema}.{table} LIMIT 1"
+                query = (
+                    f"SELECT 1 FROM {self.bronze_catalog}.{self.schema}.{table} LIMIT 1"  # noqa: S608
                 )
-            except:
+                self.spark.sql(query)
+            except Exception:
                 bronze_missing.append(table)
 
             try:
-                self.spark.sql(
-                    f"SELECT 1 FROM {self.silver_catalog}.{self.schema}.{table} LIMIT 1"
+                query = (
+                    f"SELECT 1 FROM {self.silver_catalog}.{self.schema}.{table} LIMIT 1"  # noqa: S608
                 )
-            except:
+                self.spark.sql(query)
+            except Exception:
                 silver_missing.append(table)
 
         if not bronze_missing and not silver_missing:
@@ -88,7 +88,9 @@ class SetupTests(BaseTest):
             notes = (
                 f"Bronze missing: {bronze_missing}, Silver missing: {silver_missing}"
             )
-            return self._create_result("FAIL", "All tables exist", "Missing tables", notes)
+            return self._create_result(
+                "FAIL", "All tables exist", "Missing tables", notes
+            )
 
     def test_privateai_service(self) -> tuple[str, Any, Any, str]:
         """Test Private AI service connectivity"""
@@ -112,7 +114,10 @@ class SetupTests(BaseTest):
                 )
             else:
                 return self._create_result(
-                    "FAIL", "Status 200", f"Status: {response.status_code}", f"Unexpected status code: {response.status_code}"
+                    "FAIL",
+                    "Status 200",
+                    f"Status: {response.status_code}",
+                    f"Unexpected status code: {response.status_code}",
                 )
 
         except Exception as e:

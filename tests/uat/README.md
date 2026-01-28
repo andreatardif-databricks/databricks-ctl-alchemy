@@ -43,7 +43,7 @@ uat/
 Upload the `notebooks/` folder to your Databricks workspace, then run:
 
 ```python
-%run /Workspace/uat/notebooks/uat_test_runner
+%run /Workspace/uat/notebooks/uat_test_runner_test
 
 # Run all tests
 runner = UATTestRunner(env="dev")

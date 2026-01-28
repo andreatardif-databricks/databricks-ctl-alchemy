@@ -114,9 +114,9 @@ class UATTestRunner:
         self.s3_path = "s3://redpanda-ingest-raw/public/"
 
         # Initialize test categories
-        self.setup_tests = SetupTests(env, self.spark, dbutils)
-        self.bronze_tests = BronzeLayerTests(env, self.spark, dbutils)
-        self.silver_tests = SilverLayerTests(env, self.spark, dbutils)
+        self.setup_tests = SetupTests(env, self.spark, dbutils)  # noqa: F821
+        self.bronze_tests = BronzeLayerTests(env, self.spark, dbutils)  # noqa: F821
+        self.silver_tests = SilverLayerTests(env, self.spark, dbutils)  # noqa: F821
 
         print(f"🚀 UAT Test Runner initialized for environment: {env.upper()}")
         print(f"   Bronze Catalog: {self.bronze_catalog}")
@@ -163,7 +163,7 @@ class UATTestRunner:
             print(f"{status_icon} {test_name}: {status} ({execution_time:.2f}s)")
             if notes:
                 # Handle multi-line notes with proper indentation
-                note_lines = notes.split('\n')
+                note_lines = notes.split("\n")
                 for i, line in enumerate(note_lines):
                     if i == 0:
                         print(f"   📝 {line}")
@@ -212,11 +212,20 @@ class UATTestRunner:
                 (self.setup_tests.test_privateai_service, "Private AI Service"),
             ],
             "bronze_quality": [
-                (self.bronze_tests.test_bronze_s3_to_bronze_id_comparison, "S3 to Bronze ID Comparison"),
-                (self.bronze_tests.test_bronze_merge_behavior, "Bronze Merge Behavior (No Duplicates)"),
+                (
+                    self.bronze_tests.test_bronze_s3_to_bronze_id_comparison,
+                    "S3 to Bronze ID Comparison",
+                ),
+                (
+                    self.bronze_tests.test_bronze_merge_behavior,
+                    "Bronze Merge Behavior (No Duplicates)",
+                ),
             ],
             "silver": [
-                (self.silver_tests.test_silver_bronze_count_comparison, "Bronze-Silver Count Comparison"),
+                (
+                    self.silver_tests.test_silver_bronze_count_comparison,
+                    "Bronze-Silver Count Comparison",
+                ),
                 (self.silver_tests.test_silver_data_freshness, "Silver Data Freshness"),
             ],
         }
