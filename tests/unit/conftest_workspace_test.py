@@ -93,7 +93,11 @@ class TestWorkspaceNameResolution:
             assert workspace == "external_contractors_v4c"
 
     def test_volume_path_construction_dev(self):
-        """Test that volume path is correctly constructed for dev workspace."""
+        """Test that volume path is correctly constructed for dev workspace.
+
+        This integration test verifies that the workspace name resolves correctly
+        and produces the expected volume path format used in conftest.py.
+        """
         with patch.dict(
             os.environ,
             {"DATABRICKS_CONFIG_PROFILE": "ctl-dev"},
@@ -107,7 +111,11 @@ class TestWorkspaceNameResolution:
             )
 
     def test_volume_path_construction_external_contractors(self):
-        """Test that volume path is correctly constructed for external contractors workspace."""
+        """Test that volume path is correctly constructed for external contractors workspace.
+
+        This integration test verifies that the workspace name resolves correctly
+        and produces the expected volume path format used in conftest.py.
+        """
         with patch.dict(
             os.environ,
             {"DATABRICKS_CONFIG_PROFILE": "ctl-external-contractors"},
