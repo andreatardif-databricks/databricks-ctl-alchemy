@@ -26,6 +26,7 @@ on:
 
 env:
   AWS_REGION: us-east-1
+  TEST_ENVIRONMENT: ctl-dev
 
 jobs:
   test:
@@ -64,7 +65,7 @@ jobs:
         id: get-databricks-creds
         run: |
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
-            --secret-id "ctl-dev-us-east-1/ctl-dev-us-east-1-github-actions/credentials" \
+            --secret-id "${{ env.TEST_ENVIRONMENT }}-${{ env.AWS_REGION }}/${{ env.TEST_ENVIRONMENT }}-${{ env.AWS_REGION }}-github-actions/credentials" \
             --query SecretString \
             --output text)
 
