@@ -14,34 +14,48 @@ except ImportError as err:
     ) from err
 
 
-def _get_workspace_name() -> str:
-    """Dynamically determine the workspace name for volume paths.
+def _get_catalog_and_env() -> tuple[str, str]:
+    """Parse environment into (catalog_prefix, bundle_env) for Volume paths.
 
-    Returns workspace name (e.g., 'dev', 'external_contractors_v4c') based on:
-    1. DATABRICKS_WORKSPACE environment variable (explicit override)
-    2. DATABRICKS_CONFIG_PROFILE environment variable (e.g., 'ctl-dev' -> 'dev')
-    3. Default to 'dev'
+    Parses {client}-{env} pattern from environment variables to construct
+    Volume paths like: /Volumes/{catalog_prefix}_{bundle_env}_silver/...
+
+    Examples:
+    - ctl-dev -> (ctl, dev)
+    - ctl-prod -> (ctl, prod)
+    - ctl-stage -> (ctl, stg)
+    - ctl-external-contractors -> (ctl, external_contractors_v4c)
+    - tai-prod -> (tai, prod)
+
+    Resolution order:
+    1. DATABRICKS_WORKSPACE environment variable
+    2. DATABRICKS_CONFIG_PROFILE environment variable
+    3. Default to (ctl, dev)
     """
-    # Explicit workspace override
-    workspace = os.getenv("DATABRICKS_WORKSPACE")
-    if workspace:
-        return workspace
+    # Special mappings where env name != bundle_env
+    ENV_MAPPINGS = {
+        "external-contractors": "external_contractors_v4c",
+        "stage": "stg",
+    }
 
-    # Derive from profile name
-    profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
-    if profile:
-        # Remove 'ctl-' prefix if present
-        if profile.startswith("ctl-"):
-            workspace = profile[4:]  # Remove 'ctl-' prefix
-            # Map common profile names to workspace names
-            if workspace == "external-contractors":
-                return "external_contractors_v4c"
-            return workspace.replace("-", "_")
-        # For profiles without 'ctl-' prefix, replace hyphens with underscores
-        return profile.replace("-", "_")
+    env_name = (
+        os.getenv("DATABRICKS_WORKSPACE")
+        or os.getenv("DATABRICKS_CONFIG_PROFILE")
+        or "ctl-dev"
+    )
 
-    # Default to dev workspace
-    return "dev"
+    # Parse {client}-{env} pattern
+    if "-" in env_name:
+        parts = env_name.split("-", 1)  # Split on first hyphen only
+        catalog_prefix = parts[0]
+        env_part = parts[1]
+
+        # Apply special mappings, otherwise convert hyphens to underscores
+        bundle_env = ENV_MAPPINGS.get(env_part, env_part.replace("-", "_"))
+        return (catalog_prefix, bundle_env)
+
+    # Fallback for values without hyphen (assume it's already a bundle_env)
+    return ("ctl", env_name.replace("-", "_"))
 
 
 custom_libraries = ["phonenumbers"]
@@ -50,9 +64,9 @@ custom_libraries = ["phonenumbers"]
 # This allows Python UDFs to incorporate custom libraries beyond the base environment, unit tests can now be executed directly on serverless compute.
 
 # Dynamically construct the project packages path based on workspace
-workspace_name = _get_workspace_name()
+catalog_prefix, bundle_env = _get_catalog_and_env()
 project_packages = [
-    f"/Volumes/ctl_{workspace_name}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    f"/Volumes/{catalog_prefix}_{bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
 ]
 
 
