@@ -13,6 +13,8 @@ jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
+    with:
+      test_environment: dev
     secrets: inherit
 
   deploy-dev:
