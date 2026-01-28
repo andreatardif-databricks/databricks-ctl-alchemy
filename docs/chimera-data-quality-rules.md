@@ -100,7 +100,6 @@ Follow-up prompt configurations - templates/settings for follow-up messages
 - `created_at`: must be valid timestamp (Critical)
 - `updated_at`: must be valid timestamp (Critical)
 - `consented`: must not be NULL (Critical)
-- `language`: alert if new values appear, currently only 'en' (Warning)
 
 ---
 
@@ -137,8 +136,7 @@ Primary follow-up records - main table for follow-up conversations
 - `scheduled_for`: must not be NULL, must be valid timestamp (Critical)
 - `created_at`: must be valid timestamp (Critical)
 - `updated_at`: must be valid timestamp (Critical)
-- `scheduled_for`: alert if in past and status="pending" (Warning)
-- `scheduled_for`: alert if > 7 days from created_at (Warning)
+- `scheduled_for`: alert if status="pending" and if > 7 days from created_at (Warning)
 
 ---
 
