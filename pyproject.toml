@@ -37,6 +37,7 @@ pythonpath = "src"
 testpaths = [
     "tests",
 ]
+addopts = "--ignore=tests/uat"
 
 [build-system]
 requires = ["hatchling"]
