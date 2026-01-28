@@ -8,7 +8,7 @@ from pyspark.sql import SparkSession
 from utils.secret_manager import get_secret_from_databricks_secret_manager
 
 spark = SparkSession.builder.getOrCreate()
-env = spark.conf.get("env", "dev")
+env = spark.conf.get("env", "dev")  # noqa: S106
 
 DD_API_KEY = get_secret_from_databricks_secret_manager(
     secret_scope="datadog",  # noqa: S106
