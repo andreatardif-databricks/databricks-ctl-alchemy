@@ -14,7 +14,12 @@ src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 if src_path not in sys.path:
     sys.path.insert(0, src_path)
 
-from utils.exception_handler import append_errors, ensure_error_column  # noqa: E402
+from utils.exception_handler import (  # noqa: E402
+    append_errors,
+    build_error_dict,
+    ensure_error_column,
+    result_struct,
+)
 
 # sys.path.append(os.path.abspath(".."))
 # from utils.exception_handler import flag_invalid_record
@@ -77,7 +82,7 @@ class TrimPhoneTransformer(BaseTransformer):
         )
         if worker_src_path not in sys.path:
             sys.path.insert(0, worker_src_path)
-        from utils.exception_handler import result_struct
+        # from utils.exception_handler import result_struct
 
         # geocode UDF
         def geocode_phone(value: str):
@@ -87,7 +92,7 @@ class TrimPhoneTransformer(BaseTransformer):
             if worker_src_path not in sys.path:
                 sys.path.insert(0, worker_src_path)
 
-            from utils.exception_handler import build_error_dict
+            # from utils.exception_handler import build_error_dict
 
             try:
                 if not value:

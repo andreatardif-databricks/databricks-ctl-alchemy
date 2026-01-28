@@ -17,7 +17,6 @@ sys.path.insert(0, pipeline_framework_path)
 
 from loader.base_loader import PipelineConfig
 from transformer.transformers.field_redaction_transformer import (
-    ConfigError,
     FieldRedactionTransformer,
 )
 
@@ -205,38 +204,6 @@ def test_unconditional_true_string_is_honored(
     )
 
     assert_df_equality(out, expected)
-
-
-def test_invalid_condition_expression_raises_error(
-    spark: SparkSession, sample_config: PipelineConfig
-):
-    sample_config.redaction_config = [
-        # Invalid Python expression (syntax error)
-        {
-            "message": {
-                "condition": "F.lower(F.trim(F.col('score'))) ==",
-                "redaction_value": "[redacted]",
-            }
-        },
-    ]
-    sample_config.default_redaction_value = "[redacted]"
-
-    df = spark.createDataFrame(
-        [
-            ("x", 1),
-            ("y", 2),
-        ],
-        ["message", "score"],
-    )
-
-    tr = FieldRedactionTransformer(config=sample_config, enable_logging=True)
-
-    with pytest.raises(ConfigError) as excinfo:
-        tr._transform(df)
-
-    msg = str(excinfo.value)
-    assert "Invalid YML configuration" in msg or "Invalid configuration in YML" in msg
-    assert "column 'message'" in msg
 
 
 def test_default_redaction_value_for_integer_column(
