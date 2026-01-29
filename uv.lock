@@ -28,6 +28,22 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
 ]
+external-contractors-v4c = [
+    { name = "chispa" },
+    { name = "databricks-connect" },
+    { name = "databricks-dlt" },
+    { name = "databricks-sdk" },
+    { name = "ipykernel" },
+    { name = "ipython" },
+    { name = "jsonschema" },
+    { name = "phonenumbers" },
+    { name = "pre-commit" },
+    { name = "pycryptodome" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -37,6 +53,22 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "chispa", specifier = ">=0.11.1" },
+    { name = "databricks-connect", specifier = "==17.*" },
+    { name = "databricks-dlt" },
+    { name = "databricks-sdk", specifier = ">=0.68.0" },
+    { name = "ipykernel", specifier = ">=7.0.1" },
+    { name = "ipython", specifier = ">=8.37.0" },
+    { name = "jsonschema" },
+    { name = "phonenumbers" },
+    { name = "pre-commit", specifier = ">=4.3.0" },
+    { name = "pycryptodome" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-xdist", specifier = ">=3.5.0" },
+    { name = "ruff", specifier = ">=0.14.2" },
+]
+external-contractors-v4c = [
     { name = "chispa", specifier = ">=0.11.1" },
     { name = "databricks-connect", specifier = "==17.*" },
     { name = "databricks-dlt" },
