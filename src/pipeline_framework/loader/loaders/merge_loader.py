@@ -62,7 +62,6 @@ class MergeLoader(BaseLoader):
             source=full_view_name,
             primary_keys=self.config.primary_keys,
             sequence_by=self.config.sequence_by,
-            apply_as_deletes=getattr(self.config, "apply_as_deletes", None),
             apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
             except_column_list=getattr(self.config, "except_column_list", None),
             stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),

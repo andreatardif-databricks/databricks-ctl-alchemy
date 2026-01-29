@@ -61,9 +61,6 @@ class PipelineConfig:
     )
 
     # AUTO CDC parameters for dp.create_auto_cdc_flow()
-    apply_as_deletes: str | None = (
-        None  # Expression to identify delete operations (e.g., "_change_type = 'delete'")
-    )
     apply_as_truncates: str | None = (
         None  # Expression to identify truncate operations (optional)
     )
@@ -130,7 +127,6 @@ class PipelineConfig:
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             read_change_feed=config.get("read_change_feed", False),
-            apply_as_deletes=config.get("apply_as_deletes"),
             apply_as_truncates=config.get("apply_as_truncates"),
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
@@ -178,7 +174,6 @@ class PipelineConfig:
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             read_change_feed=config.get("read_change_feed", False),
-            apply_as_deletes=config.get("apply_as_deletes"),
             apply_as_truncates=config.get("apply_as_truncates"),
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),

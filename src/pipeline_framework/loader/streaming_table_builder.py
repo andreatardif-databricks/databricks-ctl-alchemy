@@ -72,7 +72,6 @@ class StreamingTableBuilder:
         source: str,
         primary_keys: list,
         sequence_by: list = None,
-        apply_as_deletes: str = None,
         apply_as_truncates: str = None,
         except_column_list: list = None,
         stored_as_scd_type: int = 1,
@@ -91,7 +90,6 @@ class StreamingTableBuilder:
             source: Source view name (NOT the raw table - use a view)
             primary_keys: List of primary key column names for deduplication
             sequence_by: List of column names to use for ordering changes (e.g., timestamps)
-            apply_as_deletes: Expression for identifying delete operations (e.g., "operation = 'DELETE'")
             apply_as_truncates: Expression for identifying truncate operations (optional)
             except_column_list: Columns to exclude from target (e.g., ["operation", "sequenceNum"])
             stored_as_scd_type: 1 for SCD Type 1 (default), 2 for SCD Type 2
@@ -123,10 +121,6 @@ class StreamingTableBuilder:
             "sequence_by": sequence_col,
             "stored_as_scd_type": stored_as_scd_type,
         }
-
-        # Add optional parameters if provided
-        if apply_as_deletes:
-            cdc_params["apply_as_deletes"] = expr(apply_as_deletes)
 
         if apply_as_truncates:
             cdc_params["apply_as_truncates"] = expr(apply_as_truncates)
