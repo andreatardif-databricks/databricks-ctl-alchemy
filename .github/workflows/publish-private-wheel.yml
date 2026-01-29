@@ -108,9 +108,9 @@ jobs:
           echo "Masking databricks token in logs"
           echo "::add-mask::$DATABRICKS_TOKEN"
 
-          echo "Writing Databricks profile gha-ci to $HOME/.databrickscfg"
+          echo "Writing Databricks profile gha-ci (also set as DEFAULT) to $HOME/.databrickscfg"
           cat > "$HOME/.databrickscfg" <<EOF
-          [gha-ci]
+          [DEFAULT]
           host = $DATABRICKS_HOST
           token = $DATABRICKS_TOKEN
           EOF
