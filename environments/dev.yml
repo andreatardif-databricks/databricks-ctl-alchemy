@@ -9,7 +9,7 @@ targets:
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
-      artifact_path: /Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries
+      # root_path: /Workspace/Shared/DABs/${bundle.name}
     variables:
       bundle_env: dev   # This is actually used as the target for deployment
       user_prefix: "" # No table prefixing for shared development environment
@@ -39,3 +39,9 @@ targets:
               group_name: databricks-ctl-dev-us-east-1-data-eng
             - level: CAN_MANAGE
               service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+    presets:
+      # Set dynamic_version: true on all artifacts of type "whl".
+      # This makes "bundle deploy" add a timestamp to wheel's version before uploading,
+      # new wheel takes over the previous installation even if actual wheel version is unchanged.
+      # See https://docs.databricks.com/aws/en/dev-tools/bundles/settings
+      artifacts_dynamic_version: true

@@ -5,7 +5,6 @@ targets:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
       root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
-      artifact_path: /Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries
     variables:
       bundle_env: prod    # This is actually used as the target for deployment
       user_prefix: "" # No table prefixing for production environment
