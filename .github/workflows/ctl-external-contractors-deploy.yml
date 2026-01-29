@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - "DATA-1642/publishWheel" 
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev
