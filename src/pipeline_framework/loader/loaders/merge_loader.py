@@ -54,11 +54,15 @@ class MergeLoader(BaseLoader):
         else:
             target_table = self.config.table
 
-        # Finally register CDC flow for merging/updating data
+        # Finally register AUTO CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
+        # AUTO CDC automatically detects and processes CDF from source tables
         StreamingTableBuilder.register_cdc_flow(
             target=target_table,
             source=full_view_name,
             primary_keys=self.config.primary_keys,
             sequence_by=self.config.sequence_by,
+            apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
+            except_column_list=getattr(self.config, "except_column_list", None),
+            stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
         )
