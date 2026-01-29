@@ -8,10 +8,7 @@ on:
     branches:
       - dev                       # Validate for PRs to dev
   workflow_dispatch:              # Allow manual deployment
-
-env:
-  TARGET_ENVIRONMENT: ctl-external-contractors
-
+  
 jobs:
   test:
     name: Run Tests

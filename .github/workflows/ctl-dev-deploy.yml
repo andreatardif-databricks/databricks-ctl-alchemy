@@ -9,9 +9,6 @@ on:
       - dev                      # Validate for PRs to dev
   workflow_dispatch:             # Allow manual deployment
 
-env:
-  TARGET_ENVIRONMENT: ctl-dev
-
 jobs:
   test:
     name: Run Tests

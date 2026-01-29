@@ -10,9 +10,6 @@ on:
         required: false
         type: string
 
-env:
-  TARGET_ENVIRONMENT: ctl-prod
-
 jobs:
   test:
     name: Run Tests
