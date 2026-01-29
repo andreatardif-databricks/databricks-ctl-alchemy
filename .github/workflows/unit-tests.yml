@@ -72,7 +72,7 @@ jobs:
       - name: Run tests with coverage
         env:
           DATABRICKS_SERVERLESS_COMPUTE_ID: auto
-          DATABRICKS_WORKSPACE: ${{ inputs.environment || 'ctl-dev' }}
+          DATABRICKS_WORKSPACE: ${{ inputs.project_packages_group || 'ctl-dev' }}
         run: |
           uv run pytest tests/unit \
             -v \

@@ -36,6 +36,7 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
     with:
       environment: ctl-external-contractors
+      project_packages_group: external_contractors_v4c
     secrets: inherit
 
   deploy-external-contractors:
