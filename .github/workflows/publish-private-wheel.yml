@@ -19,11 +19,6 @@ on:
         description: 'Target UC volume group suffix (e.g., dev, stage, prod)'
         required: true
         type: string
-      git_ref:
-        description: 'Git ref to checkout (branch, tag, or SHA)'
-        required: false
-        type: string
-        default: ''
   workflow_call:
     inputs:
       environment:
@@ -38,53 +33,58 @@ on:
       project_packages_group:
         required: true
         type: string
-      git_ref:
-        required: false
-        type: string
-        default: ''
     secrets:
       AWS_ROLE_ARN:
         required: false
 
 jobs:
   publish:
-    name: Publish Private Wheel
+    name: Publish Wheels
     runs-on: ubuntu-latest
     environment: ${{ inputs.github_environment }}
     permissions:
       id-token: write
       contents: read
-      
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.git_ref || github.ref }}
 
+    steps:
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v3
+      - name: Checkout code
+        uses: actions/checkout@v4
         with:
-          enable-cache: true
+          ref: ${{ inputs.git_ref || github.ref }}
 
-      - name: Install build deps
-        run: uv sync --group dev
+      - name: Hide databricks.yml to avoid CLI picking wrong org
+        run: |
+          if [ -f databricks.yml ]; then
+            echo "Temporarily moving databricks.yml -> databricks.yml.ci_backup"
+            mv databricks.yml databricks.yml.ci_backup
+          else
+            echo "No databricks.yml present"
+          fi
+
+      - name: Install uv and build deps
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install uv
+          uv sync --group dev
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.GH_AWS_ROLE_ARN }}
           aws-region: ${{ inputs.aws_region }}
-          role-session-name: GitHubActions-PublishPrivate-${{ inputs.environment }}
+          role-session-name: GitHubActions-PublishWheels-${{ inputs.environment }}
 
-      - name: Get Databricks credentials from Secrets Manager
-        id: get-databricks-creds
+      - name: Get Databricks credentials & Setup CLI
         run: |
           set -euo pipefail
+          
+          # Get credentials from Secrets Manager
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
             --secret-id "${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" \
             --query SecretString \
@@ -95,49 +95,49 @@ jobs:
           echo "::add-mask::$TOKEN"
           echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
           echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
-          # Optionally surface SP client credentials if present in secret JSON
-          # Supports multiple common key paths to reuse existing secrets
-          # SP_ID_JSON=$(echo "$SECRET_VALUE" | jq -r '(.client_id // .service_principal.client_id // .sp_client_id // empty)')
-          # SP_SECRET_JSON=$(echo "$SECRET_VALUE" | jq -r '(.client_secret // .service_principal.client_secret // .sp_client_secret // empty)')
-          # if [ -n "$SP_ID_JSON" ] && [ -n "$SP_SECRET_JSON" ]; then
-          #   echo "SP_CLIENT_ID=$SP_ID_JSON" >> $GITHUB_ENV
-          #   echo "SP_CLIENT_SECRET=$SP_SECRET_JSON" >> $GITHUB_ENV
-          # fi
+          
+          # Install Databricks CLI
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-      
-      - name: Build alchemy wheel
+
+      - name: Log auth & caller identity
         run: |
           set -euo pipefail
+          echo "DATABRICKS_HOST: ${DATABRICKS_HOST:-<unset>}" >&2
+          echo "DATABRICKS_TOKEN present? ${DATABRICKS_TOKEN:+yes}" >&2
+          echo "SP_CLIENT_ID present? ${SP_CLIENT_ID:+yes}" >&2
+          echo "SP_CLIENT_SECRET present? ${SP_CLIENT_SECRET:+yes}" >&2
+          echo "AWS caller identity (sts):" >&2
+          aws sts get-caller-identity || echo "aws sts get-caller-identity failed" >&2
+          echo "Databricks FS root listing (may show permission errors):" >&2
+          databricks fs ls / || echo "databricks fs ls failed" >&2
+
+      - name: Build and Upload Wheel
+        run: |
+          set -euo pipefail
+
+          # Build the private wheel
           uv build
           echo "Built artifacts:" && ls -la dist || true
 
-      - name: Upload alchemy wheel to UC Volume (dbfs)
-        env:
-          PKG_GROUP: ${{ inputs.project_packages_group }}
-        run: |
-          set -euo pipefail
-          TARGET_DIR="dbfs:/Volumes/ctl_${PKG_GROUP}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
-
-          # Upload all built alchemy wheels found in dist/
-          uploaded=false
-          for wheel in dist/alchemy-*-py3-none-any.whl; do
-            if [ -f "$wheel" ]; then
-              echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
-              databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
-              uploaded=true
-            fi
-          done
-
-          if [ "$uploaded" != "true" ]; then
-            echo "No alchemy wheel found in dist/." >&2
+          # Find the built alchemy wheel
+          WHEEL=$(ls dist/alchemy-*-py3-none-any.whl 2>/dev/null | head -n 1 || true)
+          if [ -z "$WHEEL" ]; then
+            echo "No alchemy wheel found in dist/ after build" >&2
+            ls -la dist >&2
             exit 1
           fi
 
+          TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
+          echo "Ensuring target directory exists: $TARGET_DIR"
+          databricks fs mkdirs "$TARGET_DIR" || true
+
+          echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
+          databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
+
       - name: Summary
         run: |
-          echo "### 🔒 Published Private Wheel" >> $GITHUB_STEP_SUMMARY
+          echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
           echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
-          echo "- Group: ${{ inputs.project_packages_group }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
           echo "- UC Volume dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
