@@ -102,7 +102,7 @@ jobs:
       - name: Ensure Databricks CLI uses env creds
         run: |
           set -euo pipefail
-          databricks auth login --host "$DATABRICKS_HOST" --token "$DATABRICKS_TOKEN" --profile gha-ci
+          databricks configure --token --profile gha-ci
           echo "DATABRICKS_CONFIG_PROFILE=gha-ci" >> $GITHUB_ENV
 
       - name: Log auth & caller identity
