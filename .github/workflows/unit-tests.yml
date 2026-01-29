@@ -1,28 +1,20 @@
 name: Python Tests
 
 on:
-  push:
-    branches:
-      - main
-      - dev
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/unit-tests.yml'
-  pull_request:
-    branches:
-      - main
-      - dev
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - '.github/workflows/unit-tests.yml'
   workflow_call:
+    inputs:
+      environment:
+        description: 'Environment for test workspace (e.g., ctl-dev, ctl-external-contractors, ctl-stage, ctl-prod)'
+        required: false
+        type: string
+        default: 'ctl-dev'
   workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment for test workspace (e.g., ctl-dev, ctl-external-contractors, ctl-stage, ctl-prod)'
+        required: false
+        type: string
+        default: 'ctl-dev'
 
 env:
   AWS_REGION: us-east-1
@@ -63,8 +55,11 @@ jobs:
       - name: Get Databricks credentials from Secrets Manager
         id: get-databricks-creds
         run: |
+          ENV="${{ inputs.environment || 'ctl-dev' }}"
+          SECRET_ID="${ENV}-us-east-1/${ENV}-us-east-1-github-actions/credentials"
+          
           SECRET_VALUE=$(aws secretsmanager get-secret-value \
-            --secret-id "ctl-dev-us-east-1/ctl-dev-us-east-1-github-actions/credentials" \
+            --secret-id "$SECRET_ID" \
             --query SecretString \
             --output text)
 
@@ -77,6 +72,7 @@ jobs:
       - name: Run tests with coverage
         env:
           DATABRICKS_SERVERLESS_COMPUTE_ID: auto
+          DATABRICKS_WORKSPACE: ${{ inputs.environment || 'ctl-dev' }}
         run: |
           uv run pytest tests/unit \
             -v \
