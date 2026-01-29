@@ -4,6 +4,7 @@ targets:
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       root_path: /Workspace/Shared/DABs/${bundle.name}
+      artifact_path: /Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries
     run_as:
       service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
     variables:
@@ -34,5 +35,4 @@ targets:
             - level: CAN_MANAGE_RUN
               service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
     presets:
-      artifacts_dynamic_version: true
       name_prefix: '[stg]'
