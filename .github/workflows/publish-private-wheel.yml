@@ -57,21 +57,21 @@ jobs:
         with:
           ref: ${{ inputs.git_ref || github.ref }}
 
-      - name: Hide databricks.yml to avoid CLI picking wrong org
-        run: |
-          if [ -f databricks.yml ]; then
-            echo "Temporarily moving databricks.yml -> databricks.yml.ci_backup"
-            mv databricks.yml databricks.yml.ci_backup
-          else
-            echo "No databricks.yml present"
-          fi
+      # - name: Hide databricks.yml to avoid CLI picking wrong org
+      #   run: |
+      #     if [ -f databricks.yml ]; then
+      #       echo "Temporarily moving databricks.yml -> databricks.yml.ci_backup"
+      #       mv databricks.yml databricks.yml.ci_backup
+      #     else
+      #       echo "No databricks.yml present"
+      #     fi
 
       - name: Install uv and build deps
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install uv
-          uv sync --group dev
+          uv sync --group ${{ inputs.project_packages_group }}
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -103,9 +103,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "DATABRICKS_HOST: ${DATABRICKS_HOST:-<unset>}" >&2
-          echo "DATABRICKS_TOKEN present? ${DATABRICKS_TOKEN:+yes}" >&2
-          echo "SP_CLIENT_ID present? ${SP_CLIENT_ID:+yes}" >&2
-          echo "SP_CLIENT_SECRET present? ${SP_CLIENT_SECRET:+yes}" >&2
+          if [ -n "${DATABRICKS_TOKEN:-}" ]; then echo "DATABRICKS_TOKEN present? yes" >&2; else echo "DATABRICKS_TOKEN present? no" >&2; fi
+          if [ -n "${SP_CLIENT_ID:-}" ]; then echo "SP_CLIENT_ID present? yes" >&2; else echo "SP_CLIENT_ID present? no" >&2; fi
+          if [ -n "${SP_CLIENT_SECRET:-}" ]; then echo "SP_CLIENT_SECRET present? yes" >&2; else echo "SP_CLIENT_SECRET present? no" >&2; fi
           echo "AWS caller identity (sts):" >&2
           aws sts get-caller-identity || echo "aws sts get-caller-identity failed" >&2
           echo "Databricks FS root listing (may show permission errors):" >&2
