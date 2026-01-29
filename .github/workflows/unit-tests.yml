@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: 'ctl-dev'
+      project_packages_group :
+        description: 'package group (external_contractors_v4c, dev, prod)'
+        required: false
+        type: string
+        default: 'dev'
   workflow_dispatch:
     inputs:
       environment:
@@ -15,6 +20,11 @@ on:
         required: false
         type: string
         default: 'ctl-dev'
+      project_packages_group :
+        description: 'package group (external_contractors_v4c, dev, prod)'
+        required: false
+        type: string
+        default: 'dev'
 
 env:
   AWS_REGION: us-east-1
