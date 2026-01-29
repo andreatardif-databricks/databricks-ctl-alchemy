@@ -57,14 +57,14 @@ jobs:
         with:
           ref: ${{ inputs.git_ref || github.ref }}
 
-      # - name: Hide databricks.yml to avoid CLI picking wrong org
-      #   run: |
-      #     if [ -f databricks.yml ]; then
-      #       echo "Temporarily moving databricks.yml -> databricks.yml.ci_backup"
-      #       mv databricks.yml databricks.yml.ci_backup
-      #     else
-      #       echo "No databricks.yml present"
-      #     fi
+      - name: Hide databricks.yml to avoid CLI picking wrong org
+        run: |
+          if [ -f databricks.yml ]; then
+            echo "Temporarily moving databricks.yml -> databricks.yml.ci_backup"
+            mv databricks.yml databricks.yml.ci_backup
+          else
+            echo "No databricks.yml present"
+          fi
 
       - name: Install uv and build deps
         run: |
@@ -98,25 +98,6 @@ jobs:
           
           # Install Databricks CLI
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
-
-      - name: Ensure Databricks CLI uses env creds (write profile)
-        run: |
-          set -euo pipefail
-
-          # Write a named profile directly to ~/.databrickscfg so we avoid CLI-version
-          # differences and any repo databricks.yml defaults taking precedence.
-          echo "Masking databricks token in logs"
-          echo "::add-mask::$DATABRICKS_TOKEN"
-
-          echo "Writing Databricks profile gha-ci (also set as DEFAULT) to $HOME/.databrickscfg"
-          cat > "$HOME/.databrickscfg" <<EOF
-          [DEFAULT]
-          host = $DATABRICKS_HOST
-          token = $DATABRICKS_TOKEN
-          EOF
-          chmod 600 "$HOME/.databrickscfg"
-          # Ensure we tell subsequent steps to use this profile
-          echo "DATABRICKS_CONFIG_PROFILE=gha-ci" >> $GITHUB_ENV
 
       - name: Log auth & caller identity
         run: |
