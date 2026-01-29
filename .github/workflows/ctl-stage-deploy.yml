@@ -18,7 +18,7 @@ jobs:
 
   publish-private-wheel:
     name: Publish Private Wheel
-    uses: ./.github/workflows/publish-private-wheel.yml
+    uses: ./.github/workflows/publish-private-wheels.yml
     with:
       environment: ctl-stage
       aws_region: us-east-1

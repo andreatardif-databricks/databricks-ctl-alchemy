@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - dev
-      - "DATA-1642/publishWheel" 
   pull_request:
     branches:
       - dev                       # Validate for PRs to dev
@@ -23,7 +22,7 @@ jobs:
 
   publish-private-wheel:
     name: Publish Private Wheel
-    uses: ./.github/workflows/publish-private-wheel.yml
+    uses: ./.github/workflows/publish-private-wheels.yml
     with:
       environment: ctl-external-contractors
       aws_region: us-east-1
