@@ -52,6 +52,7 @@ class PipelineConfig:
     batch_privateai_scrubber: dict[str, Any] = field(default_factory=dict)
     redaction_config: list[Any] = field(default_factory=list)
     phone_trim_config: dict[str, any] = field(default_factory=dict)
+    vrd_filter_config: list[Any] = field(default_factory=list)
 
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)
@@ -124,6 +125,7 @@ class PipelineConfig:
             batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
             redaction_config=config.get("redaction", []),
             phone_trim_config=config.get("phone_trim", {}),
+            vrd_filter_config=config.get("vrd_filter", []),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             read_change_feed=config.get("read_change_feed", False),
@@ -171,6 +173,7 @@ class PipelineConfig:
             batch_privateai_scrubber=config.get("batch_privateai_scrubber", {}),
             redaction_config=config.get("redaction", []),
             phone_trim_config=config.get("phone_trim", {}),
+            vrd_filter_config=config.get("vrd_filter", []),
             primary_keys=config.get("primary_keys", []),
             sequence_by=config.get("sequence_by", []),
             read_change_feed=config.get("read_change_feed", False),

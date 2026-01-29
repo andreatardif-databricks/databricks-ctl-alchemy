@@ -9,11 +9,13 @@ on:
         description: 'Version tag to deploy (e.g., v1.0.0)'
         required: false
         type: string
-
+        
 jobs:
   test:
     name: Run Tests
     uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: tai-prod
     secrets: inherit
 
   deploy-tai-prod:
