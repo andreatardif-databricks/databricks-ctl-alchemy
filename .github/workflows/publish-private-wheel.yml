@@ -99,10 +99,23 @@ jobs:
           # Install Databricks CLI
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
 
-      - name: Ensure Databricks CLI uses env creds
+      - name: Ensure Databricks CLI uses env creds (write profile)
         run: |
           set -euo pipefail
-          databricks configure --token --profile gha-ci
+
+          # Write a named profile directly to ~/.databrickscfg so we avoid CLI-version
+          # differences and any repo databricks.yml defaults taking precedence.
+          echo "Masking databricks token in logs"
+          echo "::add-mask::$DATABRICKS_TOKEN"
+
+          echo "Writing Databricks profile gha-ci to $HOME/.databrickscfg"
+          cat > "$HOME/.databrickscfg" <<EOF
+          [gha-ci]
+          host = $DATABRICKS_HOST
+          token = $DATABRICKS_TOKEN
+          EOF
+          chmod 600 "$HOME/.databrickscfg"
+          # Ensure we tell subsequent steps to use this profile
           echo "DATABRICKS_CONFIG_PROFILE=gha-ci" >> $GITHUB_ENV
 
       - name: Log auth & caller identity
