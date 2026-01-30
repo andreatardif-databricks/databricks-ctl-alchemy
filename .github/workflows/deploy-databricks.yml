@@ -24,6 +24,11 @@ on:
         description: 'GitHub environment name for protection rules (e.g., ctl-databricks/ctl-dev)'
         required: true
         type: string
+      auto_approve:
+        description: 'Skip interactive prompts during deployment (adds --auto-approve)'
+        required: false
+        type: boolean
+        default: true
 
 
 env:
@@ -206,7 +211,14 @@ jobs:
           DATABRICKS_TOKEN: ${{ steps.get-databricks-creds.outputs.DATABRICKS_TOKEN }}
         run: |
           echo "Deploying Databricks bundle to target: ${{ inputs.dab_target }} at host: $DATABRICKS_HOST"
-          databricks bundle deploy -t ${{ inputs.dab_target }} --force
+          APPROVE_FLAG=""
+          if [ "${{ inputs.auto_approve }}" = "true" ]; then
+            APPROVE_FLAG="--auto-approve"
+            echo "Auto-approve enabled: deployment will proceed without prompts"
+          else
+            echo "Auto-approve disabled: deploy may prompt for confirmation"
+          fi
+          databricks bundle deploy -t ${{ inputs.dab_target }} --force $APPROVE_FLAG
 
       - name: Notify Datadog deployment FINISH (success)
         if: success()
