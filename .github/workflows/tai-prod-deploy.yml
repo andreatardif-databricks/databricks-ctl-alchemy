@@ -31,8 +31,10 @@ jobs:
       project_packages_group: prod
       git_ref: ${{ inputs.version || github.event.release.tag_name }}
     secrets: inherit
+
   test:
     name: Run Tests
+    needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/unit-tests.yml
     with:
       environment: tai-prod
