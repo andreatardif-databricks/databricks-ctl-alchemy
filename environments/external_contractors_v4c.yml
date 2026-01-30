@@ -6,7 +6,7 @@ targets:
       root_path: ${var.bundle_source_path}
     variables:
       bundle_env: external_contractors_v4c # This is actually used as the target for deployment
-      bundle_source_path: /Shared/.bundle/${bundle.name}/${bundle.target}/files
+      bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared external contractors environment
     permissions:
