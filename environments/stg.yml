@@ -3,11 +3,13 @@ targets:
     mode: production
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      root_path: /Workspace/Shared/DABs/${bundle.name}
+      root_path: ${var.bundle_source_path}
     run_as:
       service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
     variables:
       bundle_env: stg  # This is actually used as the target for deployment
+      bundle_source_path: /Workspace/Shared/DABs/${bundle.name}/files
+      serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment
     permissions:
       - group_name: users

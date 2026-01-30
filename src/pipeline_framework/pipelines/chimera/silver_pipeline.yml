@@ -6,7 +6,7 @@ resources:
       # Silver layer pipeline
       catalog: ctl_${var.bundle_env}_silver
       schema: chimeradb
-      serverless: true
+      serverless: ${var.serverless}
       edition: ADVANCED
       # clusters:
       #   - label: default
@@ -21,11 +21,11 @@ resources:
           - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
       libraries:
         - file:
-            path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+            path: ${var.bundle_source_path}/src/pipeline_framework/pipeline_entry.py
       configuration:
-        bundle.sourcePath: ${workspace.file_path}
+        bundle.sourcePath: ${var.bundle_source_path}
         # Pass unified config path, layer, and environment to pipeline framework
-        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
+        config_path: ${var.bundle_source_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: silver
         env: ${var.bundle_env}
         user_prefix: ${var.user_prefix}

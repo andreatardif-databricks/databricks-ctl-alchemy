@@ -6,7 +6,7 @@ resources:
       # DLT pipelines can specify catalog/schema at pipeline level
       catalog: ctl_${var.bundle_env}_bronze
       schema: chimeradb
-      serverless: true
+      serverless: ${var.serverless}
       edition: ADVANCED
       # clusters:
       #   - label: default
@@ -22,12 +22,12 @@ resources:
 
       libraries:
         - file:
-            path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
-            # /Workspace/Users/rajarajeswari.s.s@v4c.ai/.bundle/alchemy/external_contractors_v4c/files/src/pipeline_framework/pipeline_entry.py
+            path: ${var.bundle_source_path}/src/pipeline_framework/pipeline_entry.py
+            # e.g. /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/src/pipeline_framework/pipeline_entry.py
       configuration:
-        bundle.sourcePath: ${workspace.file_path}
+        bundle.sourcePath: ${var.bundle_source_path}
         # Pass unified config path, layer, and environment to pipeline framework
-        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
+        config_path: ${var.bundle_source_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: bronze
         env: ${var.bundle_env}
         user_prefix: ${var.user_prefix}
