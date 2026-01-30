@@ -15,7 +15,7 @@ class BronzeLayerTests(BaseTest):
     def __init__(self, env: str, spark, dbutils=None):
         super().__init__(env, spark, dbutils)
         # Read table names from config (same as silver tests)
-        self.table_names = ["callers", "counselors", "queue_entries"]
+        self.table_names = ["follow_up_prompts_dedryrun", "follow_ups_dedryrun"]
 
     def test_bronze_s3_to_bronze_id_comparison(self) -> tuple[str, Any, Any, str]:
         """

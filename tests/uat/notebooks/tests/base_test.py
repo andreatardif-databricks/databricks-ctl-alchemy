@@ -65,7 +65,7 @@ class BaseTest:
         self.bronze_catalog = f"ctl_{env}_bronze"
         self.silver_catalog = f"ctl_{env}_silver"
         self.schema = "chimeradb"
-        self.s3_path = "s3://redpanda-ingest-raw/public/"
+        self.s3_path = "s3://redpanda-ingest-raw/dedryrun/public/"
 
     def _create_result(
         self, status: str, expected: Any = None, actual: Any = None, notes: str = ""
