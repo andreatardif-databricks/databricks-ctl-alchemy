@@ -8,7 +8,7 @@ targets:
     default: true
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      root_path: /Shared/.bundle/${bundle.name}/${bundle.target}
+      root_path: ~/.bundle/${bundle.name}/${var.bundle_env}
       # root_path: /Workspace/Shared/DABs/${bundle.name}
     variables:
       bundle_env: dev   # This is actually used as the target for deployment
