@@ -36,7 +36,7 @@ layer_defaults:
   bronze:
     reader: json
     loader: merge
-    source_prefix: s3://redpanda-ingest-raw/public/
+    source_prefix: s3://redpanda-ingest-raw/dedryrun/public/
     identity: [id]
     transformers:
       - load_timestamp
@@ -64,40 +64,24 @@ layer_defaults:
 # Each table is defined ONCE with both bronze and silver configurations.
 
 tables:
-  - table: callers
-    sequence_by: enqueue_time
-    bronze: {}
-    silver:
-      transformers_extend:
-        - type_cast
-        - redaction
-        - phone_trim
-        - vrd_filter
-      type_cast:
-        enqueue_time: timestamp
-      redaction:
-        - crisis_type: {"condition": "F.lower(F.trim(F.col('crisis_type'))) == F.lit('domestic abuse')"}
-      phone_trim:
-        columns:
-          - column: phone
-            mode: geocode
-      batch_privateai_scrubber:
-        scrub_columns: [first_name]
-      vrd_filter:
-        - last_name: "F.col('last_name').isNull()"
-
-  - table: counselors
+  - table: follow_up_prompts_dedryrun
+    sequence_by: updated_at
     bronze: {}
     silver: 
       transformers_extend:
         - redaction
       redaction:
-        - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
-  
-  - table: queue_entries
-    sequence_by: assign_time
+        - name: {"condition": null, "redaction_value": "[redacted]"}      
+
+  - table: follow_ups_dedryrun
+    sequence_by: updated_at
     bronze: {}
     silver: {}
+  
+  # - table: follow_up_attempts_dedryrun
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}
   
   # --------------------------------------------------------------------------
   # ADD MORE TABLES HERE
