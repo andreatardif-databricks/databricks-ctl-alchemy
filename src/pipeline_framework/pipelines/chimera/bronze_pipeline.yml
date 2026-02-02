@@ -17,7 +17,6 @@ resources:
       libraries:
         - file:
             path: ${var.bundle_source_path}/src/pipeline_framework/pipeline_entry.py
-            # e.g. /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/src/pipeline_framework/pipeline_entry.py
       configuration:
         bundle.sourcePath: ${var.bundle_source_path}
         # Pass unified config path, layer, and environment to pipeline framework
