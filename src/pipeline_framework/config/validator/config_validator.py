@@ -52,72 +52,67 @@ def extract_condition(expr: str) -> dict[str, bool | str | None]:
     }
 
 
-def check_redaction_condition(config: dict[str, Any]) -> list[str]:
+def check_redaction_condition(redactions) -> list[str]:
     warnings: list[str] = []
 
-    tables = config.get("tables", [])
-    for table in tables:
-        silver = table.get("silver", {})
-        redactions = silver.get("redaction", [])
+    if not isinstance(redactions, list):
+        pass
 
-        if not isinstance(redactions, list):
+    for redaction_entry in redactions:
+        if not isinstance(redaction_entry, dict):
             continue
 
-        for redaction_entry in redactions:
-            if not isinstance(redaction_entry, dict):
+        for field, rule in redaction_entry.items():
+            if not isinstance(rule, dict):
                 continue
 
-            for field, rule in redaction_entry.items():
-                if not isinstance(rule, dict):
-                    continue
+            condition = rule.get("condition")
+            if not isinstance(condition, str):
+                continue
 
-                condition = rule.get("condition")
-                if not isinstance(condition, str):
-                    continue
+            if "==" not in condition or "f.col" not in condition.lower():
+                continue
 
-                if "==" not in condition or "f.col" not in condition.lower():
-                    continue
+            left, right = condition.split("==", 1)
 
-                left, right = condition.split("==", 1)
+            left_norm = extract_condition(left)
+            right_norm = extract_condition(right)
 
-                left_norm = extract_condition(left)
-                right_norm = extract_condition(right)
+            issues: list[str] = []
 
-                issues: list[str] = []
+            if not left_norm["has_trim"] or not right_norm["has_trim"]:
+                issues.append("trim() must be applied on both sides")
 
-                if not left_norm["has_trim"] or not right_norm["has_trim"]:
-                    issues.append("trim() must be applied on both sides")
+            left_case = (
+                "lower"
+                if left_norm["has_lower"]
+                else "upper"
+                if left_norm["has_upper"]
+                else None
+            )
+            right_case = (
+                "lower"
+                if right_norm["has_lower"]
+                else "upper"
+                if right_norm["has_upper"]
+                else None
+            )
 
-                left_case = (
-                    "lower"
-                    if left_norm["has_lower"]
-                    else "upper"
-                    if left_norm["has_upper"]
-                    else None
+            if not left_case or not right_case:
+                issues.append(
+                    "case normalization (lower/upper) must be applied on both sides"
                 )
-                right_case = (
-                    "lower"
-                    if right_norm["has_lower"]
-                    else "upper"
-                    if right_norm["has_upper"]
-                    else None
+            elif left_case != right_case:
+                issues.append(
+                    f"case normalization mismatch: left uses {left_case}(), right uses {right_case}()"
                 )
 
-                if not left_case or not right_case:
-                    issues.append(
-                        "case normalization (lower/upper) must be applied on both sides"
-                    )
-                elif left_case != right_case:
-                    issues.append(
-                        f"case normalization mismatch: left uses {left_case}(), right uses {right_case}()"
-                    )
-
-                if issues:
-                    warnings.append(
-                        f"Redaction string comparison for '{field}' is not consistently normalized: "
-                        + "; ".join(issues)
-                        + f". Condition: {condition}"
-                    )
+            if issues:
+                warnings.append(
+                    f"Redaction string comparison for '{field}' is not consistently normalized: "
+                    + "; ".join(issues)
+                    + f". Condition: {condition}"
+                )
 
     return warnings
 
@@ -148,8 +143,9 @@ def semantic_checks(config: dict[str, Any]) -> tuple[list[str], list[str]]:
                 f"Table '{t.get('table')}' relies on defaults for identity, "
                 f"but one of the layer defaults is missing 'identity'."
             )
-
-    warnings.extend(check_redaction_condition(config=config))
+        silver = t.get("silver", {})
+        redactions = silver.get("redaction", [])
+        warnings.extend(check_redaction_condition(redactions))
 
     return errors, warnings
 
