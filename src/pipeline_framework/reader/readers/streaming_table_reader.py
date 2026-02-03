@@ -5,7 +5,7 @@ Reads from bronze layer streaming tables in streaming mode
 
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import lit
+from pyspark.sql.functions import current_timestamp, lit
 from reader.base_reader import BaseReader
 
 
@@ -42,5 +42,5 @@ class StreamingTableReader(BaseReader):
                 "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
             ),
         )
-
+        df = df.withColumn("last_modified_time", current_timestamp())
         return df

@@ -49,7 +49,7 @@ layer_defaults:
     identity: [id]
     transformers:
       - load_timestamp
-      - batch_privateai_scrubber
+      # - batch_privateai_scrubber
     default_redaction_value: "[redacted]"
 
 # ============================================================================
@@ -76,8 +76,8 @@ tables:
         columns:
           - column: phone
             mode: geocode
-      batch_privateai_scrubber:
-        scrub_columns: [first_name]
+      # batch_privateai_scrubber:
+      #   scrub_columns: [first_name]
       vrd_filter:
         - last_name: "F.col('last_name').isNull()"
 
@@ -88,8 +88,8 @@ tables:
         - redaction
       redaction:
         - specialization: {"condition": null, "redaction_value": "[*redacted*]"}
-      batch_privateai_scrubber:
-        scrub_columns: [last_name]
+      # batch_privateai_scrubber:
+      #   scrub_columns: [last_name]
   
   - table: queue_entries
     sequence_by: assign_time
