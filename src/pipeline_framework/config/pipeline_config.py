@@ -74,6 +74,15 @@ class PipelineConfig:
     metadata: dict[str, Any] = field(default_factory=dict)
     spark: Any | None = None  # SparkSession
 
+    # -------- Alchemer Runtime (Optional) --------
+    api_token: str | None = None
+    api_secret: str | None = None
+    api_base_url: str | None = None
+    target_surveys: list[str] = field(default_factory=list)
+    alchemer_entity: str | None = None
+    schemas: dict[str, str] = field(default_factory=dict)
+    api_scope: str | None = None
+
     @classmethod
     def from_yaml(
         cls, yaml_path: str, catalog: str = "", schema: str = "", spark: Any = None
@@ -107,8 +116,8 @@ class PipelineConfig:
         kafka_spec = source_spec if isinstance(source_spec, KafkaSpec) else None
 
         return cls(
-            catalog=catalog,
-            schema=schema,
+            catalog=config.get("catalog", ""),
+            # schema=schema,
             table=config.get("table", ""),
             table_properties=config.get("table_properties", {}),
             table_schema=config.get("table_schema"),
@@ -133,6 +142,13 @@ class PipelineConfig:
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
+            api_scope=config.get("api_scope"),
+            api_token=config.get("api_token"),
+            api_secret=config.get("api_secret"),
+            api_base_url=config.get("api_base_url"),
+            target_surveys=config.get("target_surveys", []),
+            alchemer_entity=config.get("alchemer_entity"),
+            schema=config.get("schema", {}),
             spark=spark,
         )
 
@@ -155,8 +171,8 @@ class PipelineConfig:
             json_spec = JSONSpec.from_config(otherproperties)
 
         return cls(
-            catalog=catalog,
-            schema=schema,
+            catalog=config.get("catalog", ""),
+            # schema=schema,
             table=config.get("table", ""),
             table_properties=config.get("table_properties", {}),
             table_schema=config.get("table_schema"),
@@ -181,5 +197,12 @@ class PipelineConfig:
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
+            api_scope=config.get("api_scope"),
+            api_token=config.get("api_token"),
+            api_secret=config.get("api_secret"),
+            api_base_url=config.get("api_base_url"),
+            target_surveys=config.get("target_surveys", []),
+            alchemer_entity=config.get("alchemer_entity"),
+            schema=config.get("schema", {}),
             spark=spark,
         )

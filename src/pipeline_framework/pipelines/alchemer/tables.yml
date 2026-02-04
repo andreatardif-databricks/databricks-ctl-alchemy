@@ -1,0 +1,114 @@
+# Unified table configuration for ChimeraDB source
+# Used by BOTH bronze and silver pipelines
+
+# ============================================================================
+# PRIVATE AI CONFIGURATION
+# ============================================================================
+privateai:
+  privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"
+  privateai_config:
+    entity_detection:
+      entity_types:
+        - type: "ENABLE"
+          value:
+            - PHONE_NUMBER
+            - EMAIL_ADDRESS
+            - NAME_GIVEN
+            - LOCATION_ADDRESS
+            - AGE
+      return_entity: true
+  privateai_batch_size: 500
+  privateai_max_retries: 3
+  privateai_phone_region: "US"
+  privateai_backoff_factor: 2
+
+# ============================================================================
+# PIPELINE DEFAULTS (Inherited by all tables)
+# ============================================================================
+layer_defaults:
+  bronze:
+    reader: alchemer_api
+    loader: batch_append
+    api_scope: alchemer_us
+    catalog: ctl_external_contractors_v4c_bronze
+    api_token: client_id
+    api_secret: client_secret
+    api_base_url: https://api.alchemer.com/v5/survey
+    # source_prefix: "https://api.alchemer.com/v5/survey/"
+    schema: chimeradb
+    identity: [id]
+    transformers:
+      - load_timestamp
+    read_change_feed: true  # Enable CDF reading from Bronze tables with MERGE
+    # AUTO CDC parameters (dp.create_auto_cdc_flow)
+    except_column_list: ["_change_type", "_commit_version", "_commit_timestamp"]  # Exclude CDF columns
+    stored_as_scd_type: 1  # SCD Type 1 (latest state only)
+
+  silver: 
+    reader: delta
+    source_catalog: ctl_external_contractors_v4c_bronze
+    source_schema: chimeradb
+    loader: delta_merge
+    catalog: ctl_external_contractors_v4c_silver
+    schema: chimeradb
+    identity: [id]
+# ============================================================================
+# TABLE DEFINITIONS (Table-specific overrides)
+# ============================================================================
+tables:
+  - table: bronze_alchemer_survey
+    sequence_by: load_ts
+    # catalog: ctl_external_contractors_v4c_bronze # Add this
+    # schema: chimeradb                            # Ensure this matches your target
+
+    bronze:
+      reader: alchemer_api
+      loader: batch_append
+      alchemer_entity: survey
+      target_surveys:
+        - "8135542"
+      schemas:
+        survey: "survey_id STRING, title STRING, status STRING, created_on STRING, modified_on STRING, stat_complete INT, stat_partial INT, stat_test INT, stat_deleted INT, stat_disqualified INT, load_ts TIMESTAMP"
+    silver: {}
+
+  - table: bronze_alchemer_question
+    sequence_by: load_ts
+    bronze:
+      identity:
+        - survey_id
+        - question_id
+      alchemer_entity: question
+      target_surveys:
+        - "8135542"
+      schemas:
+        question: "survey_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
+    silver: {}
+
+  - table: bronze_alchemer_response
+    sequence_by: load_ts
+    bronze:
+      identity:
+        - survey_id
+        - response_id
+      alchemer_entity: response
+      target_surveys:
+        - "8135542"
+        # - "789012"
+      schemas:
+        response: "survey_id STRING, response_id STRING, status STRING, is_test STRING, date_started STRING, date_submitted STRING, load_ts TIMESTAMP"
+    silver: {}
+
+  - table: bronze_alchemer_response_detail
+    sequence_by: load_ts
+    bronze:
+      identity:
+        - survey_id
+        - response_id
+        - question_id
+      alchemer_entity: response_detail
+      target_surveys:
+        - "8135542"
+        # - "789012"
+      schemas:
+        response_detail: "survey_id STRING, response_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
+    silver: {}

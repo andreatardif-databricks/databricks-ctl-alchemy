@@ -1,0 +1,254 @@
+import concurrent.futures
+import logging
+import threading
+import time
+from datetime import datetime
+
+import requests
+from pyspark.dbutils import DBUtils
+from pyspark.sql import DataFrame, Row
+
+from pipeline_framework.reader.base_reader import BaseReader
+
+logger = logging.getLogger("AlchemerReader")
+
+
+class AlchemerAPIReader(BaseReader):
+    def __init__(self, config):
+        self.config = config
+        self.spark = config.spark
+        dbutils = DBUtils(config.spark)
+
+        # Secret Management
+        self.api_token = dbutils.secrets.get(scope=config.api_scope, key="client_id")
+        self.api_secret = dbutils.secrets.get(
+            scope=config.api_scope, key="client_secret"
+        )
+        self.api_scope = config.api_scope
+        # VALIDATE FIRST
+        if not getattr(config, "alchemer_entity", None):
+            raise ValueError(
+                f"alchemer_entity still missing for table: {getattr(config, 'table', 'unknown')}"
+            )
+        self.entity = config.alchemer_entity.lower()
+        self.base_url = config.api_base_url
+        self.survey_ids = getattr(config, "target_surveys", [])
+
+        # Rate Limiting Config
+        self.max_calls_per_min = getattr(config, "max_calls", 200)
+        self.call_count = 0
+        self.last_reset_time = time.time()
+        self.lock = threading.Lock()
+
+        self.params = {
+            "api_token": self.api_token,
+            "api_token_secret": self.api_secret,
+            "resultsperpage": 100,
+        }
+
+        if not self.survey_ids:
+            logger.info("Fetching all survey IDs from account...")
+            self.survey_ids = self._get_all_survey_ids()
+
+    def _throttle(self):
+        """Proactive rate limiting logic (Step 2)"""
+        with self.lock:
+            current_time = time.time()
+            if current_time - self.last_reset_time > 60:
+                self.call_count = 0
+                self.last_reset_time = current_time
+
+            if self.call_count >= self.max_calls_per_min:
+                sleep_time = 60 - (current_time - self.last_reset_time)
+                if sleep_time > 0:
+                    logger.warning(
+                        f"Rate limit reached. Sleeping for {sleep_time:.2f}s"
+                    )
+                    time.sleep(sleep_time)
+                    self.call_count = 0
+                    self.last_reset_time = time.time()
+
+            self.call_count += 1
+
+    def _make_request(self, url, extra=None):
+        self._throttle()  # Apply proactive throttling
+        params = {**self.params, **(extra or {})}
+
+        for attempt in range(5):
+            try:
+                r = requests.get(url, params=params, timeout=120)
+                if r.status_code == 429:
+                    wait = int(r.headers.get("Retry-After", 10 * (attempt + 1)))
+                    time.sleep(wait)
+                    continue
+                r.raise_for_status()
+                return r.json()
+            except Exception:
+                # Fixed E701: Multiple statements on one line
+                if attempt == 4:
+                    raise
+                time.sleep(5 * (attempt + 1))
+
+    def read(self) -> DataFrame:
+        upd_ts = datetime.now().astimezone()
+        # Step 1: Incremental Load Logic
+        # In a real scenario, retrieve this from a watermark table or config
+        last_run_date = getattr(self.config, "last_run_date", "1970-01-01 00:00:00")
+
+        survey_rows, question_rows, response_rows, detail_rows = [], [], [], []
+        row_lock = threading.Lock()  # Step 3: Thread-safe data aggregation
+
+        for sid in self.survey_ids:
+            logger.info(f"Processing survey {sid}")
+
+            # Metadata call
+            meta = self._make_request(f"{self.base_url}/{sid}").get("data", {})
+            stats = meta.get("statistics") or {}
+            # Process Survey/Questions (Serial for simplicity, metadata is small)
+            if self.entity == "survey":
+                # Ensure all 11 fields defined in your YAML schema are present in the Row
+                survey_rows.append(
+                    Row(
+                        survey_id=str(sid),  # 1
+                        title=meta.get("title"),  # 2
+                        status=meta.get("status"),  # 3
+                        created_on=meta.get("created_on"),  # 4
+                        modified_on=meta.get("modified_on"),  # 5
+                        stat_complete=int(stats.get("Complete", 0)),  # 6
+                        stat_partial=int(stats.get("Partial", 0)),  # 7
+                        stat_test=int(stats.get("TestData", 0)),  # 8
+                        stat_deleted=int(stats.get("Deleted", 0)),  # 9
+                        stat_disqualified=int(stats.get("Disqualified", 0)),  # 10
+                        load_ts=upd_ts,  # 11
+                    )
+                )
+
+            # Step 1 & 3: Filtered Response fetching with ThreadPool
+            resp_url = f"{self.base_url}/{sid}/surveyresponse"
+
+            # Incremental Filter Params
+            incremental_params = {
+                "filter[field][0]": "datesubmitted",
+                "filter[operator][0]": ">",
+                "filter[value][0]": last_run_date,
+            }
+
+            first_page = self._make_request(resp_url, extra=incremental_params)
+            total_pages = first_page.get("total_pages", 0)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+                futures = []
+                for p in range(1, total_pages + 1):
+                    time.sleep(0.2)  # Small delay to avoid burst
+                    page_params = {**incremental_params, "page": p}
+                    futures.append(
+                        executor.submit(self._make_request, resp_url, page_params)
+                    )
+
+                for future in concurrent.futures.as_completed(futures):
+                    data = future.result().get("data", [])
+                    with row_lock:  # Step 3: Lock during list extension
+                        for r in data:
+                            rid = str(r.get("id"))
+                            response_rows.append(
+                                Row(survey_id=str(sid), response_id=rid, load_ts=upd_ts)
+                            )
+                            for qid, qval in (r.get("survey_data") or {}).items():
+                                val = qval.get("answer")
+                                if val is not None:
+                                    detail_rows.append(
+                                        Row(
+                                            survey_id=str(sid),
+                                            response_id=rid,
+                                            question_id=str(qid),
+                                            value=str(val),
+                                            load_ts=upd_ts,
+                                        )
+                                    )
+
+        # Return Logic with Schema
+        # ddl_schema = getattr(self.config, "schemas", {}).get(self.entity)
+        # data_map = {"survey": survey_rows, "question": question_rows, "response": response_rows, "response_detail": detail_rows}
+        # df = self.spark.createDataFrame(data_map[self.entity], schema=ddl_schema)
+        # return df
+
+        # 1. Retrieve the schema mapping from your flattened config
+        all_schemas = getattr(self.config, "schemas", {})
+
+        # 2. Get the specific DDL string for the current entity
+        ddl_schema = all_schemas.get(self.entity)
+        # :star: RETURN BASED ON ENTITY
+        # RETURN BASED ON ENTITY
+        if self.entity == "survey":
+            df = self.spark.createDataFrame(survey_rows, schema=ddl_schema)
+
+            # --- DEBUG BLOCK ---
+            # print(f"DEBUG: Successfully fetched {df.count()} rows")
+            df.show(5)
+            # -------------------
+
+            return df
+
+        if self.entity == "question":
+            # raise Exception("self.entity:, ddl_schema"+self.entity+", "+str(ddl_schema))
+            # Handle the None case safely
+            if ddl_schema is None:
+                logger.error(
+                    f"SCHEMA MISSING: '{self.entity}' not found in config schemas: {all_schemas}"
+                )
+                # Use a hardcoded fallback to prevent a crash if needed
+                ddl_schema = "survey_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
+            if not question_rows:
+                logger.warning(
+                    f"No data found for entity '{self.entity}'. Creating an empty DataFrame."
+                )
+                # Return an empty DataFrame with the correct structure
+                return self.spark.createDataFrame([], schema=ddl_schema)
+            df = self.spark.createDataFrame(question_rows, schema=ddl_schema)
+
+            # --- DEBUG BLOCK ---
+            # print(f"DEBUG: Successfully fetched {df.count()} rows")
+            df.show(5)
+            # -------------------
+
+            return df
+
+        if self.entity == "response":
+            if ddl_schema is None:
+                logger.error(
+                    f"SCHEMA MISSING: '{self.entity}' not found in config schemas: {all_schemas}"
+                )
+                # Use a hardcoded fallback to prevent a crash if needed
+                ddl_schema = "survey_id STRING, response_id STRING, status STRING, is_test STRING, date_started STRING, date_submitted STRING, load_ts TIMESTAMP"
+
+            if not response_rows:
+                logger.warning(
+                    f"No data found for entity '{self.entity}'. Creating an empty DataFrame."
+                )
+                # Return an empty DataFrame with the correct structure
+                return self.spark.createDataFrame([], schema=ddl_schema)
+            df = self.spark.createDataFrame(response_rows, schema=ddl_schema)
+            # print(f"DEBUG: Successfully fetched {df.count()} rows")
+            df.show(5)
+            return df
+
+        if self.entity == "response_detail":
+            if ddl_schema is None:
+                logger.error(
+                    f"SCHEMA MISSING: '{self.entity}' not found in config schemas: {all_schemas}"
+                )
+                # Use a hardcoded fallback to prevent a crash if needed
+                ddl_schema = "survey_id STRING, response_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
+
+            if not detail_rows:
+                logger.warning(
+                    f"No data found for entity '{self.entity}'. Creating an empty DataFrame."
+                )
+                # Return an empty DataFrame with the correct structure
+                return self.spark.createDataFrame([], schema=ddl_schema)
+            df = self.spark.createDataFrame(detail_rows, schema=ddl_schema)
+            # print(f"DEBUG: Successfully fetched {df.count()} rows")
+            df.show(5)
+            return df
+
+        raise ValueError("Unknown entity")
