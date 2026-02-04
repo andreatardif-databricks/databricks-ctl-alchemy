@@ -42,6 +42,81 @@ def validate_schema(schema_path: str, config: dict[str, Any]) -> list[str]:
     return errors
 
 
+def extract_condition(expr: str) -> dict[str, bool | str | None]:
+    expr = expr.lower()
+
+    return {
+        "has_trim": "trim(" in expr,
+        "has_lower": "lower(" in expr,
+        "has_upper": "upper(" in expr,
+    }
+
+
+def check_redaction_condition(redactions) -> list[str]:
+    warnings: list[str] = []
+
+    if not isinstance(redactions, list):
+        pass
+
+    for redaction_entry in redactions:
+        if not isinstance(redaction_entry, dict):
+            continue
+
+        for field, rule in redaction_entry.items():
+            if not isinstance(rule, dict):
+                continue
+
+            condition = rule.get("condition")
+            if not isinstance(condition, str):
+                continue
+
+            if "==" not in condition or "f.col" not in condition.lower():
+                continue
+
+            left, right = condition.split("==", 1)
+
+            left_norm = extract_condition(left)
+            right_norm = extract_condition(right)
+
+            issues: list[str] = []
+
+            if not left_norm["has_trim"] or not right_norm["has_trim"]:
+                issues.append("trim() must be applied on both sides")
+
+            left_case = (
+                "lower"
+                if left_norm["has_lower"]
+                else "upper"
+                if left_norm["has_upper"]
+                else None
+            )
+            right_case = (
+                "lower"
+                if right_norm["has_lower"]
+                else "upper"
+                if right_norm["has_upper"]
+                else None
+            )
+
+            if not left_case or not right_case:
+                issues.append(
+                    "case normalization (lower/upper) must be applied on both sides"
+                )
+            elif left_case != right_case:
+                issues.append(
+                    f"case normalization mismatch: left uses {left_case}(), right uses {right_case}()"
+                )
+
+            if issues:
+                warnings.append(
+                    f"Redaction string comparison for '{field}' is not consistently normalized: "
+                    + "; ".join(issues)
+                    + f". Condition: {condition}"
+                )
+
+    return warnings
+
+
 def semantic_checks(config: dict[str, Any]) -> tuple[list[str], list[str]]:
     """
     Organization-specific semantic validation (non-JSON-Schema checks).
@@ -68,6 +143,9 @@ def semantic_checks(config: dict[str, Any]) -> tuple[list[str], list[str]]:
                 f"Table '{t.get('table')}' relies on defaults for identity, "
                 f"but one of the layer defaults is missing 'identity'."
             )
+        silver = t.get("silver", {})
+        redactions = silver.get("redaction", [])
+        warnings.extend(check_redaction_condition(redactions))
 
     return errors, warnings
 
