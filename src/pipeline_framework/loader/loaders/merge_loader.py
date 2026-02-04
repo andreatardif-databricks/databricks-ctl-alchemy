@@ -88,7 +88,7 @@ class MergeLoader(BaseLoader):
             target=target_table,
             source=full_view_name,
             primary_keys=self.config.primary_keys,
-            sequence_by=self.config.sequence_by,
+            sequence_by=["last_modified_time"],
         )
 
         #    Quarantine target: only errored rows (error_details IS NOT NULL)
@@ -132,32 +132,41 @@ class MergeLoader(BaseLoader):
                 view_name=full_replay_view_name,
             )
 
-            # Use CONTROLLED MERGE instead of generic CDC for the replay path
-            if self.config.catalog and self.config.schema:
-                target_table = (
-                    f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
-                )
-                target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
-            else:
-                target_table = self.config.table
-                target_q_table = f"{self.config.table}_quarantine"
-
-            StreamingTableBuilder.register_controlled_replay_merge_flow(
-                config=self.config,
-                replay_view_name=full_replay_view_name,
-                target_table=target_table,
-                quarantine_table=target_q_table,
+            StreamingTableBuilder.register_cdc_flow(
+                target=target_table,
+                source=full_replay_view_name,
                 primary_keys=self.config.primary_keys,
-                last_modified_col="last_modified_time",  # adjust if different
-                quarantine_time_col="quarantined_at",  # must exist in quarantine
-                prev_exist_flag_col=None,  # set if you record this
-                flow_name=f"{self.config.table}_controlled_replay_merge",
-                exclude_from_target=[
-                    "status",
-                    "error_details",
-                    "quarantined_at",
-                    "reprocessed_at",
-                    "conflicted_at",
-                    "conflict_reason",
-                ],
+                # Crucial: This ensures if Quarantine data is older than current Silver data,
+                # Silver data wins. If Quarantine is newer, it overwrites.
+                sequence_by=["last_modified_time"],
+                flow_name=f"{self.config.table}_replay_flow",  # Give it a unique name
             )
+            # # Use CONTROLLED MERGE instead of generic CDC for the replay path
+            # if self.config.catalog and self.config.schema:
+            #     target_table = (
+            #         f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
+            #     )
+            #     target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
+            # else:
+            #     target_table = self.config.table
+            #     target_q_table = f"{self.config.table}_quarantine"
+
+            # StreamingTableBuilder.register_controlled_replay_merge_flow(
+            #     config=self.config,
+            #     replay_view_name=full_replay_view_name,
+            #     target_table=target_table,
+            #     quarantine_table=target_q_table,
+            #     primary_keys=self.config.primary_keys,
+            #     last_modified_col="last_modified_time",  # adjust if different
+            #     quarantine_time_col="quarantined_at",  # must exist in quarantine
+            #     prev_exist_flag_col=None,  # set if you record this
+            #     flow_name=f"{self.config.table}_controlled_replay_merge",
+            #     exclude_from_target=[
+            #         "status",
+            #         "error_details",
+            #         "quarantined_at",
+            #         "reprocessed_at",
+            #         "conflicted_at",
+            #         "conflict_reason",
+            #     ],
+            # )

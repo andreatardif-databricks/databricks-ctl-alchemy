@@ -124,6 +124,7 @@ class StreamingTableBuilder:
         source: str,
         primary_keys: list,
         sequence_by: list = None,
+        flow_name: str | None = None,
         **kwargs,
     ):
         """
@@ -148,9 +149,10 @@ class StreamingTableBuilder:
         else:
             # If no sequence_by provided, use load_ts which is added by load_timestamp transformer
             sequence_col = col("load_ts")
-
+        default_flow_name = f"{target.replace('.', '_')}_cdc_flow"
+        safe_flow_name = flow_name or default_flow_name
         dp.create_auto_cdc_flow(
-            flow_name=f"{target.replace('.', '_')}_cdc_flow",
+            flow_name=safe_flow_name,
             target=target,
             source=source,
             keys=primary_keys,
@@ -302,6 +304,15 @@ class StreamingTableBuilder:
                     extra_condition=extra_condition,
                     streaming=True,  # continuous replay
                 )
+
+                # stream_writer = QuarantineManager.update_source_status(
+                #     source_table=q_source,
+                #     processed_df=df,
+                #     join_keys=["id"]
+                # )
+
+                # query = stream_writer.start()
+                df = df.drop("status")
                 return df
 
         except Exception:
