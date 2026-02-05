@@ -6,8 +6,29 @@ on:
   workflow_dispatch:             # Allow manual deployment
 
 jobs:
+  publish-public-wheels:
+    name: Publish Public Wheels
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-stage
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-stage
+      project_packages_group: stage
+    secrets: inherit
+
+  publish-private-wheel:
+    name: Publish Private Wheel
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: ctl-stage
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-stage
+      project_packages_group: stage
+    secrets: inherit
+
   test:
     name: Run Tests
+    needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/unit-tests.yml
     with:
       environment: ctl-stage
