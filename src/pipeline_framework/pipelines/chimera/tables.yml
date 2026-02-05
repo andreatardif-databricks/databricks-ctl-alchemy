@@ -36,7 +36,7 @@ layer_defaults:
   bronze:
     reader: json
     loader: merge
-    source_prefix: s3://redpanda-ingest-raw/dedryrun/public/
+    source_prefix: s3://redpanda-ingest-raw/dryrundemo/public/
     identity: [id]
     transformers:
       - load_timestamp
@@ -78,10 +78,10 @@ tables:
     bronze: {}
     silver: {}
   
-  # - table: follow_up_attempts_dedryrun
-  #   sequence_by: updated_at
-  #   bronze: {}
-  #   silver: {}
+  - table: follow_up_attempts_dedryrun
+    sequence_by: updated_at
+    bronze: {}
+    silver: {}
   
   # --------------------------------------------------------------------------
   # ADD MORE TABLES HERE

@@ -11,8 +11,30 @@ on:
         type: string
         
 jobs:
+  publish-public-wheels:
+    name: Publish Public Wheels
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: tai-prod
+      aws_region: eu-west-1
+      github_environment: tai-databricks/tai-prod-tests
+      project_packages_group: prod
+    secrets: inherit
+
+  publish-private-wheel:
+    name: Publish Private Wheel
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: tai-prod
+      aws_region: eu-west-1
+      github_environment: tai-databricks/tai-prod-tests
+      project_packages_group: prod
+      git_ref: ${{ inputs.version || github.event.release.tag_name }}
+    secrets: inherit
+
   test:
     name: Run Tests
+    needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/unit-tests.yml
     with:
       environment: tai-prod

@@ -74,6 +74,7 @@ jobs:
           DATABRICKS_SERVERLESS_COMPUTE_ID: auto
           DATABRICKS_WORKSPACE: ${{ inputs.environment || 'ctl-dev' }}
         run: |
+          echo "DATABRICKS_WORKSPACE=$DATABRICKS_WORKSPACE"
           uv run pytest tests/unit \
             -v \
             --tb=short \
