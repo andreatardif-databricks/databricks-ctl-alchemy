@@ -322,7 +322,7 @@ class StreamingTableBuilder:
                 source=q_source,
                 transformer=transformer,
                 extra_condition=extra_condition,
-                streaming=False,  # temp view works in batch mode
+                streaming=False,
             )
             df.createOrReplaceTempView(safe_view_name)
 
@@ -355,7 +355,6 @@ class StreamingTableBuilder:
             flow_name or f"{config.table}_controlled_replay_merge",
         )
 
-        # ---------------- 0) First-run guard: skip if the Silver table doesn't exist ----------------
         if not _table_exists_uc(spark, target_table):
             msg = (
                 f"[ControlledReplay:{safe_flow_name}] Skipping: target table not found yet: {target_table}. "
@@ -367,14 +366,14 @@ class StreamingTableBuilder:
             else:
                 raise RuntimeError(msg)
 
-        # Also ensure quarantine table exists (optional but safer)
+        # Also ensure quarantine table exists
         if not _table_exists_uc(spark, quarantine_table):
             logger.info(
                 f"[ControlledReplay:{safe_flow_name}] Quarantine table not found: {quarantine_table}. Skipping."
             )
             return f"{safe_flow_name}_skipped_no_quarantine"
 
-        # ---------------- 1) Resolve target columns  ----------------
+        # Resolve target columns
         exclude = set(exclude_from_target or [])
 
         target_cols: list[str]
@@ -413,7 +412,7 @@ class StreamingTableBuilder:
         non_pk_target_cols = [c for c in target_cols if c not in set(primary_keys)]
         insert_target_cols = list(target_cols)  # include PKs
 
-        # ---------------- 2) Build classification DataFrames  ----------------
+        # Build classification DataFrames
         r_df = spark.table(replay_view_name)
 
         # Ensure silver table exists/visible
@@ -449,7 +448,7 @@ class StreamingTableBuilder:
             col("matched") & (col("t_last_modified_time") >= col(quarantine_time_col))
         ).select(r_df.columns)
 
-        # ---------------- 3) MERGE into silver using Delta Lake API ----------------
+        # MERGE into silver using Delta Lake API
         from delta.tables import DeltaTable
 
         delta_target = DeltaTable.forName(spark, target_table)
@@ -476,7 +475,6 @@ class StreamingTableBuilder:
             source=to_insert_df.alias("r"), condition=cond_sql
         ).whenNotMatchedInsert(values=insert_value_map).execute()
 
-        # ---------------- 4) Mark quarantine rows ----------------
         # Build PK-only DataFrames
         pk_cols = primary_keys
         pk_reprocessed_df = (

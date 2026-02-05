@@ -136,12 +136,10 @@ class MergeLoader(BaseLoader):
                 target=target_table,
                 source=full_replay_view_name,
                 primary_keys=self.config.primary_keys,
-                # Crucial: This ensures if Quarantine data is older than current Silver data,
-                # Silver data wins. If Quarantine is newer, it overwrites.
                 sequence_by=["last_modified_time"],
-                flow_name=f"{self.config.table}_replay_flow",  # Give it a unique name
+                flow_name=f"{self.config.table}_replay_flow",
             )
-            # # Use CONTROLLED MERGE instead of generic CDC for the replay path
+            # CONTROLLED MERGE instead of generic CDC for the replay path
             # if self.config.catalog and self.config.schema:
             #     target_table = (
             #         f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
