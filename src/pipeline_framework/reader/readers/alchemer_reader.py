@@ -5,11 +5,11 @@ import time
 from datetime import datetime
 
 import requests
+from delta.tables import DeltaTable
 from pyspark.dbutils import DBUtils
 from pyspark.sql import DataFrame, Row
 from pyspark.sql import functions as F
-
-from pipeline_framework.reader.base_reader import BaseReader
+from reader.base_reader import BaseReader
 
 logger = logging.getLogger("AlchemerReader")
 
@@ -19,20 +19,25 @@ class AlchemerAPIReader(BaseReader):
         self.config = config
         self.spark = config.spark
         dbutils = DBUtils(config.spark)
+        # Access through the new nested object
+        api_cfg = config.api_config
+
+        self.api_token = dbutils.secrets.get(
+            scope=api_cfg.api_scope, key=api_cfg.api_token
+        )
 
         # Secret Management
-        self.api_token = dbutils.secrets.get(scope=config.api_scope, key="client_id")
         self.api_secret = dbutils.secrets.get(
-            scope=config.api_scope, key="client_secret"
+            scope=api_cfg.api_scope, key=api_cfg.api_secret
         )
-        self.api_scope = config.api_scope
+        self.api_scope = api_cfg.api_scope
         # VALIDATE FIRST
         if not getattr(config, "alchemer_entity", None):
             raise ValueError(
                 f"alchemer_entity still missing for table: {getattr(config, 'table', 'unknown')}"
             )
         self.entity = config.alchemer_entity.lower()
-        self.base_url = config.api_base_url
+        self.base_url = api_cfg.api_base_url
         self.survey_ids = getattr(config, "target_surveys", [])
 
         # Rate Limiting Config
@@ -129,6 +134,36 @@ class AlchemerAPIReader(BaseReader):
                     raise
                 time.sleep(5 * (attempt + 1))
 
+    def _convert_batch_to_streaming(self, batch_df, ddl_schema):
+        """
+        Convert batch dataframe into streaming dataframe with checkpointing.
+        """
+        # Define paths
+        base_path = f"/Volumes/ctl_external_contractors_v4c_silver/chimeradb/external_libraries/temp_alchemer/{self.config.table}/{self.entity}"
+        temp_path = f"{base_path}"
+        checkpoint_path = f"{base_path}/checkpoints"
+
+        # Initialize the Delta table if it doesn't exist
+        if not DeltaTable.isDeltaTable(self.spark, temp_path):
+            batch_df.limit(0).write.format("delta").mode("overwrite").save(temp_path)
+
+        # Write batch data to temp delta location
+        (
+            batch_df.write.format("delta")
+            .mode("append")
+            .option("mergeSchema", "true")
+            .save(temp_path)
+        )
+
+        # 4. Return streaming read with checkpointing
+        stream_df = (
+            self.spark.readStream.format("delta")
+            .option("checkpointLocation", checkpoint_path)  # Added checkpointing
+            .load(temp_path)
+        )
+
+        return stream_df
+
     def read(self) -> DataFrame:
         """Main read logic with incremental loading and threading"""
         upd_ts = datetime.now().astimezone()
@@ -139,7 +174,10 @@ class AlchemerAPIReader(BaseReader):
         DEFAULT_TIMESTAMP = "1970-01-01 00:00:00"
         # Build the correct table path from your YAML config
         # ctl_external_contractors_v4c_bronze.chimeradb.bronze_alchemer_response
-        resp_table = f"{self.config.catalog}.{self.config.schema}.shradha_bronze_alchemer_response"
+        api_cfg = self.config.api_config
+        resp_table = (
+            f"{api_cfg.api_catalog}.{api_cfg.api_schema}.shradha_alchemer_response"
+        )
 
         survey_rows, question_rows, response_rows, detail_rows = [], [], [], []
         row_lock = threading.Lock()  # Thread-safe data aggregation
@@ -261,14 +299,14 @@ class AlchemerAPIReader(BaseReader):
         # RETURN BASED ON ENTITY
         if self.entity == "survey":
             # raise Exception("self.entity:, ddl_schema"+self.entity+", "+str(ddl_schema))
-            df = self.spark.createDataFrame(survey_rows, schema=ddl_schema)
+            batch_df = self.spark.createDataFrame(survey_rows, schema=ddl_schema)
 
             # --- DEBUG BLOCK ---
             # print(f"DEBUG: Successfully fetched {df.count()} rows")
-            df.show(5)
+            batch_df.show(5)
             # -------------------
 
-            return df
+            return self._convert_batch_to_streaming(batch_df, ddl_schema)
 
         if self.entity == "question":
             # Handle the None case safely
@@ -283,15 +321,15 @@ class AlchemerAPIReader(BaseReader):
                     f"No data found for entity '{self.entity}'. Creating an empty DataFrame."
                 )
                 # Return an empty DataFrame with the correct structure
-                return self.spark.createDataFrame([], schema=ddl_schema)
-            df = self.spark.createDataFrame(question_rows, schema=ddl_schema)
+
+            batch_df = self.spark.createDataFrame(question_rows, schema=ddl_schema)
 
             # --- DEBUG BLOCK ---
             # print(f"DEBUG: Successfully fetched {df.count()} rows")
-            df.show(5)
+            batch_df.show(5)
             # -------------------
 
-            return df
+            return self._convert_batch_to_streaming(batch_df, ddl_schema)
 
         if self.entity == "response":
             if ddl_schema is None:
@@ -307,10 +345,10 @@ class AlchemerAPIReader(BaseReader):
                 )
                 # Return an empty DataFrame with the correct structure
                 return self.spark.createDataFrame([], schema=ddl_schema)
-            df = self.spark.createDataFrame(response_rows, schema=ddl_schema)
+            batch_df = self.spark.createDataFrame(response_rows, schema=ddl_schema)
             # print(f"DEBUG: Successfully fetched {df.count()} rows")
-            df.show(5)
-            return df
+            batch_df.show(5)
+            return self._convert_batch_to_streaming(batch_df, ddl_schema)
 
         if self.entity == "response_detail":
             if ddl_schema is None:
@@ -326,9 +364,9 @@ class AlchemerAPIReader(BaseReader):
                 )
                 # Return an empty DataFrame with the correct structure
                 return self.spark.createDataFrame([], schema=ddl_schema)
-            df = self.spark.createDataFrame(detail_rows, schema=ddl_schema)
+            batch_df = self.spark.createDataFrame(detail_rows, schema=ddl_schema)
             # print(f"DEBUG: Successfully fetched {df.count()} rows")
-            df.show(5)
-            return df
+            batch_df.show(5)
+            return self._convert_batch_to_streaming(batch_df, ddl_schema)
 
         raise ValueError("Unknown entity")

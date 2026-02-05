@@ -12,6 +12,21 @@ from config.specs.kafka_spec import KafkaSpec
 
 
 @dataclass
+class AlchemerAPIConfig:
+    """Nested configuration for Alchemer API"""
+
+    api_token: str | None = None
+    api_secret: str | None = None
+    api_base_url: str | None = None
+    target_surveys: list[str] = field(default_factory=list)
+    alchemer_entity: str | None = None
+    schemas: dict[str, str] = field(default_factory=dict)
+    api_scope: str | None = None
+    api_catalog: str | None = None
+    api_schema: str | None = None
+
+
+@dataclass
 class PipelineConfig:
     """Structured configuration for DLT pipeline execution"""
 
@@ -75,13 +90,15 @@ class PipelineConfig:
     spark: Any | None = None  # SparkSession
 
     # -------- Alchemer Runtime (Optional) --------
-    api_token: str | None = None
-    api_secret: str | None = None
-    api_base_url: str | None = None
+    # api_token: str | None = None
+    # api_secret: str | None = None
+    # api_base_url: str | None = None
     target_surveys: list[str] = field(default_factory=list)
     alchemer_entity: str | None = None
     schemas: dict[str, str] = field(default_factory=dict)
-    api_scope: str | None = None
+    # api_scope: str | None = None
+    # -------- Alchemer Runtime (Nested) --------
+    api_config: AlchemerAPIConfig = field(default_factory=AlchemerAPIConfig)
 
     @classmethod
     def from_yaml(
@@ -115,13 +132,29 @@ class PipelineConfig:
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
         kafka_spec = source_spec if isinstance(source_spec, KafkaSpec) else None
 
+        # 1. Extract the nested dictionary from the config source
+        api_data = config.get("api_config", {})
+
+        # 2. Initialize the AlchemerAPIConfig object
+        api_config_obj = AlchemerAPIConfig(
+            api_token=api_data.get("api_token"),
+            api_secret=api_data.get("api_secret"),
+            api_base_url=api_data.get("api_base_url"),
+            target_surveys=api_data.get("target_surveys", []),
+            alchemer_entity=api_data.get("alchemer_entity"),
+            schemas=api_data.get("schemas", {}),
+            api_scope=api_data.get("api_scope"),
+            api_catalog=api_data.get("api_catalog"),
+            api_schema=api_data.get("api_schema"),
+        )
+
         return cls(
             catalog=config.get("catalog", ""),
-            # schema=schema,
+            schema=schema,
             table=config.get("table", ""),
             table_properties=config.get("table_properties", {}),
             table_schema=config.get("table_schema"),
-            loader=config.get("loader", "batch_append"),
+            loader=config.get("loader", "append"),
             loader_config=config.get("loader_config", {}),
             reader=reader,
             source_path=config.get("source_path", ""),
@@ -142,13 +175,14 @@ class PipelineConfig:
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
-            api_scope=config.get("api_scope"),
-            api_token=config.get("api_token"),
-            api_secret=config.get("api_secret"),
-            api_base_url=config.get("api_base_url"),
+            api_config=api_config_obj,
+            # api_scope=config.get("api_scope"),
+            # api_token=config.get("api_token"),
+            # api_secret=config.get("api_secret"),
+            # api_base_url=config.get("api_base_url"),
             target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
-            schema=config.get("schema", {}),
+            # schema=config.get("schema", {}),
             schemas=config.get("schemas", {}),
             spark=spark,
         )
@@ -171,13 +205,29 @@ class PipelineConfig:
         if reader.lower() == "json" and "json" in otherproperties:
             json_spec = JSONSpec.from_config(otherproperties)
 
+        # 1. Extract the nested dictionary from the config source
+        api_data = config.get("api_config", {})
+
+        # 2. Initialize the AlchemerAPIConfig object
+        api_config_obj = AlchemerAPIConfig(
+            api_token=api_data.get("api_token"),
+            api_secret=api_data.get("api_secret"),
+            api_base_url=api_data.get("api_base_url"),
+            target_surveys=api_data.get("target_surveys", []),
+            alchemer_entity=api_data.get("alchemer_entity"),
+            schemas=api_data.get("schemas", {}),
+            api_scope=api_data.get("api_scope"),
+            api_catalog=api_data.get("api_catalog"),
+            api_schema=api_data.get("api_schema"),
+        )
+
         return cls(
             catalog=config.get("catalog", ""),
-            # schema=schema,
+            schema=schema,
             table=config.get("table", ""),
             table_properties=config.get("table_properties", {}),
             table_schema=config.get("table_schema"),
-            loader=config.get("loader", "batch_append"),
+            loader=config.get("loader", "append"),
             loader_config=config.get("loader_config", {}),
             reader=reader,
             source_path=config.get("source_path", ""),
@@ -198,13 +248,14 @@ class PipelineConfig:
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
-            api_scope=config.get("api_scope"),
-            api_token=config.get("api_token"),
-            api_secret=config.get("api_secret"),
-            api_base_url=config.get("api_base_url"),
+            # api_scope=config.get("api_scope"),
+            # api_token=config.get("api_token"),
+            # api_secret=config.get("api_secret"),
+            # api_base_url=config.get("api_base_url"),
             target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
-            schema=config.get("schema", {}),
+            # schema=config.get("schema", {}),
+            api_config=api_config_obj,
             schemas=config.get("schemas", {}),
             spark=spark,
         )

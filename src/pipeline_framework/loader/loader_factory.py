@@ -5,7 +5,8 @@ Factory for creating loader instances
 from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.loaders.append_loader import AppendLoader
-from loader.loaders.batch_append_loader import BatchAppendLoader
+
+# from loader.loaders.batch_append_loader import BatchAppendLoader
 from loader.loaders.merge_loader import MergeLoader
 
 
@@ -29,7 +30,7 @@ def create_pipeline_loader(config: PipelineConfig) -> BaseLoader:
         "cdc": MergeLoader,
         "append": AppendLoader,
         "dlt_append": AppendLoader,
-        "batch_append": BatchAppendLoader,
+        # "batch_append": BatchAppendLoader,
     }
 
     if loader_type not in loader_map:

@@ -28,14 +28,14 @@ privateai:
 layer_defaults:
   bronze:
     reader: alchemer_api
-    loader: batch_append
-    api_scope: alchemer_us
-    catalog: ctl_external_contractors_v4c_bronze
-    api_token: client_id
-    api_secret: client_secret
-    api_base_url: https://api.alchemer.com/v5/survey
-    # source_prefix: "https://api.alchemer.com/v5/survey/"
-    schema: chimeradb
+    loader: append
+    api_config:
+      api_scope: alchemer_us
+      api_catalog: ctl_external_contractors_v4c_bronze
+      api_token: client_id
+      api_secret: client_secret
+      api_base_url: https://api.alchemer.com/v5/survey
+      api_schema: chimeradb
     identity: [id]
     transformers:
       - load_timestamp
@@ -56,14 +56,14 @@ layer_defaults:
 # TABLE DEFINITIONS (Table-specific overrides)
 # ============================================================================
 tables:
-  - table: bronze_alchemer_survey
+  - table: alchemer_survey
     sequence_by: load_ts
     # catalog: ctl_external_contractors_v4c_bronze # Add this
     # schema: chimeradb                            # Ensure this matches your target
 
     bronze:
       reader: alchemer_api
-      loader: batch_append
+      loader: append
       alchemer_entity: survey
       target_surveys:
         - "8135542"
@@ -71,9 +71,10 @@ tables:
         survey: "survey_id STRING, title STRING, status STRING, created_on STRING, modified_on STRING, stat_complete BIGINT, stat_partial BIGINT, stat_test BIGINT, stat_deleted BIGINT, stat_disqualified BIGINT, load_ts TIMESTAMP"
     silver: {}
 
-  - table: bronze_alchemer_question
+  - table: alchemer_question
     sequence_by: load_ts
     bronze:
+      loader: append
       identity:
         - survey_id
         - question_id
@@ -84,7 +85,7 @@ tables:
         question: "survey_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
     silver: {}
 
-  - table: bronze_alchemer_response
+  - table: alchemer_response
     sequence_by: load_ts
     bronze:
       identity:
@@ -99,7 +100,7 @@ tables:
         response: "survey_id STRING, response_id STRING, status STRING, is_test STRING, date_started STRING, date_submitted STRING, load_ts TIMESTAMP"
     silver: {}
 
-  - table: bronze_alchemer_response_detail
+  - table: alchemer_response_detail
     sequence_by: load_ts
     bronze:
       identity:
@@ -108,7 +109,7 @@ tables:
         - question_id
       alchemer_entity: response_detail
       target_surveys:
-        - "8135542"
+        - "8391061"
         # - "789012"
       schemas:
         response_detail: "survey_id STRING, response_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
