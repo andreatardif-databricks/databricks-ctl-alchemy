@@ -49,7 +49,7 @@ packages = ["src/pipeline_framework","src/utils"]
 [tool.ruff]
 target-version = "py312"
 line-length = 88
-exclude = [".git", "__pycache__", "venv", "build", "dist", "docs", "migrations"]
+exclude = [".git", "__pycache__", "venv", "build", "dist", "docs", "migrations",".vscode"]
 
 
 [tool.ruff.lint]

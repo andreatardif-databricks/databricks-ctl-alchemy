@@ -50,6 +50,28 @@ class AlchemerAPIReader(BaseReader):
             logger.info("Fetching all survey IDs from account...")
             self.survey_ids = self._get_all_survey_ids()
 
+    def _get_all_survey_ids(self):
+        """Fetches all active survey IDs from the Alchemer account using pagination."""
+        all_ids = []
+        page = 1
+
+        while True:
+            # The base_url for the list of surveys is the root /survey endpoint
+            # We use _make_request to benefit from your new throttle and retry logic
+            data = self._make_request(self.base_url, extra={"page": page})
+
+            surveys = data.get("data", [])
+            for survey in surveys:
+                all_ids.append(str(survey["id"]))
+
+            total_pages = data.get("total_pages", 1)
+            if page >= total_pages:
+                break
+            page += 1
+
+        logger.info(f"Successfully retrieved {len(all_ids)} survey IDs.")
+        return all_ids
+
     def _throttle(self):
         """Proactive rate limiting logic (Step 2)"""
         with self.lock:
