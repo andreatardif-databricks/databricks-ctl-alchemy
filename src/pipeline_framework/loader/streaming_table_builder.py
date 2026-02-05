@@ -34,16 +34,21 @@ class StreamingTableBuilder:
 
         table_properties = config.table_properties
 
-        dp.create_streaming_table(
-            name=table_name,
-            table_properties=table_properties,
-            expect_all_or_drop={
-                "Cleaned": "error_details IS NULL",
-            },
-        )
         layer = getattr(config, "metadata", {}).get("layer") if config else None
         if layer == "silver":
             dp.create_streaming_table(name=q_table_name)
+            dp.create_streaming_table(
+                name=table_name,
+                table_properties=table_properties,
+                expect_all_or_drop={
+                    "Cleaned": "error_details IS NULL",
+                },
+            )
+        else:
+            dp.create_streaming_table(
+                name=table_name,
+                table_properties=table_properties,
+            )
 
     @classmethod
     def build_append_flow(
