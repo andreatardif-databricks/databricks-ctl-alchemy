@@ -24,16 +24,12 @@ targets:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
           permissions:
-            - level: IS_OWNER
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
             - level: CAN_MANAGE
               group_name: databricks-ctl-dev-us-east-1-data-eng
             - level: CAN_MANAGE
               service_principal_name: 'b65862f3-146a-4247-80ba-ba2d4f14d5ee'
         chimeradb_silver_dlt_pipeline:
           permissions:
-            - level: IS_OWNER
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
             - level: CAN_MANAGE
               group_name: databricks-ctl-dev-us-east-1-data-eng
             - level: CAN_MANAGE
@@ -41,8 +37,6 @@ targets:
       jobs:
         chimeradb_etl_job:
           permissions:
-            - level: IS_OWNER
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
             - level: CAN_MANAGE
               group_name: databricks-ctl-dev-us-east-1-data-eng
             - level: CAN_MANAGE
