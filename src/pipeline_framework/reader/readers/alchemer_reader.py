@@ -8,7 +8,8 @@ import requests
 from pyspark.dbutils import DBUtils
 from pyspark.sql import DataFrame, Row
 from pyspark.sql import functions as F
-from reader.base_reader import BaseReader
+
+from pipeline_framework.reader.base_reader import BaseReader
 
 logger = logging.getLogger("AlchemerReader")
 
