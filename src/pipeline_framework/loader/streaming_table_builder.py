@@ -168,7 +168,7 @@ class StreamingTableBuilder:
         reader: BaseReader,
         transformer: BaseTransformer = None,
         view_name: str = None,
-        quarantine_name: str = None,
+        full_replay_view_name: str = None,
     ):
         """
         Register a view for querying data without storing it
@@ -193,37 +193,40 @@ class StreamingTableBuilder:
             # Read data
             df = reader.read()
 
-            if quarantine_name:
+            # 2. If a replay view is provided, merge it
+            if full_replay_view_name:
                 try:
-                    # In DLT, use dlt.read() instead of spark.read.table()
-                    # This ensures DLT tracks the dependency correctly
-
+                    # Determine if we should read as a stream or static table
                     if df.isStreaming:
-                        q_src = dlt.read_stream(
-                            quarantine_name
-                        )  # streaming → streaming
+                        replay_src = dlt.read_stream(full_replay_view_name)
                     else:
-                        q_src = dlt.read(quarantine_name)
+                        replay_src = dlt.read(full_replay_view_name)
 
+                    # Process the replay data to match the target logic
                     repro_df = (
-                        q_src.filter("lower(recovery_status) = 'ready'")
+                        replay_src.filter("lower(recovery_status) = 'ready'")
                         .withColumn("recovery_status", lit("reprocessing"))
                         .withColumn("reprocessed_flag", lit(True))
-                        .withColumn("last_modified_time", col("quarantined_at"))
                     )
-                    # Align schema and Union
+
+                    # Ensure schema alignment: Select only columns present in the main df
+                    # This prevents 'Union' errors if the replay view has extra metadata columns
                     repro_df = repro_df.select(*df.columns)
+
+                    # Union the two datasets
                     df = df.unionByName(repro_df)
                 except Exception as e:
+                    # In DLT, if full_replay_view_name doesn't exist yet,
+                    # it's usually better to let DLT handle the dependency graph
+                    # or log the warning.
                     raise e
-                    # If table doesn't exist yet, DLT might error, handle silently
-                    pass
+                    # print(f"Warning: Could not merge {full_replay_view_name}: {str(e)}")
 
-            # Apply transformation if provided
-            if transformer:
-                df = transformer.transform()(df)
+                # Apply transformation if provided
+                if transformer:
+                    df = transformer.transform()(df)
 
-            return df
+                return df
 
     @classmethod
     def quarantine_merge_flow(
@@ -255,7 +258,7 @@ class StreamingTableBuilder:
             # 1. Load Data (SQL or Table)
             src = source.strip()
             is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
-            df = spark.sql(src) if is_sql else spark.read.table(src)
+            df = spark.sql(src) if is_sql else dlt.read_stream(src)
 
             # 2. Apply Transformer and Filter
             if transformer:
@@ -287,6 +290,7 @@ class StreamingTableBuilder:
         # 4. Define the DLT Apply Changes (Merge)
         # This replaces the append_flow to allow Upserts
         dp.apply_changes(
+            name=f"{safe_name}_prepared",
             target=target,
             source=f"{safe_name}_prepared",
             keys=config.identity,
@@ -404,15 +408,16 @@ class StreamingTableBuilder:
                     streaming=True,  # continuous replay
                 )
 
-                # stream_writer = QuarantineManager.update_source_status(
-                #     source_table=q_source,
-                #     processed_df=df,
-                #     join_keys=["id"]
-                # )
+                ready_df = (
+                    df.filter("lower(recovery_status) = 'ready'")
+                    .withColumn("recovery_status", lit("reprocessing"))
+                    .withColumn("reprocessed_flag", lit(True))
+                )
 
-                # query = stream_writer.start()
-                df = df.drop("recovery_status")
-                return df
+                # if transformer:
+                #     ready_df = transformer.transform()(ready_df)
+
+                return ready_df
 
         except Exception:
             from utils.quarantine_manager import QuarantineManager
@@ -423,7 +428,16 @@ class StreamingTableBuilder:
                 extra_condition=extra_condition,
                 streaming=False,  # temp view works in batch mode
             )
-            df.createOrReplaceTempView(safe_view_name)
+            ready_df = (
+                df.filter("lower(recovery_status) = 'ready'")
+                .withColumn("recovery_status", lit("reprocessing"))
+                .withColumn("reprocessed_flag", lit(True))
+                # Ensure we have a sequencing column for the CDC flow
+                .withColumn("last_modified_time", col("quarantined_at"))
+            )
+            ready_df.createOrReplaceTempView(safe_view_name)
+            if transformer:
+                ready_df = transformer.transform()(ready_df)
 
         return safe_view_name
 

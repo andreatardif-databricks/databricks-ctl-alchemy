@@ -41,7 +41,7 @@ class QuarantineManager:
                 try:
                     df = spark.readStream.option("ignoreChanges", "true").table(src)
                 except Exception:
-                    df = spark.table(src)  # fallback batch
+                    df = spark.table(src)
             else:
                 df = spark.table(src)
 
@@ -61,19 +61,13 @@ class QuarantineManager:
                 "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
             ),
         )
-        # 4) Re-apply the full silver transformation pipeline
-        if transformer:
-            # This matches your existing usage pattern elsewhere
-            df = transformer.transform()(df)
+        # # 4) Re-apply the full silver transformation pipeline
+        # if transformer:
+        #     # This matches your existing usage pattern elsewhere
+        #     df = transformer.transform()(df)
 
         df = df.withColumn("last_modified_time", F.col("quarantined_at"))
         df = df.drop("quarantined_at") if "quarantined_at" in df.columns else df
-
-        stream_writer = QuarantineManager.update_source_status(
-            source_table=source, processed_df=df, join_keys=["id"]
-        )
-
-        query = stream_writer.start()  # noqa: F841
 
         return df
 
