@@ -12,10 +12,12 @@ class TestAlchemerAPIReader(unittest.TestCase):
 
     def setUp(self):
         self.mock_config = MagicMock()
+        self.mock_api_config = MagicMock()
+        self.mock_config.api_config = self.mock_api_config
         self.mock_config.spark = self.spark
-        self.mock_config.api_scope = "test_scope"
-        self.mock_config.api_base_url = "https://api.alchemer.com/v5/survey"
-        self.mock_config.target_surveys = ["12345"]
+        self.mock_api_config.api_scope = "test_scope"
+        self.mock_api_config.api_base_url = "https://apio.alchemer.com/v5/survey"
+        self.mock_api_config.api_token = "mock_token"  # noqa: S105
         self.mock_config.alchemer_entity = "survey"
         self.mock_config.max_calls = 200
         self.mock_config.schemas = {
