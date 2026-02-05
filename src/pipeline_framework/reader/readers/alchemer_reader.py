@@ -7,8 +7,8 @@ from datetime import datetime
 import requests
 from pyspark.dbutils import DBUtils
 from pyspark.sql import DataFrame, Row
-
-from pipeline_framework.reader.base_reader import BaseReader
+from pyspark.sql import functions as F
+from reader.base_reader import BaseReader
 
 logger = logging.getLogger("AlchemerReader")
 
@@ -72,6 +72,23 @@ class AlchemerAPIReader(BaseReader):
         logger.info(f"Successfully retrieved {len(all_ids)} survey IDs.")
         return all_ids
 
+    @classmethod
+    def get_max_column_value(cls, spark, table_nm, column_nm, condition=None):
+        """Dynamic watermark fetcher"""
+        try:
+            if not spark.catalog.tableExists(table_nm):
+                return None
+            df = spark.read.table(table_nm)
+            if condition:
+                for cond in condition:
+                    df = df.filter(F.col(cond["field"]) == cond["value"])
+            if df.isEmpty():
+                return None
+            return df.select(F.max(column_nm)).collect()[0][0]
+        except Exception as e:
+            logger.warning(f"Watermark lookup failed for {table_nm}: {e}")
+            return None
+
     def _throttle(self):
         """Proactive rate limiting logic (Step 2)"""
         with self.lock:
@@ -112,20 +129,47 @@ class AlchemerAPIReader(BaseReader):
                 time.sleep(5 * (attempt + 1))
 
     def read(self) -> DataFrame:
+        """Main read logic with incremental loading and threading"""
         upd_ts = datetime.now().astimezone()
-        # Step 1: Incremental Load Logic
+        # Incremental Load Logic
         # In a real scenario, retrieve this from a watermark table or config
-        last_run_date = getattr(self.config, "last_run_date", "1970-01-01 00:00:00")
+        # last_run_date = getattr(self.config, "last_run_date", "1970-01-01 00:00:00")
+        time_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        DEFAULT_TIMESTAMP = "1970-01-01 00:00:00"
+        # Build the correct table path from your YAML config
+        # ctl_external_contractors_v4c_bronze.chimeradb.bronze_alchemer_response
+        resp_table = f"{self.config.catalog}.{self.config.schema}.shradha_bronze_alchemer_response"
 
         survey_rows, question_rows, response_rows, detail_rows = [], [], [], []
-        row_lock = threading.Lock()  # Step 3: Thread-safe data aggregation
+        row_lock = threading.Lock()  # Thread-safe data aggregation
 
         for sid in self.survey_ids:
             logger.info(f"Processing survey {sid}")
-
+            # Get Watermark per Survey
+            last_dt = self.get_max_column_value(
+                self.spark,
+                resp_table,
+                "date_submitted",
+                [{"field": "survey_id", "operator": "=", "value": sid}],
+            )
+            if last_dt is None:
+                last_dt = DEFAULT_TIMESTAMP
+            elif isinstance(last_dt, datetime):
+                last_dt = last_dt.strftime("%Y-%m-%d %H:%M:%S")
             # Metadata call
             meta = self._make_request(f"{self.base_url}/{sid}").get("data", {})
             stats = meta.get("statistics") or {}
+            # Create a lookup map for question types from the metadata
+            # We do this once per survey ID
+            question_type_map = {}
+            pages = meta.get("pages", [])
+            for page in pages:
+                questions = page.get("questions", [])
+                for q in questions:
+                    q_id = str(q.get("id"))
+                    # Alchemer usually provides 'type' (e.g., 'radio', 'textbox')
+                    q_type = q.get("type", "unknown")
+                    question_type_map[q_id] = q_type
             # Process Survey/Questions (Serial for simplicity, metadata is small)
             if self.entity == "survey":
                 # Ensure all 11 fields defined in your YAML schema are present in the Row
@@ -145,14 +189,17 @@ class AlchemerAPIReader(BaseReader):
                     )
                 )
 
-            # Step 1 & 3: Filtered Response fetching with ThreadPool
+            # Filtered Response fetching with ThreadPool
             resp_url = f"{self.base_url}/{sid}/surveyresponse"
 
             # Incremental Filter Params
             incremental_params = {
                 "filter[field][0]": "datesubmitted",
                 "filter[operator][0]": ">",
-                "filter[value][0]": last_run_date,
+                "filter[value][0]": last_dt,
+                "filter[field][1]": "datesubmitted",
+                "filter[operator][1]": "<",
+                "filter[value][1]": time_now,
             }
 
             first_page = self._make_request(resp_url, extra=incremental_params)
@@ -169,11 +216,20 @@ class AlchemerAPIReader(BaseReader):
 
                 for future in concurrent.futures.as_completed(futures):
                     data = future.result().get("data", [])
-                    with row_lock:  # Step 3: Lock during list extension
+                    with row_lock:  # Lock during list extension
                         for r in data:
                             rid = str(r.get("id"))
+                            # Ensure the Row has all columns defined in your DDL
                             response_rows.append(
-                                Row(survey_id=str(sid), response_id=rid, load_ts=upd_ts)
+                                Row(
+                                    survey_id=str(sid),
+                                    response_id=rid,
+                                    status=r.get("status"),
+                                    is_test=str(r.get("is_test")),
+                                    date_started=r.get("date_started"),
+                                    date_submitted=r.get("date_submitted"),
+                                    load_ts=upd_ts,
+                                )
                             )
                             for qid, qval in (r.get("survey_data") or {}).items():
                                 val = qval.get("answer")
@@ -183,6 +239,7 @@ class AlchemerAPIReader(BaseReader):
                                             survey_id=str(sid),
                                             response_id=rid,
                                             question_id=str(qid),
+                                            question_type=q_type,
                                             value=str(val),
                                             load_ts=upd_ts,
                                         )
@@ -197,11 +254,12 @@ class AlchemerAPIReader(BaseReader):
         # 1. Retrieve the schema mapping from your flattened config
         all_schemas = getattr(self.config, "schemas", {})
 
-        # 2. Get the specific DDL string for the current entity
-        ddl_schema = all_schemas.get(self.entity)
+        # Get the specific DDL string for the current entity
+        ddl_schema = all_schemas.get(self.entity.lower().strip())
         # :star: RETURN BASED ON ENTITY
         # RETURN BASED ON ENTITY
         if self.entity == "survey":
+            # raise Exception("self.entity:, ddl_schema"+self.entity+", "+str(ddl_schema))
             df = self.spark.createDataFrame(survey_rows, schema=ddl_schema)
 
             # --- DEBUG BLOCK ---
@@ -212,7 +270,6 @@ class AlchemerAPIReader(BaseReader):
             return df
 
         if self.entity == "question":
-            # raise Exception("self.entity:, ddl_schema"+self.entity+", "+str(ddl_schema))
             # Handle the None case safely
             if ddl_schema is None:
                 logger.error(

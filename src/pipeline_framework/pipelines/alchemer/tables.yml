@@ -68,7 +68,7 @@ tables:
       target_surveys:
         - "8135542"
       schemas:
-        survey: "survey_id STRING, title STRING, status STRING, created_on STRING, modified_on STRING, stat_complete INT, stat_partial INT, stat_test INT, stat_deleted INT, stat_disqualified INT, load_ts TIMESTAMP"
+        survey: "survey_id STRING, title STRING, status STRING, created_on STRING, modified_on STRING, stat_complete BIGINT, stat_partial BIGINT, stat_test BIGINT, stat_deleted BIGINT, stat_disqualified BIGINT, load_ts TIMESTAMP"
     silver: {}
 
   - table: bronze_alchemer_question
@@ -92,7 +92,8 @@ tables:
         - response_id
       alchemer_entity: response
       target_surveys:
-        - "8135542"
+        - "8391061"
+        #"8135542"
         # - "789012"
       schemas:
         response: "survey_id STRING, response_id STRING, status STRING, is_test STRING, date_started STRING, date_submitted STRING, load_ts TIMESTAMP"

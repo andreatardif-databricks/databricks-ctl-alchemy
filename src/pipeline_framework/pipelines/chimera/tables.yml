@@ -1,0 +1,139 @@
+---
+# Unified table configuration for ChimeraDB source
+# Used by BOTH bronze and silver pipelines
+#
+# This single file defines all tables once, with layer-specific configurations.
+# Bronze pipeline reads 'bronze' section, Silver reads 'silver' section.
+
+# separate config for private ai
+
+privateai:
+  privateai_url: "https://private-ai.private.ctl-contractors.ctlinternal.org:443"
+
+  privateai_config:
+    entity_detection:
+      entity_types:
+        - type: "ENABLE"
+          value:
+            - PHONE_NUMBER
+            - EMAIL_ADDRESS
+            - NAME_GIVEN
+            - LOCATION_ADDRESS
+            - AGE
+
+      return_entity: true
+
+  privateai_batch_size: 500
+  privateai_max_retries: 3
+  privateai_phone_region: "US"
+  privateai_backoff_factor: 2
+
+# ============================================================================
+# PIPELINE DEFAULTS
+# ============================================================================
+
+layer_defaults:
+  bronze:
+    reader: json
+    loader: merge
+    source_prefix: s3://redpanda-ingest-raw/dryrundemo/public/
+    identity: [id]
+    transformers:
+      - load_timestamp
+  
+  silver:
+    # AUTO CDC automatically handles changes from Bronze CDF
+    reader: streaming_table
+    loader: merge
+    source_catalog: ctl_${env}_bronze
+    source_schema: chimeradb
+    identity: [id]
+    read_change_feed: true  # Enable CDF reading from Bronze tables with MERGE
+    # AUTO CDC parameters (dp.create_auto_cdc_flow)
+    except_column_list: ["_change_type", "_commit_version", "_commit_timestamp"]  # Exclude CDF columns
+    stored_as_scd_type: 1  # SCD Type 1 (latest state only)
+    transformers:
+      - load_timestamp
+      - batch_privateai_scrubber
+    default_redaction_value: "[redacted]"
+
+# ============================================================================
+# TABLE DEFINITIONS
+# ============================================================================
+# Add new tables by copying an existing entry.
+# Each table is defined ONCE with both bronze and silver configurations.
+
+tables:
+  - table: follow_up_prompts_dedryrun
+    sequence_by: updated_at
+    bronze: {}
+    silver: 
+      transformers_extend:
+        - redaction
+      redaction:
+        - name: {"condition": null, "redaction_value": "[redacted]"}      
+
+  - table: follow_ups_dedryrun
+    sequence_by: updated_at
+    bronze: {}
+    silver: {}
+  
+  - table: follow_up_attempts_dedryrun
+    sequence_by: updated_at
+    bronze: {}
+    silver: {}
+  
+  # --------------------------------------------------------------------------
+  # ADD MORE TABLES HERE
+  # --------------------------------------------------------------------------
+  # Follow the pattern above. Most tables will use empty bronze/silver sections
+  # to inherit all defaults. Add layer-specific overrides only when needed:
+  #
+  # - table: example_table
+  #   identity: [id]
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}
+  #
+  # Example with transformations (when needed):
+  # - table: example_with_transformations
+  #   identity: [id]
+  # Example with transformations (when needed):
+  # - table: example_with_transformations
+  #   sequence_by: updated_at
+  #   bronze:
+  #     vrd_filters:
+  #       - user_id: "F.col('user_id').isin(vrd_user_ids)"
+  #   silver:
+  #     transformers_extend:
+  #       - type_cast
+  #       - redaction
+  #     type_cast:
+  #       created_at: timestamp
+  #       updated_at: timestamp
+  #       age: int
+  #       score: double
+  #     vrd_filters:
+  #       - user_id: "F.col('user_id').isin(vrd_user_ids)"
+  #     decrypt:
+  #       columns: [phone_number, email]
+  #     scrub:
+  #       columns: [notes, comments]
+  #     redaction:
+  #       - email: {"condition": null, "redaction_value": "[redacted]"}
+  #       - phone_number: {"condition": 'F.lower(F.trim(F.col("country"))) == "US"', "redaction_value": "[redacted]"}
+
+  #         Apply casing normalization and trimming to avoid mismatches due to data variations to all the conditions under redaction transformer.
+
+  #    or - email:
+  #         - condition: null
+  #         - redaction_value: "[redacted]"
+  
+  # ===========================================================================
+  #
+  # For tables with different primary keys:
+  # - table: composite_key_table
+  #   identity: [user_id, session_id]  # Override default
+  #   sequence_by: updated_at
+  #   bronze: {}
+  #   silver: {}

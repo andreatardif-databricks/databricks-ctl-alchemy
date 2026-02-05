@@ -149,6 +149,7 @@ class PipelineConfig:
             target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
             schema=config.get("schema", {}),
+            schemas=config.get("schemas", {}),
             spark=spark,
         )
 
@@ -204,5 +205,6 @@ class PipelineConfig:
             target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
             schema=config.get("schema", {}),
+            schemas=config.get("schemas", {}),
             spark=spark,
         )

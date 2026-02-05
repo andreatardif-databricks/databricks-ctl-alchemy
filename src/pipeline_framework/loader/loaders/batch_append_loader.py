@@ -20,6 +20,11 @@ class BatchAppendLoader(BaseLoader):
         logger.info(f"Writing data to Delta table: {table_path}")
 
         # 3. Save the DataFrame using the configured path
-        (df.write.format("delta").mode("append").saveAsTable(table_path))
+        (
+            df.write.format("delta")
+            .mode("append")
+            .option("mergeSchema", "true")
+            .saveAsTable(table_path)
+        )
 
         logger.info(f"Successfully appended data to {table_path}")
