@@ -37,7 +37,7 @@ class TestAlchemerAPIReader(unittest.TestCase):
 
     @patch("pipeline_framework.reader.readers.alchemer_reader.requests.get")
     def test_read_survey_schema(self, mock_get):
-        # 1. Setup Mock API Response
+        # 1. Setup Mock API Response (Keep as you had it)
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.json.return_value = {
@@ -49,16 +49,21 @@ class TestAlchemerAPIReader(unittest.TestCase):
         }
         mock_get.return_value = mock_response
 
-        # 2. Setup Mock DataFrame behavior
-        mock_df = MagicMock()
-        mock_df.columns = ["survey_id", "title", "status"]
-        mock_df.count.return_value = 1
-        self.spark.createDataFrame.return_value = mock_df
+        # 2. Setup Mock Streaming DataFrame
+        mock_streaming_df = MagicMock()
+        mock_streaming_df.columns = ["survey_id", "title", "status"]
+        mock_streaming_df.count.return_value = 1
 
-        # 3. Execute
+        # 3. Mock the chained Spark call
+        # self.spark.readStream.format(...).option(...).load(...)
+        (
+            self.spark.readStream.format.return_value.option.return_value.load.return_value
+        ) = mock_streaming_df
+
+        # 4. Execute
         df = self.reader.read()
 
-        # 4. Verify
+        # 5. Verify
         self.assertIn("survey_id", df.columns)
         self.assertEqual(df.count(), 1)
 
