@@ -6,10 +6,11 @@ Platform-agnostic wrapper around streaming pipeline functions
 import logging
 import re
 
+import dlt
 from config.pipeline_config import PipelineConfig
 from pyspark import pipelines as dp
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import col, current_timestamp, lit, struct
+from pyspark.sql.functions import coalesce, col, current_timestamp, lit, struct, when
 from pyspark.sql.types import StructType
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
@@ -76,7 +77,8 @@ class StreamingTableBuilder:
                     "Cleaned": "error_details IS NULL",
                 },
             )
-            dp.create_streaming_table(name=q_table_name)
+            # dp.create_streaming_table(name=q_table_name)
+            dp.create_streaming_table(name=f"{q_table_name}_latest")
         else:
             dp.create_streaming_table(
                 name=table_name,
@@ -166,6 +168,7 @@ class StreamingTableBuilder:
         reader: BaseReader,
         transformer: BaseTransformer = None,
         view_name: str = None,
+        quarantine_name: str = None,
     ):
         """
         Register a view for querying data without storing it
@@ -190,6 +193,32 @@ class StreamingTableBuilder:
             # Read data
             df = reader.read()
 
+            if quarantine_name:
+                try:
+                    # In DLT, use dlt.read() instead of spark.read.table()
+                    # This ensures DLT tracks the dependency correctly
+
+                    if df.isStreaming:
+                        q_src = dlt.read_stream(
+                            quarantine_name
+                        )  # streaming → streaming
+                    else:
+                        q_src = dlt.read(quarantine_name)
+
+                    repro_df = (
+                        q_src.filter("lower(recovery_status) = 'ready'")
+                        .withColumn("recovery_status", lit("reprocessing"))
+                        .withColumn("reprocessed_flag", lit(True))
+                        .withColumn("last_modified_time", col("quarantined_at"))
+                    )
+                    # Align schema and Union
+                    repro_df = repro_df.select(*df.columns)
+                    df = df.unionByName(repro_df)
+                except Exception as e:
+                    raise e
+                    # If table doesn't exist yet, DLT might error, handle silently
+                    pass
+
             # Apply transformation if provided
             if transformer:
                 df = transformer.transform()(df)
@@ -197,70 +226,140 @@ class StreamingTableBuilder:
             return df
 
     @classmethod
-    def quarantine_append_flow(
+    def quarantine_merge_flow(
         cls,
         target: str,
-        source: str,  # view/table name
+        source: str,
         config: "PipelineConfig",
-        reader: "BaseReader" = None,
+        # keys: list,  # Primary keys needed for the merge
         transformer: "BaseTransformer" = None,
-        condition: str | None = None,  # SQL predicate e.g. "error_details IS NULL"
-        flow_name: str | None = None,  # optional custom name
+        condition: str | None = None,
+        flow_name: str | None = None,
     ):
         """
-        Build an append flow that reads from a view (or SQL), applies an optional
-        transformer and condition, and appends to the target.
-
-        Args:
-            target: Fully-qualified target table (or simple name if not using UC)
-            source: View/table name or a SELECT SQL statement
-            config: PipelineConfig (kept for consistency)
-            reader: Optional, unused if 'source' is a view/SQL
-            transformer: Optional transformer to apply
-            condition: Optional SQL predicate string, e.g., "error_details IS NULL"
-            flow_name: Optional explicit flow name
+        Builds a merge flow that updates recovery_status based on reprocessing success/failure and inserts new records.
         """
-        if not target:
-            raise ValueError("target cannot be empty")
-        if not source:
-            raise ValueError("source cannot be empty")
+        if not target or not source:
+            raise ValueError("Target and source cannot be empty")
 
-        # Auto-generate a readable, safe flow name
-        proposed_name = flow_name or f"{target}_append_from_{source}"
+        proposed_name = flow_name or f"{target}_merge_from_{source}"
         safe_name = re.sub(r"[^A-Za-z0-9_]", "_", proposed_name)
 
-        @dp.append_flow(name=safe_name, target=target)
-        def append_flow():
-            spark = SparkSession.getActiveSession()
-            if spark is None:
-                spark = SparkSession.builder.getOrCreate()
+        # Note: Using dlt.apply_changes is the DLT way to perform Upserts
+        @dp.view(name=f"{safe_name}_prepared")
+        def prepare_data():
+            spark = (
+                SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
+            )
 
+            # 1. Load Data (SQL or Table)
             src = source.strip()
             is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
+            df = spark.sql(src) if is_sql else spark.read.table(src)
 
-            if is_sql:
-                df = spark.sql(src)
-            else:
-                # assumes 'source' is a registered view or existing table
-                try:
-                    df = spark.readStream.table(src)
-                except Exception:
-                    # Fallback to regular table read if readStream fails
-                    df = spark.table(src)
-
+            # 2. Apply Transformer and Filter
             if transformer:
                 df = transformer.transform()(df)
-
             if condition and condition.strip():
                 df = df.filter(condition)
 
+            # 3. Apply the 3 Business Rules for recovery_status
+            # Rule 1: Reprocessed=True & error_details is Null -> 'completed'
+            # Rule 2: Reprocessed=True & error_details is Not Null -> 'failed'
+            # Rule 3: Reprocessed=False -> status remains same or set to 'initial'
             df = df.withColumn(
-                "status",
-                lit("failed").cast("string"),
-            )
-            df = df.withColumn("quarantined_at", current_timestamp())
+                "recovery_status",
+                when(
+                    col("reprocessed_flag") & col("error_details").isNull(),
+                    lit("completed"),
+                )
+                .when(
+                    col("reprocessed_flag") & col("error_details").isNotNull(),
+                    lit("failed"),
+                )
+                .otherwise(
+                    coalesce(col("recovery_status"), lit("failed"))
+                ),  # Keep existing if flag is false
+            ).withColumn("quarantined_at", current_timestamp())
 
             return df
+
+        # 4. Define the DLT Apply Changes (Merge)
+        # This replaces the append_flow to allow Upserts
+        dp.apply_changes(
+            target=target,
+            source=f"{safe_name}_prepared",
+            keys=config.identity,
+            sequence_by=col("quarantined_at"),  # Ensures latest record wins
+            stored_as_scd_type=1,
+        )
+
+    # @classmethod
+    # def quarantine_append_flow(
+    #     cls,
+    #     target: str,
+    #     source: str,  # view/table name
+    #     config: "PipelineConfig",
+    #     reader: "BaseReader" = None,
+    #     transformer: "BaseTransformer" = None,
+    #     condition: str | None = None,  # SQL predicate e.g. "error_details IS NULL"
+    #     flow_name: str | None = None,  # optional custom name
+    # ):
+    #     """
+    #     Build an append flow that reads from a view (or SQL), applies an optional
+    #     transformer and condition, and appends to the target.
+
+    #     Args:
+    #         target: Fully-qualified target table (or simple name if not using UC)
+    #         source: View/table name or a SELECT SQL statement
+    #         config: PipelineConfig (kept for consistency)
+    #         reader: Optional, unused if 'source' is a view/SQL
+    #         transformer: Optional transformer to apply
+    #         condition: Optional SQL predicate string, e.g., "error_details IS NULL"
+    #         flow_name: Optional explicit flow name
+    #     """
+    #     if not target:
+    #         raise ValueError("target cannot be empty")
+    #     if not source:
+    #         raise ValueError("source cannot be empty")
+
+    #     # Auto-generate a readable, safe flow name
+    #     proposed_name = flow_name or f"{target}_append_from_{source}"
+    #     safe_name = re.sub(r"[^A-Za-z0-9_]", "_", proposed_name)
+
+    #     @dp.append_flow(name=safe_name, target=target)
+    #     def append_flow():
+    #         spark = SparkSession.getActiveSession()
+    #         if spark is None:
+    #             spark = SparkSession.builder.getOrCreate()
+
+    #         src = source.strip()
+    #         is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
+
+    #         if is_sql:
+    #             df = spark.sql(src)
+    #         else:
+    #             # assumes 'source' is a registered view or existing table
+    #             try:
+    #                 df = spark.readStream.table(src)
+    #             except Exception:
+    #                 # Fallback to regular table read if readStream fails
+    #                 df = spark.table(src)
+
+    #         if transformer:
+    #             df = transformer.transform()(df)
+
+    #         if condition and condition.strip():
+    #             df = df.filter(condition)
+
+    #         df = df.withColumn(
+    #             "recovery_status",
+    #             lit("failed").cast("string"),
+    #         )
+    #         df = df.withColumn("reprocessed_flag", lit(True).cast("boolean"))
+    #         df = df.withColumn("quarantined_at", current_timestamp())
+
+    #         return df
 
     @classmethod
     def register_quarantine_ready_view(
@@ -274,7 +373,7 @@ class StreamingTableBuilder:
         """
         Registers a view that:
           - reads the quarantine table/view,
-          - filters status='ready' (+ optional condition),
+          - filters recover_status='ready' (+ optional condition),
           - drops quarantine-only cols,
           - re-applies the full silver transformer pipeline.
 
@@ -312,7 +411,7 @@ class StreamingTableBuilder:
                 # )
 
                 # query = stream_writer.start()
-                df = df.drop("status")
+                df = df.drop("recovery_status")
                 return df
 
         except Exception:
@@ -489,12 +588,16 @@ class StreamingTableBuilder:
         # Mark reprocessed
         delta_quarantine = DeltaTable.forName(spark, quarantine_table)
         cond_q_r = (
-            _build_pk_equality_sql("q", "r", primary_keys) + " AND q.status = 'ready'"
+            _build_pk_equality_sql("q", "r", primary_keys)
+            + " AND q.recovery_status = 'ready'"
         )
         delta_quarantine.alias("q").merge(
             source=pk_reprocessed_df.alias("r"), condition=cond_q_r
         ).whenMatchedUpdate(
-            set={"status": "'reprocessed'", "reprocessed_at": "current_timestamp()"}
+            set={
+                "recovery_status": "'reprocessed'",
+                "reprocessed_at": "current_timestamp()",
+            }
         ).execute()
 
         # Mark conflicts
@@ -502,7 +605,7 @@ class StreamingTableBuilder:
             source=pk_conflict_df.alias("r"), condition=cond_q_r
         ).whenMatchedUpdate(
             set={
-                "status": "'conflict'",
+                "recovery_status": "'conflict'",
                 "conflict_reason": "'Silver updated after quarantine: silver.last_modified_time >= quarantined_at'",
                 "conflicted_at": "current_timestamp()",
             }

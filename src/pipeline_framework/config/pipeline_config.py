@@ -56,6 +56,7 @@ class PipelineConfig:
 
     # CDC/Merge configuration
     primary_keys: list[str] = field(default_factory=list)
+    identity: list[str] = field(default_factory=list)
     sequence_by: list[str] = field(default_factory=list)
 
     # Additional configuration
@@ -115,6 +116,7 @@ class PipelineConfig:
             phone_trim_config=config.get("phone_trim", {}),
             vrd_filter_config=config.get("vrd_filter", []),
             primary_keys=config.get("primary_keys", []),
+            identity=config.get("identity", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),
             spark=spark,
@@ -159,6 +161,7 @@ class PipelineConfig:
             phone_trim_config=config.get("phone_trim", {}),
             vrd_filter_config=config.get("vrd_filter", []),
             primary_keys=config.get("primary_keys", []),
+            identity=config.get("identity", []),
             sequence_by=config.get("sequence_by", []),
             metadata=config.get("metadata", {}),
             spark=spark,

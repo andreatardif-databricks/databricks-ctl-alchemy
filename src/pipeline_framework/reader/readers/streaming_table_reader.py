@@ -42,5 +42,9 @@ class StreamingTableReader(BaseReader):
                 "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
             ),
         )
+        df = df.withColumn("recovery_status", lit(None).cast("string")).withColumn(
+            "reprocessed_flag", lit(False).cast("boolean")
+        )
+
         df = df.withColumn("last_modified_time", current_timestamp())
         return df

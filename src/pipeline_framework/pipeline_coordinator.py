@@ -14,6 +14,26 @@ from transformer.transformer_factory import create_transformer_pipeline
 logger = logging.getLogger(__name__)
 
 
+def _q(name: str) -> str:
+    # Backtick-escape backticks inside names if needed
+    return f"`{name.replace('`', '``')}`"
+
+
+def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
+    try:
+        parts = fqtn.split(".")
+        if len(parts) == 3:
+            catalog, schema, table = parts
+            rows = spark.sql(
+                f"SHOW TABLES IN {_q(catalog)}.{_q(schema)} LIKE '{table}'"
+            ).collect()
+            return len(rows) > 0
+        spark.sql(f"DESCRIBE TABLE {_q(fqtn)}").limit(1).collect()
+        return True
+    except Exception:
+        return False
+
+
 class StreamingPipelineCoordinator:
     """
     Coordinates streaming pipeline execution by orchestrating config building,
@@ -73,6 +93,48 @@ class StreamingPipelineCoordinator:
         logger.info("Initializing data reader...")
         reader = create_reader(pipeline_config)
 
+        # main_stream_df = reader.read()
+        # processed_df = main_stream_df
+        # layer = getattr(pipeline_config, "metadata", {}).get("layer")
+        # # 2. Silver Layer: Quarantine Reprocessing Logic
+        # if layer == "silver":
+        #     logger.info("Silver layer detected. Checking for records to reprocess...")
+        #     # quarantine_table = f"{pipeline_config.catalog}.{pipeline_config.schema}.{pipeline_config.table}_quarantine"
+        #     quarantine_table = f"ctl_external_contractors_v4c_silver.chimeradb.{pipeline_config.table}_quarantine"
+        #     spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
+        #     target_table = f"{pipeline_config.catalog}.{pipeline_config.schema}.{pipeline_config.table}"
+        #     target_q_table = quarantine_table
+
+        #     # if _table_exists_sql(spark, target_table) and _table_exists_sql(spark, quarantine_table):
+        #     try:
+        #         # Read quarantine as a batch
+        #         quarantine_df = self.spark.read.table(quarantine_table)
+        #         # Filter for 'READY' and update status to 'REPROCESSING'
+        #         # We use .withColumn to overwrite the status field
+        #         repro_df = (
+        #             quarantine_df
+        #             .filter("recovery_status = 'ready'")
+        #             .withColumn("recovery_status", lit("reprocessing"))
+        #             .withColumn("reprocessed_flag", lit(True).cast("boolean"))
+        #         )
+
+        #         # Ensure schema alignment: remove extra quarantine metadata columns
+        #         # (e.g., 'quarantine_reason', 'date_added') to match main_stream_df
+        #         final_repro_df = repro_df.select(main_stream_df.columns)
+
+        #         # Union with the main stream
+        #         processed_df = main_stream_df.unionByName(final_repro_df)
+        #         logger.info(f"Integrated records from {quarantine_table} for reprocessing.")
+
+        #     except Exception as e:
+        #         logger.warning(f"Quarantine table not found or empty: {e}")
+        #         raise e
+        #         processed_df = main_stream_df
+        # else:
+        #     processed_df = main_stream_df
+
+        # compat_reader = StaticReader(processed_df)
+
         logger.info("Creating transformer pipeline...")
         transformer = create_transformer_pipeline(
             pipeline_config.transformers, pipeline_config
@@ -81,8 +143,9 @@ class StreamingPipelineCoordinator:
         logger.info("Initializing pipeline loader...")
         loader = create_pipeline_loader(pipeline_config)
 
+        quarantine_table = f"ctl_external_contractors_v4c_silver.chimeradb.{pipeline_config.table}_quarantine"
         logger.info("Building and registering streaming tables...")
-        loader.build_and_register(reader, transformer)
+        loader.build_and_register(reader, transformer, quarantine_name=quarantine_table)
 
         logger.info("Pipeline execution complete!")
         return loader

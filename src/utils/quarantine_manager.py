@@ -21,7 +21,7 @@ class QuarantineManager:
         streaming: bool = True,  # read as stream if table supports it
     ) -> DataFrame:
         """
-        Read from quarantine, filter to status='ready', drop quarantine-only cols,
+        Read from quarantine, filter to recovery_status='ready', drop quarantine-only cols,
         and re-run the full silver transformer pipeline.
 
         Returns a DataFrame ready to be merged to the silver target via CDC.
@@ -46,13 +46,13 @@ class QuarantineManager:
                 df = spark.table(src)
 
         # 2) Filter to ready
-        predicate = "status = 'ready'"
+        predicate = "recovery_status = 'ready'"
         if extra_condition and extra_condition.strip():
             predicate = f"({predicate}) AND ({extra_condition})"
         df = df.filter(predicate)
 
         # 3) Drop quarantine-only columns if present
-        drop_cols = [c for c in ("status") if c in df.columns]
+        drop_cols = [c for c in ("recovery_status") if c in df.columns]
         if drop_cols:
             df = df.drop(*drop_cols)
         df = df.withColumn(
@@ -115,7 +115,7 @@ class QuarantineManager:
             USING {temp_view} AS source
             ON {join_condition}
             WHEN MATCHED THEN
-              UPDATE SET target.status = 'completed'
+              UPDATE SET target.recovery_status = 'completed'
         """
         try:
             spark.sql(merge_sql)
