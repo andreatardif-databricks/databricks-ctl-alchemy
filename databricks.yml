@@ -8,6 +8,12 @@ variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
     default: dev
+  bundle_source_path:
+    description: "Workspace root path where bundle files are stored (overridden per environment)."
+    default: "/Shared/.bundle/${bundle.name}/${bundle.target}/files"
+  serverless:
+    description: "Default DLT serverless mode for pipelines (true/false). Can be overridden per environment."
+    default: true
   user_prefix:
     description: "User prefix for table names (Used in local deployments only by setting the value in the _local target ymls). If set, enables local development mode by using prefixed(isolated) tables"
     default: ""

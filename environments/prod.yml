@@ -4,9 +4,11 @@ targets:
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
-      root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
+      root_path: ${var.bundle_source_path}
     variables:
       bundle_env: prod    # This is actually used as the target for deployment
+      bundle_source_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}/files
+      serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for production environment
     permissions:
       - user_name: aschnorr@crisistextline.org
