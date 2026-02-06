@@ -1,29 +1,49 @@
-# This is a Databricks asset bundle definition for alchemy.
+# =============================================================================
+# Databricks Asset Bundle (DAB) Configuration for Alchemy
+# =============================================================================
 # See https://docs.databricks.com/dev-tools/bundles/index.html for documentation.
+
+# =============================================================================
+# BUNDLE METADATA
+# =============================================================================
 bundle:
   name: alchemy
   uuid: 63b7feeb-49d7-4139-8975-2ea761d9e9b3
 
+# =============================================================================
+# GLOBAL VARIABLES (can be overridden per environment)
+# =============================================================================
 variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
     default: dev
+  
   bundle_source_path:
     description: "Workspace root path where bundle files are stored (overridden per environment)."
     default: "/Shared/.bundle/${bundle.name}/${bundle.target}/files"
+  
   serverless:
     description: "Default DLT serverless mode for pipelines (true/false). Can be overridden per environment."
     default: true
+  
   user_prefix:
     description: "User prefix for table names (Used in local deployments only by setting the value in the _local target ymls). If set, enables local development mode by using prefixed(isolated) tables"
     default: ""
 
+# =============================================================================
+# BUILD ARTIFACTS
+# =============================================================================
 artifacts:
   python_artifact:
     type: whl
     build: uv build --wheel
 
+# =============================================================================
+# INCLUDES (resource definitions and environment configurations)
+# =============================================================================
 include:
+  # Pipeline definitions (bronze, silver, jobs, etc.)
   - src/pipeline_framework/pipelines/**/*.yml
-  # Environment-specific configurations
+  
+  # Environment-specific configurations (dev, stg, prod, etc.)
   - environments/*.yml
