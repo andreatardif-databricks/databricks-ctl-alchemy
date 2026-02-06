@@ -1,30 +1,27 @@
 """
 Main entry point for streaming pipeline framework
 Loads YAML config and creates table configurations for pipeline execution
+
+This module has been refactored to use modular components for better
+maintainability and testability. The core orchestration logic remains
+the same for backward compatibility.
 """
 
-import inspect
 import logging
 import os
 import sys
 
 from pyspark.sql import SparkSession
 
-try:
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-except NameError:
-    # Fallback: use inspect to find the current file
-    current_dir = os.path.dirname(
-        os.path.abspath(inspect.getfile(inspect.currentframe()))
-    )
-
+# Setup module paths for imports
+current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, current_dir)
 
-import yaml
+from config.config_loader import ConfigLoader
+from config.config_merger import ConfigMerger
+from config.source_path_builder import SourcePathBuilder
+from config.table_name_resolver import TableNameResolver
 from pipeline_coordinator import StreamingPipelineCoordinator
-
-sys.path.append(os.path.abspath(".."))
-from utils.datadog_event_hook import send_to_datadog  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -36,14 +33,12 @@ def load_yaml_config(config_path: str, env: str = "dev") -> dict:
     Args:
         config_path: Path to YAML configuration file
         env: Environment name (dev, stg, prod) for variable substitution
+
+    Returns:
+        Parsed configuration dictionary with environment variables substituted
     """
-    with open(config_path) as f:
-        content = f.read()
-
-    # Substitute environment variables
-    content = content.replace("${env}", env)
-
-    return yaml.safe_load(content)
+    loader = ConfigLoader()
+    return loader.load_and_substitute(config_path, {"env": env})
 
 
 def build_table_config(
@@ -61,86 +56,66 @@ def build_table_config(
         layer_defaults: Layer defaults from YAML
         layer: 'bronze' or 'silver'
         user_prefix: Optional user prefix for table names (local deployments only)
+        privateai_config: Optional global PrivateAI configuration
+
+    Returns:
+        Complete table configuration dictionary
     """
+    # Initialize helper modules
+    name_resolver = TableNameResolver()
+    path_builder = SourcePathBuilder()
+    merger = ConfigMerger()
+
     layer_config = table_def.get(layer, {})
 
     # Start with layer defaults
-    config = dict(layer_defaults)
+    config = merger.merge_with_defaults(layer_config, layer_defaults)
 
-    # For local deployments: prefix table names with user's firstname
-    # user_prefix is passed from DAB as workspace.current_user.userName (e.g., "surya@v4c.ai")
-    table_name = table_def["table"]
-    if user_prefix:
-        # Extract firstname from email (part before @ and any dots/underscores)
-        # Example: "surya.test@v4c.ai" -> "surya"
-        firstname = user_prefix.split(".")[0].split("_")[0]
-        table_name = f"{firstname}_{table_name}"
+    # Apply user prefix to table name for local deployments
+    original_table_name = table_def["table"]
+    table_name = name_resolver.apply_user_prefix(original_table_name, user_prefix)
     config["table"] = table_name
 
-    # Auto-generate source_path if not provided in layer-specific config
-    if "source_path" not in layer_config:
-        if layer == "bronze":
-            # Bronze: read from S3 using ORIGINAL table name (not prefixed)
-            # S3 data files are organized by original table names.
-            source_prefix = layer_defaults.get("source_prefix", "")
-            config["source_path"] = f"{source_prefix}{table_def['table']}"
-        else:  # silver
-            # Silver: read from bronze catalog using prefixed table_name
-            # Use the same prefixed table_name as bronze to maintain consistency
-            source_catalog = layer_defaults["source_catalog"]
-            source_schema = layer_defaults["source_schema"]
-            config["source_path"] = f"{source_catalog}.{source_schema}.{table_name}"
-    else:
-        config["source_path"] = layer_config["source_path"]
+    # Build source path (auto-generate if not provided)
+    source_path = path_builder.build_source_path(
+        layer=layer,
+        table_name=table_name,
+        layer_config=layer_config,
+        layer_defaults=layer_defaults,
+        original_table_name=original_table_name,
+    )
+    config["source_path"] = source_path
 
-    # Add identity/primary_keys (used by both layers for merge/CDC)
-    # Priority: table-level identity > layer-specific identity > defaults identity
-    if "identity" in table_def:
-        config["primary_keys"] = table_def["identity"]
-    elif "identity" in layer_config:
-        # Layer-specific identity (including empty list for append loaders)
-        config["primary_keys"] = layer_config["identity"]
-    elif "identity" in layer_defaults:
-        config["primary_keys"] = layer_defaults["identity"]
+    # Resolve primary keys with proper precedence
+    primary_keys = merger.resolve_primary_keys(
+        table_def, layer_config, layer_defaults
+    )
+    config["primary_keys"] = primary_keys
 
-    # Add CDC sequence_by (used by both layers for merge/CDC)
-    if "sequence_by" in table_def:
-        seq_val = table_def["sequence_by"]
-        config["sequence_by"] = seq_val if isinstance(seq_val, list) else [seq_val]
+    # Resolve and normalize sequence_by
+    sequence_by = merger.resolve_sequence_by(table_def)
+    if sequence_by:
+        config["sequence_by"] = sequence_by
 
-    # Merge layer-specific overrides (vrd_filters, transformers, etc.)
-    for key, value in layer_config.items():
-        if key not in [
-            "source_path",
-            "transformers_extend",
-            "primary_keys",
-            "sequence_by",
-            "identity",  # Already handled above
-        ]:  # Don't override auto-generated or table-level values
-            config[key] = value
-
-    # Handle transformers_extend: add to existing transformers from defaults
+    # Handle transformers_extend: merge with defaults
     if "transformers_extend" in layer_config:
         default_transformers = config.get("transformers", [])
         extended_transformers = layer_config["transformers_extend"]
-        # Combine defaults + extended, removing duplicates while preserving order
-        combined = list(default_transformers)
-        for transformer in extended_transformers:
-            if transformer not in combined:
-                combined.append(transformer)
-        config["transformers"] = combined
+        config["transformers"] = merger.merge_transformers(
+            default_transformers, extended_transformers
+        )
 
+    # Handle PrivateAI configuration merging for silver layer
     if (
         layer == "silver"
         and privateai_config
         and "batch_privateai_scrubber" in config.get("transformers", [])
     ):
         table_scrubber_cfg = layer_config.get("batch_privateai_scrubber", {})
+        config["batch_privateai_scrubber"] = merger.merge_transformer_config(
+            privateai_config, table_scrubber_cfg, "batch_privateai_scrubber", layer
+        )
 
-        merged_scrubber_cfg = dict(privateai_config)
-        merged_scrubber_cfg.update(table_scrubber_cfg)
-
-        config["batch_privateai_scrubber"] = merged_scrubber_cfg
     # Record layer in metadata
     metadata = config.get("metadata", {})
     metadata["layer"] = layer
@@ -213,7 +188,6 @@ def main(
             table_name,
         )
         logger.info("Table config primary_keys: %s", table_config.get("primary_keys"))
-        logger.info("Table config identity: %s", table_config.get("identity"))
         coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
         coordinator.run()
 
