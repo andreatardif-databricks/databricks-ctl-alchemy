@@ -17,11 +17,11 @@ from pyspark.sql import SparkSession
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, current_dir)
 
-from config.config_loader import ConfigLoader
-from config.config_merger import ConfigMerger
-from config.source_path_builder import SourcePathBuilder
-from config.table_name_resolver import TableNameResolver
-from pipeline_coordinator import StreamingPipelineCoordinator
+from config.config_loader import ConfigLoader  # noqa: E402
+from config.config_merger import ConfigMerger  # noqa: E402
+from config.source_path_builder import SourcePathBuilder  # noqa: E402
+from config.table_name_resolver import TableNameResolver  # noqa: E402
+from pipeline_coordinator import StreamingPipelineCoordinator  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -87,9 +87,7 @@ def build_table_config(
     config["source_path"] = source_path
 
     # Resolve primary keys with proper precedence
-    primary_keys = merger.resolve_primary_keys(
-        table_def, layer_config, layer_defaults
-    )
+    primary_keys = merger.resolve_primary_keys(table_def, layer_config, layer_defaults)
     config["primary_keys"] = primary_keys
 
     # Resolve and normalize sequence_by

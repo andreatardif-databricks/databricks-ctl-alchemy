@@ -66,17 +66,13 @@ class ConfigMerger:
         # Check table-level identity first (highest priority)
         if "identity" in table_def:
             keys = table_def["identity"]
-            logger.debug(
-                "Using table-level identity as primary_keys: %s", keys
-            )
+            logger.debug("Using table-level identity as primary_keys: %s", keys)
             return keys
 
         # Check layer-specific identity
         if "identity" in layer_config:
             keys = layer_config["identity"]
-            logger.debug(
-                "Using layer-specific identity as primary_keys: %s", keys
-            )
+            logger.debug("Using layer-specific identity as primary_keys: %s", keys)
             return keys
 
         # Fall back to defaults

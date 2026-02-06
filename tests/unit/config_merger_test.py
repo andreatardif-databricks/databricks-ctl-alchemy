@@ -64,9 +64,7 @@ class TestConfigMerger:
         layer_config = {"identity": ["id"]}
         layer_defaults = {"identity": ["default_id"]}
 
-        keys = merger.resolve_primary_keys(
-            table_def, layer_config, layer_defaults
-        )
+        keys = merger.resolve_primary_keys(table_def, layer_config, layer_defaults)
 
         assert keys == ["user_id", "session_id"]
 
@@ -77,9 +75,7 @@ class TestConfigMerger:
         layer_config = {"identity": ["id"]}
         layer_defaults = {"identity": ["default_id"]}
 
-        keys = merger.resolve_primary_keys(
-            table_def, layer_config, layer_defaults
-        )
+        keys = merger.resolve_primary_keys(table_def, layer_config, layer_defaults)
 
         assert keys == ["id"]
 
@@ -90,9 +86,7 @@ class TestConfigMerger:
         layer_config = {}
         layer_defaults = {"identity": ["id"]}
 
-        keys = merger.resolve_primary_keys(
-            table_def, layer_config, layer_defaults
-        )
+        keys = merger.resolve_primary_keys(table_def, layer_config, layer_defaults)
 
         assert keys == ["id"]
 
@@ -103,9 +97,7 @@ class TestConfigMerger:
         layer_config = {}
         layer_defaults = {}
 
-        keys = merger.resolve_primary_keys(
-            table_def, layer_config, layer_defaults
-        )
+        keys = merger.resolve_primary_keys(table_def, layer_config, layer_defaults)
 
         assert keys == []
 

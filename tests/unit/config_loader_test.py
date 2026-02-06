@@ -23,9 +23,7 @@ class TestConfigLoader:
     def test_load_yaml_basic(self):
         """Test loading basic YAML file"""
         # Create temporary YAML file
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write("""
             table: test_table
             reader: json
@@ -77,9 +75,7 @@ class TestConfigLoader:
     def test_load_and_substitute(self):
         """Test combined load and substitution"""
         # Create temporary YAML file with variables
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write("""
             table: test_table
             catalog: ctl_${env}_bronze

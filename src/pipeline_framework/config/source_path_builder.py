@@ -38,9 +38,7 @@ class SourcePathBuilder:
 
         # Otherwise, auto-generate based on layer
         if layer == "bronze":
-            return self.build_bronze_source_path(
-                original_table_name, layer_defaults
-            )
+            return self.build_bronze_source_path(original_table_name, layer_defaults)
         if layer == "silver":
             return self.build_silver_source_path(table_name, layer_defaults)
 
@@ -52,9 +50,7 @@ class SourcePathBuilder:
         )
         return ""
 
-    def build_bronze_source_path(
-        self, table_name: str, layer_defaults: dict
-    ) -> str:
+    def build_bronze_source_path(self, table_name: str, layer_defaults: dict) -> str:
         """
         Build S3 source path for bronze layer.
 
@@ -73,9 +69,7 @@ class SourcePathBuilder:
         logger.debug("Built bronze source path: %s", path)
         return path
 
-    def build_silver_source_path(
-        self, table_name: str, layer_defaults: dict
-    ) -> str:
+    def build_silver_source_path(self, table_name: str, layer_defaults: dict) -> str:
         """
         Build Delta table source path for silver layer.
 

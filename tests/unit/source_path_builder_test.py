@@ -56,9 +56,7 @@ class TestSourcePathBuilder:
             "source_schema": "chimeradb",
         }
 
-        path = builder.build_silver_source_path(
-            "john_callers", layer_defaults
-        )
+        path = builder.build_silver_source_path("john_callers", layer_defaults)
         assert path == "ctl_dev_bronze.chimeradb.john_callers"
 
     def test_build_source_path_bronze(self):

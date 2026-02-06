@@ -12,9 +12,7 @@ logger = logging.getLogger(__name__)
 class TableNameResolver:
     """Handles table name prefixing for local deployments"""
 
-    def apply_user_prefix(
-        self, table_name: str, user_prefix: str | None
-    ) -> str:
+    def apply_user_prefix(self, table_name: str, user_prefix: str | None) -> str:
         """
         Apply user prefix to table name for local deployments.
 
