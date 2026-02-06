@@ -13,11 +13,22 @@ targets:
       user_prefix: "" # No table prefixing for production environment
     
     # =========================================================================
-    # BUNDLE-LEVEL PERMISSIONS (apply to ALL resources)
+    # Identity Definitions (define once, reference everywhere with *alias)
+    # Not processed by Databricks - only used for YAML anchor definitions
     # =========================================================================
-    permissions:
-      - user_name: &admin_user aschnorr@crisistextline.org
-        level: CAN_MANAGE
+    _identities:
+      admin_user: &admin_user aschnorr@crisistextline.org
+    
+    resources:
+      pipelines:
+        chimeradb_bronze_dlt_pipeline:
+          permissions:
+            - user_name: *admin_user
+              level: CAN_MANAGE
+        chimeradb_silver_dlt_pipeline:
+          permissions:
+            - user_name: *admin_user
+              level: CAN_MANAGE
     
     git:
       branch: main

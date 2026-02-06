@@ -12,16 +12,30 @@ targets:
       user_prefix: "" # No table prefixing for shared staging environment
     
     # =========================================================================
-    # BUNDLE-LEVEL PERMISSIONS (apply to ALL resources)
+    # Identity Definitions (define once, reference everywhere with *alias)
+    # Not processed by Databricks - only used for YAML anchor definitions
     # =========================================================================
-    permissions:
-      - group_name: &admin_group users
-        level: CAN_MANAGE
-      - service_principal_name: &run_as_sp 97658637-38e6-4dd8-a891-af56d1c3c91c
-        level: CAN_MANAGE
+    _identities:
+      admin_group: &admin_group users
+      run_as_sp: &run_as_sp 97658637-38e6-4dd8-a891-af56d1c3c91c
     
     run_as:
       service_principal_name: *run_as_sp
+    
+    resources:
+      pipelines:
+        chimeradb_bronze_dlt_pipeline:
+          permissions:
+            - group_name: *admin_group
+              level: CAN_MANAGE
+            - service_principal_name: *run_as_sp
+              level: CAN_RUN
+        chimeradb_silver_dlt_pipeline:
+          permissions:
+            - group_name: *admin_group
+              level: CAN_MANAGE
+            - service_principal_name: *run_as_sp
+              level: CAN_RUN
     
     presets:
       artifacts_dynamic_version: true
