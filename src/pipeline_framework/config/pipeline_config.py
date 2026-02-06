@@ -149,7 +149,7 @@ class PipelineConfig:
         )
 
         return cls(
-            catalog=config.get("catalog", ""),
+            catalog=catalog,
             schema=schema,
             table=config.get("table", ""),
             table_properties=config.get("table_properties", {}),
@@ -176,10 +176,6 @@ class PipelineConfig:
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
             api_config=api_config_obj,
-            # api_scope=config.get("api_scope"),
-            # api_token=config.get("api_token"),
-            # api_secret=config.get("api_secret"),
-            # api_base_url=config.get("api_base_url"),
             target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
             # schema=config.get("schema", {}),
@@ -222,7 +218,7 @@ class PipelineConfig:
         )
 
         return cls(
-            catalog=config.get("catalog", ""),
+            catalog=catalog,
             schema=schema,
             table=config.get("table", ""),
             table_properties=config.get("table_properties", {}),
@@ -248,13 +244,8 @@ class PipelineConfig:
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
-            # api_scope=config.get("api_scope"),
-            # api_token=config.get("api_token"),
-            # api_secret=config.get("api_secret"),
-            # api_base_url=config.get("api_base_url"),
             target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
-            # schema=config.get("schema", {}),
             api_config=api_config_obj,
             schemas=config.get("schemas", {}),
             spark=spark,
