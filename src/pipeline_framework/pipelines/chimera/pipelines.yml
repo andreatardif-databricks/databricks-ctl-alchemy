@@ -1,5 +1,25 @@
 # DLT Pipelines for ChimeraDB data processing
 # Bronze and Silver layers defined as separate, independent DLT pipelines
+
+# =========================================================================
+# Shared Configuration (define once, reference everywhere with *alias)
+# =========================================================================
+_shared:
+  dependencies: &common_dependencies
+    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+  
+  libraries: &common_libraries
+    - file:
+        path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+  
+  base_configuration: &base_configuration
+    bundle.sourcePath: ${workspace.file_path}
+    config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
+    env: ${var.bundle_env}
+    user_prefix: ${var.user_prefix}
+
 resources:
   pipelines:
     # =========================================================================
@@ -13,19 +33,11 @@ resources:
       edition: ADVANCED
       continuous: true
       environment:
-        dependencies:
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
-      libraries:
-        - file:
-            path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+        dependencies: *common_dependencies
+      libraries: *common_libraries
       configuration:
-        bundle.sourcePath: ${workspace.file_path}
-        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
+        <<: *base_configuration
         layer: bronze
-        env: ${var.bundle_env}
-        user_prefix: ${var.user_prefix}
 
     # =========================================================================
     # SILVER PIPELINE: Processes and transforms bronze data
@@ -38,16 +50,8 @@ resources:
       edition: ADVANCED
       continuous: true
       environment:
-        dependencies:
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
-          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
-      libraries:
-        - file:
-            path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+        dependencies: *common_dependencies
+      libraries: *common_libraries
       configuration:
-        bundle.sourcePath: ${workspace.file_path}
-        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
+        <<: *base_configuration
         layer: silver
-        env: ${var.bundle_env}
-        user_prefix: ${var.user_prefix}
