@@ -27,16 +27,18 @@ class StreamingTableBuilder:
         # Construct full table name if catalog/schema are provided
         if config.catalog and config.schema:
             table_name = f"{config.catalog}.{config.schema}.{config.table}"
-            q_table_name = f"{config.catalog}.{config.schema}.{config.table}_quarantine"
+            quarantine_table_name = (
+                f"{config.catalog}.{config.schema}.{config.table}_quarantine"
+            )
         else:
             table_name = config.table
-            q_table_name = f"{config.table}_quarantine"
+            quarantine_table_name = f"{config.table}_quarantine"
 
         table_properties = config.table_properties
 
         layer = getattr(config, "metadata", {}).get("layer") if config else None
         if layer == "silver":
-            dp.create_streaming_table(name=q_table_name)
+            dp.create_streaming_table(name=quarantine_table_name)
             dp.create_streaming_table(
                 name=table_name,
                 table_properties=table_properties,
