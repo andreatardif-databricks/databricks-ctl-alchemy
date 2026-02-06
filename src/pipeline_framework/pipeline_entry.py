@@ -2,9 +2,9 @@
 Main entry point for streaming pipeline framework
 Loads YAML config and creates table configurations for pipeline execution
 
-This module has been refactored to use modular components for better
-maintainability and testability. The core orchestration logic remains
-the same for backward compatibility.
+This module has been simplified to use PipelineConfig.from_unified_yaml() which
+eliminates intermediate dict building and makes PipelineConfig the central
+config builder.
 """
 
 import logging
@@ -18,17 +18,81 @@ current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, current_dir)
 
 from config.config_loader import ConfigLoader  # noqa: E402
-from config.config_merger import ConfigMerger  # noqa: E402
-from config.source_path_builder import SourcePathBuilder  # noqa: E402
-from config.table_name_resolver import TableNameResolver  # noqa: E402
+from config.pipeline_config import PipelineConfig  # noqa: E402
 from pipeline_coordinator import StreamingPipelineCoordinator  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 
+def main(
+    config_path: str,
+    layer: str,
+    env: str = "dev",
+    user_prefix: str = None,
+    spark: SparkSession = None,
+):
+    """
+    Main entry point for pipeline execution
+
+    Args:
+        config_path: Path to unified tables.yml configuration file
+        layer: 'bronze' or 'silver' - determines which layer to execute
+        env: Environment name (dev, stg, prod) for variable substitution
+        user_prefix: Optional user prefix for local deployments (email from workspace.current_user.userName).
+                    When provided, firstname is extracted and prefixed to table and schema names.
+        spark: SparkSession instance
+    """
+    logger.info("Loading config from %s", config_path)
+    logger.info("Layer: %s", layer)
+    logger.info("Environment: %s", env)
+    logger.info("User prefix: %s", user_prefix)
+
+    # Load YAML to get table list
+    loader = ConfigLoader()
+    config = loader.load_and_substitute(config_path, {"env": env})
+    tables = config.get("tables", [])
+
+    logger.info("Found %d tables to process for %s layer", len(tables), layer)
+
+    # Execute each table pipeline using PipelineConfig.from_unified_yaml()
+    for idx, table_def in enumerate(tables):
+        table_name = table_def["table"]
+        logger.info(
+            "\n=== Processing %s table %d/%d: %s ===",
+            layer,
+            idx + 1,
+            len(tables),
+            table_name,
+        )
+
+        # Build PipelineConfig directly from unified YAML
+        pipeline_config = PipelineConfig.from_unified_yaml(
+            yaml_path=config_path,
+            table_name=table_name,
+            layer=layer,
+            env=env,
+            user_prefix=user_prefix,
+            spark=spark,
+        )
+
+        logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)
+
+        # Run pipeline with PipelineConfig object (coordinator now accepts it directly)
+        coordinator = StreamingPipelineCoordinator(config=pipeline_config, spark=spark)
+        coordinator.run()
+
+
+# ============================================================================
+# Deprecated functions - kept for backward compatibility
+# ============================================================================
+
+
 def load_yaml_config(config_path: str, env: str = "dev") -> dict:
     """
-    Load YAML configuration file and substitute environment variables
+    DEPRECATED: Load YAML configuration file and substitute environment variables
+
+    This function is kept for backward compatibility. New code should use
+    PipelineConfig.from_unified_yaml() directly.
 
     Args:
         config_path: Path to YAML configuration file
@@ -37,6 +101,13 @@ def load_yaml_config(config_path: str, env: str = "dev") -> dict:
     Returns:
         Parsed configuration dictionary with environment variables substituted
     """
+    import warnings
+
+    warnings.warn(
+        "load_yaml_config() is deprecated. Use PipelineConfig.from_unified_yaml() instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     loader = ConfigLoader()
     return loader.load_and_substitute(config_path, {"env": env})
 
@@ -49,7 +120,10 @@ def build_table_config(
     privateai_config: dict = None,
 ) -> dict:
     """
-    Build layer-specific configuration from unified table definition
+    DEPRECATED: Build layer-specific configuration from unified table definition
+
+    This function is kept for backward compatibility. New code should use
+    PipelineConfig.from_unified_yaml() directly.
 
     Args:
         table_def: Table definition from YAML
@@ -61,6 +135,19 @@ def build_table_config(
     Returns:
         Complete table configuration dictionary
     """
+    import warnings
+
+    warnings.warn(
+        "build_table_config() is deprecated. Use PipelineConfig.from_unified_yaml() instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+
+    # Import helper modules for backward compatibility
+    from config.config_merger import ConfigMerger
+    from config.source_path_builder import SourcePathBuilder
+    from config.table_name_resolver import TableNameResolver
+
     # Initialize helper modules
     name_resolver = TableNameResolver()
     path_builder = SourcePathBuilder()
@@ -126,13 +213,24 @@ def create_table_configs(
     config: dict, layer: str, user_prefix: str = None, privateai_config: dict = None
 ) -> list:
     """
-    Create individual pipeline configurations for each table from unified YAML
+    DEPRECATED: Create individual pipeline configurations for each table from unified YAML
+
+    This function is kept for backward compatibility. New code should use
+    PipelineConfig.from_unified_yaml() directly.
 
     Args:
         config: Loaded YAML configuration
         layer: 'bronze' or 'silver' - determines which config to build
         user_prefix: Optional user prefix for table names (local deployments only)
     """
+    import warnings
+
+    warnings.warn(
+        "create_table_configs() is deprecated. Use PipelineConfig.from_unified_yaml() instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
+
     layer_defaults = config.get("layer_defaults", {}).get(layer, {})
     tables = config.get("tables", [])
 
@@ -144,50 +242,6 @@ def create_table_configs(
         table_configs.append(table_config)
 
     return table_configs
-
-
-def main(
-    config_path: str,
-    layer: str,
-    env: str = "dev",
-    user_prefix: str = None,
-    spark: SparkSession = None,
-):
-    """
-    Main entry point for pipeline execution
-
-    Args:
-        config_path: Path to unified tables.yml configuration file
-        layer: 'bronze' or 'silver' - determines which layer to execute
-        env: Environment name (dev, stg, prod) for variable substitution
-        user_prefix: Optional user prefix for local deployments (email from workspace.current_user.userName).
-                    When provided, firstname is extracted and prefixed to table and schema names.
-        spark: SparkSession instance
-    """
-    logger.info("Loading config from %s", config_path)
-    logger.info("Layer: %s", layer)
-    logger.info("Environment: %s", env)
-    logger.info("User prefix: %s", user_prefix)
-    config = load_yaml_config(config_path, env)
-    privateai_config = config.get("privateai", {})
-
-    logger.info("Creating table configurations...")
-    table_configs = create_table_configs(config, layer, user_prefix, privateai_config)
-    logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
-
-    # Execute each table pipeline
-    for idx, table_config in enumerate(table_configs):
-        table_name = table_config.get("table", "unknown")
-        logger.info(
-            "\n=== Processing %s table %d/%d: %s ===",
-            layer,
-            idx + 1,
-            len(table_configs),
-            table_name,
-        )
-        logger.info("Table config primary_keys: %s", table_config.get("primary_keys"))
-        coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
-        coordinator.run()
 
 
 if __name__ == "__main__":

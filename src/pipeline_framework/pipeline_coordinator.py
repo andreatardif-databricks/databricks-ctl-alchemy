@@ -22,7 +22,7 @@ class StreamingPipelineCoordinator:
 
     def __init__(
         self,
-        config: dict | None = None,
+        config: dict | PipelineConfig | None = None,
         yaml_path: str | None = None,
         catalog: str = "",
         schema: str = "",
@@ -32,8 +32,8 @@ class StreamingPipelineCoordinator:
         Initialize the pipeline coordinator
 
         Args:
-            config: Pipeline configuration dictionary (deprecated, for backward compatibility)
-            yaml_path: Path to YAML configuration file (preferred method)
+            config: Pipeline configuration (dict or PipelineConfig object, deprecated for dict)
+            yaml_path: Path to YAML configuration file
             catalog: Optional catalog name override
             schema: Optional schema name override
             spark: Optional SparkSession (will be created if not provided)
@@ -45,7 +45,7 @@ class StreamingPipelineCoordinator:
         if config is None and yaml_path is None:
             raise ValueError("Must provide either config or yaml_path")
 
-        self.config = config  # For backward compatibility with pipeline_entry.py
+        self.config = config  # Can be dict, PipelineConfig, or None
         self.yaml_path = yaml_path
         self.catalog = catalog
         self.schema = schema
@@ -56,16 +56,18 @@ class StreamingPipelineCoordinator:
         logger.info("Building pipeline configuration...")
 
         if self.yaml_path:
-            # New simplified path: directly parse YAML using from_yaml()
+            # Path 1: Load from YAML file
             pipeline_config = PipelineConfig.from_yaml(
                 self.yaml_path,
                 catalog=self.catalog,
                 schema=self.schema,
                 spark=self.spark,
             )
+        elif isinstance(self.config, PipelineConfig):
+            # Path 2: Already a PipelineConfig object (new simplified path)
+            pipeline_config = self.config
         else:
-            # Backward compatibility: use from_dict() for dict-based configs
-            # This supports pipeline_entry.py which creates table configs programmatically
+            # Path 3: Backward compatibility - dict-based config
             pipeline_config = PipelineConfig.from_dict(
                 self.config, catalog=self.catalog, schema=self.schema, spark=self.spark
             )

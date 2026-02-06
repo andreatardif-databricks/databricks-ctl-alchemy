@@ -38,9 +38,7 @@ tables:
     sequence_by: updated_at
     bronze: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -81,9 +79,7 @@ tables:
     sequence_by: updated_at
     silver: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -97,9 +93,7 @@ tables:
 
             assert config.table == "test_table"
             assert config.reader == "streaming_table"
-            assert (
-                config.source_path == "ctl_dev_bronze.testdb.test_table"
-            )
+            assert config.source_path == "ctl_dev_bronze.testdb.test_table"
             assert config.primary_keys == ["id"]
         finally:
             Path(temp_path).unlink()
@@ -118,9 +112,7 @@ tables:
   - table: test_table
     bronze: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -150,9 +142,7 @@ tables:
   - table: test_table
     bronze: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -185,9 +175,7 @@ tables:
     identity: [user_id, session_id]
     bronze: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -222,9 +210,7 @@ tables:
         - type_cast
         - redaction
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -266,9 +252,7 @@ tables:
       batch_privateai_scrubber:
         privateai_batch_size: 100
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -303,9 +287,7 @@ tables:
   - table: table_b
     bronze: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -336,9 +318,7 @@ tables:
       source_path: s3://custom/path/data
       loader: append
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
@@ -372,9 +352,7 @@ tables:
     sequence_by: created_at
     bronze: {}
 """
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".yml", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
             temp_path = f.name
 
