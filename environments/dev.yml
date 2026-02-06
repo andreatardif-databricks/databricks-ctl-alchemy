@@ -1,51 +1,30 @@
 targets:
   dev:
-    # The default target uses 'mode: development' to create a development copy.
-    # - Deployed resources get prefixed with '[dev my_user_name]'
-    # - Any job schedules and triggers are paused by default.
-    # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
     mode: production
     default: true
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       root_path: ${var.bundle_source_path}
-      # root_path: /Workspace/Shared/DABs/${bundle.name}
+    
     variables:
-      bundle_env: dev   # This is actually used as the target for deployment
+      bundle_env: dev
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared development environment
+    
+    # =========================================================================
+    # BUNDLE-LEVEL PERMISSIONS (apply to ALL resources)
+    # =========================================================================
     permissions:
-      - group_name: databricks-ctl-dev-us-east-1-data-eng
+      - group_name: &admin_group databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
-      - service_principal_name: 'b65862f3-146a-4247-80ba-ba2d4f14d5ee'
+      - service_principal_name: &deploy_sp b65862f3-146a-4247-80ba-ba2d4f14d5ee
         level: CAN_MANAGE
+      - service_principal_name: &run_as_sp 97658637-38e6-4dd8-a891-af56d1c3c91c
+        level: CAN_MANAGE
+    
     run_as:
-      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
-    resources:
-      pipelines:
-        chimeradb_bronze_dlt_pipeline:
-          permissions:
-            - level: CAN_MANAGE
-              group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_MANAGE
-              service_principal_name: 'b65862f3-146a-4247-80ba-ba2d4f14d5ee'
-        chimeradb_silver_dlt_pipeline:
-          permissions:
-            - level: CAN_MANAGE
-              group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_MANAGE
-              service_principal_name: 'b65862f3-146a-4247-80ba-ba2d4f14d5ee'
-      jobs:
-        chimeradb_etl_job:
-          permissions:
-            - level: CAN_MANAGE
-              group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_MANAGE
-              service_principal_name: 'b65862f3-146a-4247-80ba-ba2d4f14d5ee'
+      service_principal_name: *run_as_sp
+    
     presets:
-      # Set dynamic_version: true on all artifacts of type "whl".
-      # This makes "bundle deploy" add a timestamp to wheel's version before uploading,
-      # new wheel takes over the previous installation even if actual wheel version is unchanged.
-      # See https://docs.databricks.com/aws/en/dev-tools/bundles/settings
       artifacts_dynamic_version: true

@@ -4,27 +4,21 @@ targets:
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       root_path: ${var.bundle_source_path}
+    
     variables:
       bundle_env: dev   # This is actually used as the target for deployment
       bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}/files
       serverless: true # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: ${workspace.current_user.userName} # Enable isolated development with user-specific table names
+    
+    # =========================================================================
+    # BUNDLE-LEVEL PERMISSIONS (apply to ALL resources)
+    # =========================================================================
     permissions:
-      - group_name: databricks-ctl-dev-us-east-1-data-eng
+      - group_name: &admin_group databricks-ctl-dev-us-east-1-data-eng
         level: CAN_MANAGE
+      - service_principal_name: &run_as_sp 97658637-38e6-4dd8-a891-af56d1c3c91c
+        level: CAN_MANAGE
+    
     run_as:
-      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
-    resources:
-      pipelines:
-        chimeradb_bronze_dlt_pipeline:
-          permissions:
-            - level: CAN_MANAGE
-              group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_MANAGE
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
-        chimeradb_silver_dlt_pipeline:
-          permissions:
-            - level: CAN_MANAGE
-              group_name: databricks-ctl-dev-us-east-1-data-eng
-            - level: CAN_MANAGE
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+      service_principal_name: *run_as_sp
