@@ -43,7 +43,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pipeline_framework"]
+packages = ["src/pipeline_framework", "src/utils"]
 
 [tool.ruff]
 target-version = "py312"

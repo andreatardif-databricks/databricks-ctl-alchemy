@@ -1,0 +1,147 @@
+name: Publish Public Wheels to UC Volume
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment (e.g., ctl-dev, ctl-stage, ctl-prod, tai-prod)'
+        required: true
+        type: string
+      aws_region:
+        description: 'AWS region (e.g., us-east-1, eu-west-1)'
+        required: true
+        type: string
+      github_environment:
+        description: 'GitHub environment name (e.g., ctl-databricks/ctl-dev-tests)'
+        required: true
+        type: string
+      project_packages_group:
+        description: 'Target UC volume group suffix (e.g., dev, stage, prod)'
+        required: true
+        type: string
+      pycryptodome_version:
+        description: 'pycryptodome version to publish'
+        required: false
+        default: '3.23.0'
+        type: string
+      phone_package_name:
+        description: 'Phone utility package name on PyPI'
+        required: false
+        default: 'phonenumbers'
+        type: string
+      phone_package_version:
+        description: 'Phone utility package version to publish'
+        required: false
+        default: '9.0.21'
+        type: string
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      aws_region:
+        required: true
+        type: string
+      github_environment:
+        required: true
+        type: string
+      project_packages_group:
+        required: true
+        type: string
+      pycryptodome_version:
+        required: false
+        type: string
+        default: '3.23.0'
+      phone_package_name:
+        required: false
+        type: string
+        default: 'phonenumbers'
+      phone_package_version:
+        required: false
+        type: string
+        default: '9.0.21'
+    secrets:
+      AWS_ROLE_ARN:
+        required: false
+
+jobs:
+  publish:
+    name: Publish Wheels
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ inputs.aws_region }}
+          role-session-name: GitHubActions-PublishWheels-${{ inputs.environment }}
+
+      - name: Get Databricks credentials & Setup CLI
+        run: |
+          set -euo pipefail
+          
+          # Get credentials from Secrets Manager
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" \
+            --query SecretString \
+            --output text)
+          DATABRICKS_HOST=$(echo "$SECRET_VALUE" | jq -r '.host')
+          TOKEN=$(echo "$SECRET_VALUE" | jq -r '.token')
+          echo "::add-mask::$TOKEN"
+          echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
+          
+          # Install Databricks CLI
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+      - name: Log auth & caller identity
+        run: |
+          set -euo pipefail
+          echo "DATABRICKS_HOST: ${DATABRICKS_HOST:-<unset>}" >&2
+          if [ -n "${DATABRICKS_TOKEN:-}" ]; then echo "DATABRICKS_TOKEN present? yes" >&2; else echo "DATABRICKS_TOKEN present? no" >&2; fi
+          if [ -n "${SP_CLIENT_ID:-}" ]; then echo "SP_CLIENT_ID present? yes" >&2; else echo "SP_CLIENT_ID present? no" >&2; fi
+          if [ -n "${SP_CLIENT_SECRET:-}" ]; then echo "SP_CLIENT_SECRET present? yes" >&2; else echo "SP_CLIENT_SECRET present? no" >&2; fi
+          echo "AWS caller identity (sts):" >&2
+          aws sts get-caller-identity || echo "aws sts get-caller-identity failed" >&2
+          echo "Databricks FS root listing (may show permission errors):" >&2
+          databricks fs ls / || echo "databricks fs ls failed" >&2
+      - name: Download and Upload Wheels
+        run: |
+          set -euo pipefail
+          
+          # Download wheels from PyPI
+          mkdir -p dist
+          echo "Downloading pycryptodome==${{ inputs.pycryptodome_version }}"
+          python -m pip download --only-binary=:all: "pycryptodome==${{ inputs.pycryptodome_version }}" -d dist
+          echo "Downloading ${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}"
+          python -m pip download --only-binary=:all: "${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}" -d dist
+          echo "Downloaded artifacts:" && ls -la dist
+          
+          # Upload to UC Volume
+          TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
+          echo "Ensuring target directory exists: $TARGET_DIR"
+          databricks fs mkdirs "$TARGET_DIR" || true
+          
+          # Upload all wheels
+          for wheel in dist/*.whl; do
+            echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
+            databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
+          done
+      - name: Summary
+        run: |
+          echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
+          echo "- UC Volume dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          echo "- pycryptodome: ${{ inputs.pycryptodome_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- ${{ inputs.phone_package_name }}: ${{ inputs.phone_package_version }}" >> $GITHUB_STEP_SUMMARY

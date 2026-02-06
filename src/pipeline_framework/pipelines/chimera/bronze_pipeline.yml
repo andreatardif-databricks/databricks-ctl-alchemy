@@ -6,22 +6,22 @@ resources:
       # DLT pipelines can specify catalog/schema at pipeline level
       catalog: ctl_${var.bundle_env}_bronze
       schema: chimeradb
-      serverless: true
+      serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
       environment:
         dependencies:
           - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
           - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/pycryptodome-3.23.0-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+          - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
 
       libraries:
         - file:
-            path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
-            # /Workspace/Users/rajarajeswari.s.s@v4c.ai/.bundle/alchemy/external_contractors_v4c/files/src/pipeline_framework/pipeline_entry.py
+            path: ${var.bundle_source_path}/src/pipeline_framework/pipeline_entry.py
       configuration:
-        bundle.sourcePath: ${workspace.file_path}
+        bundle.sourcePath: ${var.bundle_source_path}
         # Pass unified config path, layer, and environment to pipeline framework
-        config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.yml
+        config_path: ${var.bundle_source_path}/src/pipeline_framework/pipelines/chimera/tables.yml
         layer: bronze
         env: ${var.bundle_env}
         user_prefix: ${var.user_prefix}
