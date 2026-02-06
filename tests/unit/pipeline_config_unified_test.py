@@ -156,6 +156,8 @@ tables:
             )
 
             assert config.table == "john_test_table"
+            # Verify user prefix was correctly applied (john.doe@example.com -> john_)
+            assert config.table.startswith("john_")
             # Source path should use original name for S3
             assert config.source_path == "s3://bucket/test_table"
         finally:
