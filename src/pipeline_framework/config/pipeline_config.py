@@ -6,9 +6,25 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import yaml
-from config.spec_factory import create_spec
-from config.specs.json_spec import JSONSpec
-from config.specs.kafka_spec import KafkaSpec
+
+try:
+    # When imported from within pipeline_framework
+    from config.config_loader import ConfigLoader
+    from config.config_merger import ConfigMerger
+    from config.source_path_builder import SourcePathBuilder
+    from config.spec_factory import create_spec
+    from config.specs.json_spec import JSONSpec
+    from config.specs.kafka_spec import KafkaSpec
+    from config.table_name_resolver import TableNameResolver
+except ImportError:
+    # When imported as a package
+    from .config_loader import ConfigLoader
+    from .config_merger import ConfigMerger
+    from .source_path_builder import SourcePathBuilder
+    from .spec_factory import create_spec
+    from .specs.json_spec import JSONSpec
+    from .specs.kafka_spec import KafkaSpec
+    from .table_name_resolver import TableNameResolver
 
 
 @dataclass
@@ -73,6 +89,166 @@ class PipelineConfig:
     # Additional configuration
     metadata: dict[str, Any] = field(default_factory=dict)
     spark: Any | None = None  # SparkSession
+
+    @classmethod
+    def from_unified_yaml(
+        cls,
+        yaml_path: str,
+        table_name: str,
+        layer: str,
+        env: str = "dev",
+        catalog: str = "",
+        schema: str = "",
+        user_prefix: str | None = None,
+        spark: Any = None,
+    ) -> "PipelineConfig":
+        """
+        Create PipelineConfig from unified multi-table YAML configuration.
+
+        This method handles the unified tables.yml format used by pipeline_entry.py,
+        which defines multiple tables with layer-specific configurations (bronze/silver).
+        It integrates the helper modules (ConfigLoader, TableNameResolver, etc.) to
+        build a complete PipelineConfig directly.
+
+        Args:
+            yaml_path: Path to unified YAML configuration file
+            table_name: Name of the table to build config for
+            layer: Layer name ('bronze', 'silver', etc.)
+            env: Environment name for variable substitution (default: 'dev')
+            catalog: Optional catalog name override
+            schema: Optional schema name override
+            user_prefix: Optional user prefix for table names (local deployments)
+            spark: Optional SparkSession
+
+        Returns:
+            PipelineConfig instance with all settings resolved
+
+        Raises:
+            ValueError: If table_name not found in configuration
+        """
+        # Load YAML with environment variable substitution
+        loader = ConfigLoader()
+        config = loader.load_and_substitute(yaml_path, {"env": env})
+
+        # Find the table definition
+        tables = config.get("tables", [])
+        table_def = next((t for t in tables if t["table"] == table_name), None)
+
+        if table_def is None:
+            available_tables = [t["table"] for t in tables]
+            msg = (
+                f"Table '{table_name}' not found in {yaml_path}. "
+                f"Available tables: {available_tables}"
+            )
+            raise ValueError(msg)
+
+        # Get layer-specific configurations
+        layer_defaults = config.get("layer_defaults", {}).get(layer, {})
+        layer_config = table_def.get(layer, {})
+
+        # Initialize helper modules
+        name_resolver = TableNameResolver()
+        path_builder = SourcePathBuilder()
+        merger = ConfigMerger()
+
+        # Build table name with optional user prefix
+        original_table_name = table_def["table"]
+        resolved_table_name = name_resolver.apply_user_prefix(
+            original_table_name, user_prefix
+        )
+
+        # Merge configurations with proper precedence
+        merged_config = merger.merge_with_defaults(layer_config, layer_defaults)
+
+        # Build source path
+        source_path = path_builder.build_source_path(
+            layer=layer,
+            table_name=resolved_table_name,
+            layer_config=layer_config,
+            layer_defaults=layer_defaults,
+            original_table_name=original_table_name,
+        )
+
+        # Resolve primary keys with precedence
+        primary_keys = merger.resolve_primary_keys(
+            table_def, layer_config, layer_defaults
+        )
+
+        # Resolve and normalize sequence_by
+        sequence_by = merger.resolve_sequence_by(table_def)
+
+        # Handle transformers_extend: merge with defaults
+        if "transformers_extend" in layer_config:
+            default_transformers = merged_config.get("transformers", [])
+            extended_transformers = layer_config["transformers_extend"]
+            transformers = merger.merge_transformers(
+                default_transformers, extended_transformers
+            )
+        else:
+            transformers = merged_config.get("transformers", [])
+
+        # Handle global PrivateAI configuration merging for silver layer
+        privateai_config = config.get("privateai", {})
+        batch_privateai_scrubber = merged_config.get("batch_privateai_scrubber", {})
+
+        if (
+            layer == "silver"
+            and privateai_config
+            and "batch_privateai_scrubber" in transformers
+        ):
+            table_scrubber_cfg = layer_config.get("batch_privateai_scrubber", {})
+            batch_privateai_scrubber = merger.merge_transformer_config(
+                privateai_config,
+                table_scrubber_cfg,
+                "batch_privateai_scrubber",
+                layer,
+            )
+
+        # Record layer in metadata
+        metadata = merged_config.get("metadata", {})
+        metadata["layer"] = layer
+
+        # Get reader and handle source-specific specs
+        reader = merged_config.get("reader", "")
+        otherproperties = merged_config.get("otherproperties", {})
+
+        # Use spec factory to create source-specific spec
+        source_spec = create_spec(reader, otherproperties)
+
+        # Maintain backward compatibility with old json_spec/kafka_spec fields
+        json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
+        kafka_spec = source_spec if isinstance(source_spec, KafkaSpec) else None
+
+        # Build and return PipelineConfig
+        return cls(
+            catalog=catalog,
+            schema=schema,
+            table=resolved_table_name,
+            table_properties=merged_config.get("table_properties", {}),
+            table_schema=merged_config.get("table_schema"),
+            loader=merged_config.get("loader", "merge"),
+            loader_config=merged_config.get("loader_config", {}),
+            reader=reader,
+            source_path=source_path,
+            default_redaction_value=merged_config.get("default_redaction_value", ""),
+            otherproperties=otherproperties,
+            kafka_spec=kafka_spec,
+            json_spec=json_spec,
+            transformers=transformers,
+            type_cast_config=merged_config.get("type_cast", {}),
+            batch_privateai_scrubber=batch_privateai_scrubber,
+            redaction_config=merged_config.get("redaction", []),
+            phone_trim_config=merged_config.get("phone_trim", {}),
+            vrd_filter_config=merged_config.get("vrd_filter", []),
+            primary_keys=primary_keys,
+            sequence_by=sequence_by,
+            read_change_feed=merged_config.get("read_change_feed", False),
+            apply_as_truncates=merged_config.get("apply_as_truncates"),
+            except_column_list=merged_config.get("except_column_list", []),
+            stored_as_scd_type=merged_config.get("stored_as_scd_type", 1),
+            metadata=metadata,
+            spark=spark,
+        )
 
     @classmethod
     def from_yaml(
