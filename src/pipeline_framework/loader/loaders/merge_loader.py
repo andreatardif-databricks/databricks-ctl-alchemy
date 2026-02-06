@@ -27,7 +27,7 @@ class MergeLoader(BaseLoader):
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
-        # Construct view name once
+        # Construct clean view name once
         view_name = f"{self.config.table}_view"
         if self.config.catalog and self.config.schema:
             full_view_name = (
@@ -47,12 +47,15 @@ class MergeLoader(BaseLoader):
         )
 
         # Construct target table name
+        target_quarantine_table = None
         if self.config.catalog and self.config.schema:
             target_table = (
                 f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
             )
+            target_quarantine_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
         else:
             target_table = self.config.table
+            target_quarantine_table = f"{self.config.table}_quarantine"
 
         # Finally register AUTO CDC flow for merging/updating data
         # The view serves as the source for the CDC flow
@@ -66,3 +69,14 @@ class MergeLoader(BaseLoader):
             except_column_list=getattr(self.config, "except_column_list", None),
             stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
         )
+
+        #    Quarantine target: only errored rows (error_details IS NOT NULL)
+        layer = getattr(self.config, "metadata", {}).get("layer")
+        if target_quarantine_table and layer == "silver":
+            StreamingTableBuilder.quarantine_append_flow(
+                target=target_quarantine_table,
+                source=full_view_name,
+                config=self.config,
+                condition="error_details IS NOT NULL",
+                flow_name=f"{target_quarantine_table}_quarantine_append",
+            )

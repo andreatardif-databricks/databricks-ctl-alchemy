@@ -3,9 +3,12 @@ Streaming Table Builder - utilities for registering streaming tables
 Platform-agnostic wrapper around streaming pipeline functions
 """
 
+import re
+
 from config.pipeline_config import PipelineConfig
 from pyspark import pipelines as dp
-from pyspark.sql.functions import col, expr, struct
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, expr, lit, struct
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
 
@@ -23,13 +26,31 @@ class StreamingTableBuilder:
         """
         # Construct full table name if catalog/schema are provided
         if config.catalog and config.schema:
-            name = f"{config.catalog}.{config.schema}.{config.table}"
+            table_name = f"{config.catalog}.{config.schema}.{config.table}"
+            quarantine_table_name = (
+                f"{config.catalog}.{config.schema}.{config.table}_quarantine"
+            )
         else:
-            name = config.table
+            table_name = config.table
+            quarantine_table_name = f"{config.table}_quarantine"
 
         table_properties = config.table_properties
 
-        dp.create_streaming_table(name=name, table_properties=table_properties)
+        layer = getattr(config, "metadata", {}).get("layer") if config else None
+        if layer == "silver":
+            dp.create_streaming_table(name=quarantine_table_name)
+            dp.create_streaming_table(
+                name=table_name,
+                table_properties=table_properties,
+                expect_all_or_drop={
+                    "Cleaned": "error_details IS NULL",
+                },
+            )
+        else:
+            dp.create_streaming_table(
+                name=table_name,
+                table_properties=table_properties,
+            )
 
     @classmethod
     def build_append_flow(
@@ -166,5 +187,70 @@ class StreamingTableBuilder:
             # Apply transformation if provided
             if transformer:
                 df = transformer.transform()(df)
+
+            return df
+
+    @classmethod
+    def quarantine_append_flow(
+        cls,
+        target: str,
+        source: str,  # view/table name
+        config: "PipelineConfig",
+        reader: "BaseReader" = None,
+        transformer: "BaseTransformer" = None,
+        condition: str | None = None,  # SQL predicate e.g. "error_details IS NULL"
+        flow_name: str | None = None,  # optional custom name
+    ):
+        """
+        Build an append flow that reads from a view (or SQL), applies an optional
+        transformer and condition, and appends to the target.
+
+        Args:
+            target: Fully-qualified target table (or simple name if not using UC)
+            source: View/table name or a SELECT SQL statement
+            config: PipelineConfig (kept for consistency)
+            reader: Optional, unused if 'source' is a view/SQL
+            transformer: Optional transformer to apply
+            condition: Optional SQL predicate string, e.g., "error_details IS NULL"
+            flow_name: Optional explicit flow name
+        """
+        if not target:
+            raise ValueError("target cannot be empty")
+        if not source:
+            raise ValueError("source cannot be empty")
+
+        # Auto-generate a readable, safe flow name
+        proposed_name = flow_name or f"{target}_append_from_{source}"
+        safe_name = re.sub(r"[^A-Za-z0-9_]", "_", proposed_name)
+
+        @dp.append_flow(name=safe_name, target=target)
+        def append_flow():
+            spark = SparkSession.getActiveSession()
+            if spark is None:
+                spark = SparkSession.builder.getOrCreate()
+
+            src = source.strip()
+            is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
+
+            if is_sql:
+                df = spark.sql(src)
+            else:
+                # assumes 'source' is a registered view or existing table
+                try:
+                    df = spark.readStream.table(src)
+                except Exception:
+                    # Fallback to regular table read if readStream fails
+                    df = spark.table(src)
+
+            if transformer:
+                df = transformer.transform()(df)
+
+            if condition and condition.strip():
+                df = df.filter(condition)
+
+            df = df.withColumn(
+                "recovery_status",
+                lit("pending").cast("string"),
+            )
 
             return df

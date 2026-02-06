@@ -141,6 +141,10 @@ def build_table_config(
         merged_scrubber_cfg.update(table_scrubber_cfg)
 
         config["batch_privateai_scrubber"] = merged_scrubber_cfg
+    # Record layer in metadata
+    metadata = config.get("metadata", {})
+    metadata["layer"] = layer
+    config["metadata"] = metadata
 
     return config
 

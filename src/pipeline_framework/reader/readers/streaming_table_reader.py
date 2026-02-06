@@ -5,6 +5,7 @@ Reads from bronze layer streaming tables in streaming mode
 
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
+from pyspark.sql.functions import lit
 from reader.base_reader import BaseReader
 
 
@@ -47,5 +48,14 @@ class StreamingTableReader(BaseReader):
         else:
             # Standard streaming read for append-only sources
             df = self.config.spark.readStream.table(self.source_path)
+
+        # Add error_details column
+
+        df = df.withColumn(
+            "error_details",
+            lit(None).cast(
+                "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
+            ),
+        )
 
         return df
