@@ -18,9 +18,6 @@ class AlchemerAPIConfig:
     api_token: str | None = None
     api_secret: str | None = None
     api_base_url: str | None = None
-    target_surveys: list[str] = field(default_factory=list)
-    alchemer_entity: str | None = None
-    schemas: dict[str, str] = field(default_factory=dict)
     api_scope: str | None = None
     api_catalog: str | None = None
     api_schema: str | None = None
@@ -89,14 +86,8 @@ class PipelineConfig:
     metadata: dict[str, Any] = field(default_factory=dict)
     spark: Any | None = None  # SparkSession
 
-    # -------- Alchemer Runtime (Optional) --------
-    # api_token: str | None = None
-    # api_secret: str | None = None
-    # api_base_url: str | None = None
-    target_surveys: list[str] = field(default_factory=list)
     alchemer_entity: str | None = None
     schemas: dict[str, str] = field(default_factory=dict)
-    # api_scope: str | None = None
     # -------- Alchemer Runtime (Nested) --------
     api_config: AlchemerAPIConfig = field(default_factory=AlchemerAPIConfig)
 
@@ -132,21 +123,10 @@ class PipelineConfig:
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
         kafka_spec = source_spec if isinstance(source_spec, KafkaSpec) else None
 
-        # 1. Extract the nested dictionary from the config source
+        # Extract the nested dictionary from the config source
         api_data = config.get("api_config", {})
 
-        # 2. Initialize the AlchemerAPIConfig object
-        api_config_obj = AlchemerAPIConfig(
-            api_token=api_data.get("api_token"),
-            api_secret=api_data.get("api_secret"),
-            api_base_url=api_data.get("api_base_url"),
-            target_surveys=api_data.get("target_surveys", []),
-            alchemer_entity=api_data.get("alchemer_entity"),
-            schemas=api_data.get("schemas", {}),
-            api_scope=api_data.get("api_scope"),
-            api_catalog=api_data.get("api_catalog"),
-            api_schema=api_data.get("api_schema"),
-        )
+        api_config_obj = AlchemerAPIConfig(**api_data)
 
         return cls(
             catalog=catalog,
@@ -176,9 +156,7 @@ class PipelineConfig:
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
             api_config=api_config_obj,
-            target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
-            # schema=config.get("schema", {}),
             schemas=config.get("schemas", {}),
             spark=spark,
         )
@@ -204,18 +182,7 @@ class PipelineConfig:
         # 1. Extract the nested dictionary from the config source
         api_data = config.get("api_config", {})
 
-        # 2. Initialize the AlchemerAPIConfig object
-        api_config_obj = AlchemerAPIConfig(
-            api_token=api_data.get("api_token"),
-            api_secret=api_data.get("api_secret"),
-            api_base_url=api_data.get("api_base_url"),
-            target_surveys=api_data.get("target_surveys", []),
-            alchemer_entity=api_data.get("alchemer_entity"),
-            schemas=api_data.get("schemas", {}),
-            api_scope=api_data.get("api_scope"),
-            api_catalog=api_data.get("api_catalog"),
-            api_schema=api_data.get("api_schema"),
-        )
+        api_config_obj = AlchemerAPIConfig(**api_data)
 
         return cls(
             catalog=catalog,
@@ -244,7 +211,6 @@ class PipelineConfig:
             except_column_list=config.get("except_column_list", []),
             stored_as_scd_type=config.get("stored_as_scd_type", 1),
             metadata=config.get("metadata", {}),
-            target_surveys=config.get("target_surveys", []),
             alchemer_entity=config.get("alchemer_entity"),
             api_config=api_config_obj,
             schemas=config.get("schemas", {}),

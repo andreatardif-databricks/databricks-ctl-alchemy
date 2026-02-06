@@ -18,8 +18,7 @@ targets:
     _identities:
       admin_group_v4c: &admin_group_v4c databricks-ctl-external-contractors-us-east-1-v4c
       admin_group_data_eng: &admin_group_data_eng databricks-ctl-external-contractors-us-east-1-data-eng
-      run_as_sp: &run_as_sp 492e838a-370b-475f-938a-a177eb6cdd9f
-    
+      run_as_sp: &run_as_sp 492e838a-370b-475f-938a-a177eb6cdd9f    
     run_as:
       service_principal_name: *run_as_sp
     

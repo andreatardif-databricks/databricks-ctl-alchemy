@@ -9,8 +9,7 @@ from delta.tables import DeltaTable
 from pyspark.dbutils import DBUtils
 from pyspark.sql import DataFrame, Row
 from pyspark.sql import functions as F
-
-from pipeline_framework.reader.base_reader import BaseReader
+from reader.base_reader import BaseReader
 
 logger = logging.getLogger("AlchemerReader")
 

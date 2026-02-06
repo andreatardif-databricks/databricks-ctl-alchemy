@@ -16,8 +16,7 @@ scratch/**
 !scratch/README.md
 .env
 venv/
-.venv/
-env/
+
 # Testing
 .testmondata
 .pytest_cache/

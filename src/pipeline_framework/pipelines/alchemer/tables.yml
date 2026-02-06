@@ -56,7 +56,7 @@ layer_defaults:
 # TABLE DEFINITIONS (Table-specific overrides)
 # ============================================================================
 tables:
-  - table: alchemer_survey
+  - table: survey
     sequence_by: load_ts
     # catalog: ctl_external_contractors_v4c_bronze # Add this
     # schema: chimeradb                            # Ensure this matches your target
@@ -65,13 +65,11 @@ tables:
       reader: alchemer_api
       loader: append
       alchemer_entity: survey
-      target_surveys:
-        - "8135542"
       schemas:
         survey: "survey_id STRING, title STRING, status STRING, created_on STRING, modified_on STRING, stat_complete BIGINT, stat_partial BIGINT, stat_test BIGINT, stat_deleted BIGINT, stat_disqualified BIGINT, load_ts TIMESTAMP"
     silver: {}
 
-  - table: alchemer_question
+  - table: question
     sequence_by: load_ts
     bronze:
       loader: append
@@ -79,28 +77,22 @@ tables:
         - survey_id
         - question_id
       alchemer_entity: question
-      target_surveys:
-        - "8135542"
       schemas:
         question: "survey_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
     silver: {}
 
-  - table: alchemer_response
+  - table: response
     sequence_by: load_ts
     bronze:
       identity:
         - survey_id
         - response_id
       alchemer_entity: response
-      target_surveys:
-        - "8391061"
-        #"8135542"
-        # - "789012"
       schemas:
         response: "survey_id STRING, response_id STRING, status STRING, is_test STRING, date_started STRING, date_submitted STRING, load_ts TIMESTAMP"
     silver: {}
 
-  - table: alchemer_response_detail
+  - table: response_detail
     sequence_by: load_ts
     bronze:
       identity:
@@ -108,9 +100,6 @@ tables:
         - response_id
         - question_id
       alchemer_entity: response_detail
-      target_surveys:
-        - "8391061"
-        # - "789012"
       schemas:
         response_detail: "survey_id STRING, response_id STRING, question_id STRING, question_type STRING, value STRING, load_ts TIMESTAMP"
     silver: {}

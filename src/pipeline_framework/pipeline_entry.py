@@ -37,7 +37,6 @@ def load_yaml_config(config_path: str, env: str = "dev") -> dict:
         config_path: Path to YAML configuration file
         env: Environment name (dev, stg, prod) for variable substitution
     """
-
     with open(config_path) as f:
         content = f.read()
 
@@ -62,7 +61,6 @@ def build_table_config(
         layer_defaults: Layer defaults from YAML
         layer: 'bronze' or 'silver'
         user_prefix: Optional user prefix for table names (local deployments only)
-        privateai_config: PrivateAI configuration for scrubbing
     """
     layer_config = table_def.get(layer, {})
 
@@ -72,13 +70,11 @@ def build_table_config(
     # For local deployments: prefix table names with user's firstname
     # user_prefix is passed from DAB as workspace.current_user.userName (e.g., "surya@v4c.ai")
     table_name = table_def["table"]
-
     if user_prefix:
         # Extract firstname from email (part before @ and any dots/underscores)
         # Example: "surya.test@v4c.ai" -> "surya"
         firstname = user_prefix.split(".")[0].split("_")[0]
         table_name = f"{firstname}_{table_name}"
-
     config["table"] = table_name
 
     # Auto-generate source_path if not provided in layer-specific config
@@ -88,14 +84,12 @@ def build_table_config(
             # S3 data files are organized by original table names.
             source_prefix = layer_defaults.get("source_prefix", "")
             config["source_path"] = f"{source_prefix}{table_def['table']}"
-
         else:  # silver
             # Silver: read from bronze catalog using prefixed table_name
             # Use the same prefixed table_name as bronze to maintain consistency
             source_catalog = layer_defaults["source_catalog"]
             source_schema = layer_defaults["source_schema"]
             config["source_path"] = f"{source_catalog}.{source_schema}.{table_name}"
-
     else:
         config["source_path"] = layer_config["source_path"]
 
@@ -103,11 +97,9 @@ def build_table_config(
     # Priority: table-level identity > layer-specific identity > defaults identity
     if "identity" in table_def:
         config["primary_keys"] = table_def["identity"]
-
     elif "identity" in layer_config:
         # Layer-specific identity (including empty list for append loaders)
         config["primary_keys"] = layer_config["identity"]
-
     elif "identity" in layer_defaults:
         config["primary_keys"] = layer_defaults["identity"]
 
@@ -115,21 +107,6 @@ def build_table_config(
     if "sequence_by" in table_def:
         seq_val = table_def["sequence_by"]
         config["sequence_by"] = seq_val if isinstance(seq_val, list) else [seq_val]
-
-    # Inside build_table_config function
-    # ... [after sequence_by is handled] ...
-    layer_config = table_def.get(layer, {})
-    # FIX: Explicitly handle 'otherproperties' nested within the layer (bronze/silver)
-    # if "otherproperties" in layer_config:
-    #     logger.info(f"Extracting otherproperties for table: {table_name}")
-    #     for key, value in layer_config["otherproperties"].items():
-    #         config[key] = value
-    #         logger.debug(f"Promoted otherproperty: {key} = {value}")
-
-    # # Ensure the 'schemas' dictionary is also promoted if needed by your reader
-    # if "schemas" in config:
-    #     # This allows config.get("schemas").get("survey") to work correctly
-    #     logger.debug("Schemas found and attached to config object")
 
     # Merge layer-specific overrides (vrd_filters, transformers, etc.)
     for key, value in layer_config.items():
@@ -159,8 +136,10 @@ def build_table_config(
         and "batch_privateai_scrubber" in config.get("transformers", [])
     ):
         table_scrubber_cfg = layer_config.get("batch_privateai_scrubber", {})
+
         merged_scrubber_cfg = dict(privateai_config)
         merged_scrubber_cfg.update(table_scrubber_cfg)
+
         config["batch_privateai_scrubber"] = merged_scrubber_cfg
 
     return config
@@ -176,7 +155,6 @@ def create_table_configs(
         config: Loaded YAML configuration
         layer: 'bronze' or 'silver' - determines which config to build
         user_prefix: Optional user prefix for table names (local deployments only)
-        privateai_config: PrivateAI configuration for scrubbing
     """
     layer_defaults = config.get("layer_defaults", {}).get(layer, {})
     tables = config.get("tables", [])
@@ -209,17 +187,29 @@ def main(
                     When provided, firstname is extracted and prefixed to table and schema names.
         spark: SparkSession instance
     """
-
+    logger.info("Loading config from %s", config_path)
+    logger.info("Layer: %s", layer)
+    logger.info("Environment: %s", env)
+    logger.info("User prefix: %s", user_prefix)
     config = load_yaml_config(config_path, env)
-
     privateai_config = config.get("privateai", {})
 
+    logger.info("Creating table configurations...")
     table_configs = create_table_configs(config, layer, user_prefix, privateai_config)
+    logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
 
     # Execute each table pipeline
-    for table_config in enumerate(table_configs, start=1):
-        # table_name = table_config.get("table", "unknown")
-
+    for idx, table_config in enumerate(table_configs):
+        table_name = table_config.get("table", "unknown")
+        logger.info(
+            "\n=== Processing %s table %d/%d: %s ===",
+            layer,
+            idx + 1,
+            len(table_configs),
+            table_name,
+        )
+        logger.info("Table config primary_keys: %s", table_config.get("primary_keys"))
+        logger.info("Table config identity: %s", table_config.get("identity"))
         coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
         coordinator.run()
 
@@ -230,17 +220,14 @@ if __name__ == "__main__":
     try:
         # Check if spark is already defined (DLT context)
         spark  # noqa: B018
-        logger.info("Using existing Spark session from Databricks context")
     except NameError:
         # Not in DLT context, create SparkSession
         from pyspark.sql import SparkSession
 
         spark = SparkSession.builder.getOrCreate()
-        logger.info("Created new SparkSession")
 
     # Get configuration from Spark conf (set by DAB in bronze_pipeline.yml and silver_pipeline.yml)
     config_path = spark.conf.get("config_path")
-
     layer = spark.conf.get("layer", "bronze")
     env = spark.conf.get("env", "dev")
 
@@ -256,4 +243,11 @@ if __name__ == "__main__":
             "Config path not provided. Set 'config_path' in Spark configuration"
         )
 
+    logger.info("Using config path: %s", config_path)
+    logger.info("Using layer: %s", layer)
+    logger.info("Using environment: %s", env)
+    logger.info(
+        "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
+        user_prefix,
+    )
     main(config_path, layer, env, user_prefix, spark)
