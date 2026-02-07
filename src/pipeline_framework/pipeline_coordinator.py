@@ -20,57 +20,23 @@ class StreamingPipelineCoordinator:
     data reading, transformation, and loading phases
     """
 
-    def __init__(
-        self,
-        config: dict | PipelineConfig | None = None,
-        yaml_path: str | None = None,
-        catalog: str = "",
-        schema: str = "",
-        spark: SparkSession = None,
-    ):
+    def __init__(self, config: PipelineConfig, spark: SparkSession = None):
         """
         Initialize the pipeline coordinator
 
         Args:
-            config: Pipeline configuration (dict or PipelineConfig object, deprecated for dict)
-            yaml_path: Path to YAML configuration file
-            catalog: Optional catalog name override
-            schema: Optional schema name override
+            config: Pipeline configuration (PipelineConfig object)
             spark: Optional SparkSession (will be created if not provided)
-
-        Note: Provide either config OR yaml_path, not both.
         """
-        if config is not None and yaml_path is not None:
-            raise ValueError("Provide either config or yaml_path, not both")
-        if config is None and yaml_path is None:
-            raise ValueError("Must provide either config or yaml_path")
-
-        self.config = config  # Can be dict, PipelineConfig, or None
-        self.yaml_path = yaml_path
-        self.catalog = catalog
-        self.schema = schema
+        self.config = config
         self.spark = spark
 
     def run(self):
         """Execute the complete pipeline flow"""
         logger.info("Building pipeline configuration...")
 
-        if self.yaml_path:
-            # Path 1: Load from YAML file
-            pipeline_config = PipelineConfig.from_yaml(
-                self.yaml_path,
-                catalog=self.catalog,
-                schema=self.schema,
-                spark=self.spark,
-            )
-        elif isinstance(self.config, PipelineConfig):
-            # Path 2: Already a PipelineConfig object (new simplified path)
-            pipeline_config = self.config
-        else:
-            # Path 3: Backward compatibility - dict-based config
-            pipeline_config = PipelineConfig.from_dict(
-                self.config, catalog=self.catalog, schema=self.schema, spark=self.spark
-            )
+        # Use the PipelineConfig directly
+        pipeline_config = self.config
 
         logger.info("Initializing data reader...")
         reader = create_reader(pipeline_config)
