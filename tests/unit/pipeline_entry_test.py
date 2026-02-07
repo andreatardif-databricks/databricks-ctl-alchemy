@@ -325,7 +325,9 @@ tables:
                 silver_callers,
                 silver_counselors,
             ]:
-                assert config.primary_keys == ["id"], f"Missing primary_keys in {config.table}"
+                assert config.primary_keys == ["id"], (
+                    f"Missing primary_keys in {config.table}"
+                )
 
             # Silver callers should have extended transformers
             assert "type_cast" in silver_callers.transformers
