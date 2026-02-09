@@ -9,6 +9,7 @@
 - **[Migration Guide](NATIVE_DECRYPTION_MIGRATION_GUIDE.md)** - Quick start, deployment steps, troubleshooting
 - **[Performance Analysis](NATIVE_DECRYPTION_PERFORMANCE.md)** - Technical deep-dive, benchmarks
 - **[Architecture Comparison](NATIVE_DECRYPTION_ARCHITECTURE.md)** - Visual diagrams, why native Spark wins
+- **[Performance Benchmark Guide](PERFORMANCE_BENCHMARK_GUIDE.md)** - How to run benchmarks and prove the speedup
 
 ### For Code Review
 - **Implementation**: `../src/pipeline_framework/transformer/transformers/native_decryption_transformer.py`
@@ -107,6 +108,23 @@ transformers:
 **Read this if**: You want to see visual comparisons of Python UDF vs Native Spark.
 
 **Key takeaway**: Pictures show serialization overhead and GIL bottlenecks clearly.
+
+---
+
+### 5. Performance Benchmark Guide (`PERFORMANCE_BENCHMARK_GUIDE.md`)
+
+**Audience**: Engineers, QA, Performance Testers
+
+**Contents**:
+- How to run performance benchmarks
+- Interpreting benchmark results
+- Expected speedup ranges
+- Troubleshooting slow benchmarks
+- Extrapolating to production scale
+
+**Read this if**: You want to run actual performance tests and measure the speedup yourself.
+
+**Key takeaway**: Concrete proof that native Spark is 2-20x faster with reproducible tests.
 
 ---
 
