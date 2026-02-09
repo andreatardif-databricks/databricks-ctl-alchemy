@@ -17,17 +17,42 @@ variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
     default: dev
-  
+
   bundle_source_path:
     description: "Workspace root path where bundle files are stored (overridden per environment)."
     default: "/Shared/.bundle/${bundle.name}/${bundle.target}/files"
-  
+
   serverless:
     description: "Default DLT serverless mode for pipelines (true/false). Can be overridden per environment."
     default: true
-  
+
   user_prefix:
     description: "User prefix for table names (Used in local deployments only by setting the value in the _local target ymls). If set, enables local development mode by using prefixed(isolated) tables"
+    default: ""
+
+  # Identity variables (overridden per target)
+  admin_group:
+    description: "Admin group for pipeline permissions"
+    default: ""
+
+  admin_group_v4c:
+    description: "Admin group for external contractors v4c"
+    default: ""
+
+  admin_group_data_eng:
+    description: "Data engineering admin group"
+    default: ""
+
+  admin_user:
+    description: "Admin user for production"
+    default: ""
+
+  deploy_sp:
+    description: "Deployment service principal (same as GitHub Actions SP for dev)"
+    default: ""
+
+  run_as_sp:
+    description: "Service principal to run pipelines as"
     default: ""
 
 # =============================================================================
@@ -39,11 +64,18 @@ artifacts:
     build: uv build --wheel
 
 # =============================================================================
+# SYNC CONFIGURATION (upload source files to workspace)
+# =============================================================================
+sync:
+  paths:
+    - src/pipeline_framework
+
+# =============================================================================
 # INCLUDES (resource definitions and environment configurations)
 # =============================================================================
 include:
   # Pipeline definitions (bronze, silver, jobs, etc.)
   - src/pipeline_framework/pipelines/**/*.yml
-  
+
   # Environment-specific configurations (dev, stg, prod, etc.)
   - environments/*.yml
