@@ -5,8 +5,6 @@ Configuration dataclass for DLT pipeline
 from dataclasses import dataclass, field
 from typing import Any
 
-import yaml
-
 try:
     # When imported from within pipeline_framework
     from config.config_loader import ConfigLoader
