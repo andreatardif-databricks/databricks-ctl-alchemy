@@ -2,16 +2,23 @@
 
 import os
 
-from databricks.connect import DatabricksEnv, DatabricksSession
-
+# Try to import test dependencies
+# If not available, tests that don't use the spark fixture can still run
 try:
     import pytest
-    from databricks.connect import DatabricksEnv, DatabricksSession
-    from pyspark.sql import SparkSession
 except ImportError as err:
     raise ImportError(
-        "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
+        "pytest not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
     ) from err
+
+# Databricks dependencies are optional - only needed for tests using the spark fixture
+try:
+    from databricks.connect import DatabricksEnv, DatabricksSession
+    from pyspark.sql import SparkSession
+    DATABRICKS_AVAILABLE = True
+except ImportError:
+    DATABRICKS_AVAILABLE = False
+    # Don't fail here - only fail when spark fixture is actually used
 
 
 def _get_catalog_and_env() -> tuple[str, str]:
@@ -71,7 +78,7 @@ project_packages = [
 
 
 @pytest.fixture(scope="session")
-def spark() -> SparkSession:
+def spark():
     """Creates a remote Spark session using Databricks Connect.
 
     Configure authentication via environment variables (choose one method):
@@ -84,7 +91,16 @@ def spark() -> SparkSession:
     - DATABRICKS_HOST: Databricks workspace URL
     - DATABRICKS_TOKEN: Databricks access token
     - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless
+    
+    Note: This fixture requires databricks-connect. If not available, use a local
+    Spark session by defining a spark fixture in your test file.
     """
+    if not DATABRICKS_AVAILABLE:
+        pytest.skip(
+            "Databricks Connect not available. Install with: uv sync\n"
+            "Or define your own spark fixture for tests that use local Spark."
+        )
+    
     profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
     host = os.getenv("DATABRICKS_HOST")
     token = os.getenv("DATABRICKS_TOKEN")
