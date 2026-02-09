@@ -4,6 +4,28 @@
 
 This guide explains how to run performance benchmarks comparing Python UDF decryption with native Spark decryption, and how to interpret the results.
 
+## Prerequisites
+
+The benchmark tests create a **local Spark session** and don't require Databricks Connect. You only need:
+
+- Python 3.12+
+- PySpark
+- pytest
+
+### Quick Install
+
+**Option 1 - Full dependencies (recommended)**:
+```bash
+uv sync
+```
+
+**Option 2 - Minimal dependencies** (just for benchmarks):
+```bash
+pip install pyspark pytest
+```
+
+See `tests/unit/RUNNING_BENCHMARKS_LOCALLY.md` for troubleshooting import errors.
+
 ## Quick Start
 
 ### Run Quick Benchmarks (Fast - 30 seconds)
@@ -207,13 +229,19 @@ For 100+ tables: **$3,600+ per year**
 
 ### Import Errors
 
-**Problem**: `ModuleNotFoundError: No module named 'pyspark'`  
-**Solution**: Install dependencies:
+**Problem**: `ImportError while loading conftest`  
+**Solution**: See `tests/unit/RUNNING_BENCHMARKS_LOCALLY.md` for detailed troubleshooting
+
+**Quick fix**:
 ```bash
+# Option 1: Install all dependencies
 uv sync
-# or
+
+# Option 2: Install just PySpark for benchmarks
 pip install pyspark pytest
 ```
+
+The benchmark tests define their own local Spark session and don't require Databricks Connect.
 
 ### Low Speedup (<2x)
 
