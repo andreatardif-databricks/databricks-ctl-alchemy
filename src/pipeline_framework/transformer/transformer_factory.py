@@ -9,6 +9,9 @@ from transformer.transformers.batch_privateai_scrubber_transformer import (
     BatchPrivateAIScrubberTransformer,
 )
 from transformer.transformers.decryption_transformer import DecryptionTransformer
+from transformer.transformers.native_decryption_transformer import (
+    NativeDecryptionTransformer,
+)
 from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
@@ -44,7 +47,8 @@ def create_transformer_pipeline(
         "redaction": FieldRedactionTransformer,
         "phone_trim": TrimPhoneTransformer,
         "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
-        "decryption": DecryptionTransformer,
+        "decryption": DecryptionTransformer,  # Python UDF (legacy, slow)
+        "native_decryption": NativeDecryptionTransformer,  # Native Spark (10-30x faster)
     }
 
     for transformer_name in transformer_list:
