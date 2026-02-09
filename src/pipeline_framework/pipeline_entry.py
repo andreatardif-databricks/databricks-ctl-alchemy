@@ -14,8 +14,14 @@ import sys
 from pyspark.sql import SparkSession
 
 # Setup module paths for imports
-current_dir = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, current_dir)
+# In DLT context, __file__ may not be defined, so handle gracefully
+try:
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, current_dir)
+except NameError:
+    # __file__ not defined in DLT/notebook context
+    # Imports will work via installed wheel package
+    pass
 
 from config.config_loader import ConfigLoader  # noqa: E402
 from config.pipeline_config import PipelineConfig  # noqa: E402

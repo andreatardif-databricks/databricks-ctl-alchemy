@@ -7,7 +7,7 @@ targets:
     
     variables:
       bundle_env: dev   # This is actually used as the target for deployment
-      bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}/files
+      bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}
       serverless: true # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: ${workspace.current_user.userName} # Enable isolated development with user-specific table names
     
