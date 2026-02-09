@@ -6,6 +6,13 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Rust
+/rust_crypto/target/
+/rust_crypto/Cargo.lock
+*.pyd
+*.dylib
+*.dll
+
 # DABs
 .databricks/
 build/
