@@ -43,6 +43,9 @@ class MergeLoader(BaseLoader):
             config: PipelineConfig object containing table settings
         """
         self.config = config
+        self.first_run = (
+            True  # Flag to indicate if this is the first run of the pipeline
+        )
 
     def build_and_register(self, reader, transformer, quarantine_name):
         """
@@ -63,23 +66,7 @@ class MergeLoader(BaseLoader):
         else:
             full_view_name = view_name.replace(".", "_")
 
-        # First register the streaming table
-        StreamingTableBuilder.register_streaming_table(self.config)
-
-        # Register quarantine ready view
-        full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
-        StreamingTableBuilder.register_quarantine_ready_view(
-            config=self.config,
-            transformer=transformer,
-            view_name=full_replay_view_name,
-        )
-
-        # Then register a view with the processed data
-        StreamingTableBuilder.register_view(
-            self.config, reader, transformer, full_view_name, full_replay_view_name
-        )
-
-        # Construct target table name
+            # Construct target table name
         target_q_table = None
         if self.config.catalog and self.config.schema:
             target_table = (
@@ -90,63 +77,42 @@ class MergeLoader(BaseLoader):
             target_table = self.config.table
             target_q_table = f"{self.config.table}_quarantine"
 
+        #    Quarantine target: only errored rows (error_details IS NOT NULL)
+        layer = getattr(self.config, "metadata", {}).get("layer")
+
+        # First register the streaming table
+        StreamingTableBuilder.register_streaming_table(self.config)
+
+        full_replay_view_name = None
+
+        if layer == "silver":
+            # Register quarantine ready view
+            full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
+            StreamingTableBuilder.register_quarantine_ready_view(
+                config=self.config,
+                transformer=transformer,
+                view_name=full_replay_view_name,
+                target_q_table=target_q_table,
+            )
+
+        # Then register a view with the processed data
+        StreamingTableBuilder.register_view(
+            self.config, reader, transformer, full_view_name, full_replay_view_name
+        )
+
         # Finally register CDC flow for merging/updating data
-        # The view serves as the source for the CDC flow
         StreamingTableBuilder.register_cdc_flow(
             target=target_table,
             source=full_view_name,
             primary_keys=self.config.primary_keys,
-            sequence_by=["last_modified_time"],
+            sequence_by=self.config.sequence_by,
         )
-
-        #    Quarantine target: only errored rows (error_details IS NOT NULL)
-        layer = getattr(self.config, "metadata", {}).get("layer")
 
         if target_q_table and layer == "silver":
             StreamingTableBuilder.quarantine_merge_flow(
-                target=f"{target_q_table}_latest",
+                target=f"{target_q_table}",
                 source=full_view_name,
                 config=self.config,
                 condition="error_details IS NOT NULL",
                 flow_name=f"{target_q_table}_quarantine_append",
             )
-
-            # Build replay view (READY → drop q-cols → transformer)
-            # replay_view_name = f"{self.config.table}_quarantine_ready_view"
-            # if self.config.catalog and self.config.schema:
-            #     full_replay_view_name = f"{self.config.catalog}.{self.config.schema}.{replay_view_name}".replace(
-            #         ".", "_"
-            #     )
-            # else:
-            #     full_replay_view_name = replay_view_name.replace(".", "_")
-            # spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
-            # missing_reasons = []
-            # if not _table_exists_sql(spark, target_table):
-            #     missing_reasons.append(f"target table {target_table}")
-            # if not _table_exists_sql(spark, target_q_table):
-            #     missing_reasons.append(f"quarantine table {target_q_table}")
-            # # if not _view_exists_sql(spark, full_view_name):
-            # #     missing_reasons.append(f"source processed view {full_view_name}")
-
-            # if missing_reasons:
-            #     logger.info(
-            #         "Skipping quarantine replay setup this run; missing: %s",
-            #         ", ".join(missing_reasons),
-            #     )
-            #     return
-
-            # StreamingTableBuilder.register_quarantine_ready_view(
-            #     config=self.config,
-            #     transformer=transformer,
-            #     view_name=full_replay_view_name,
-            # )
-
-            # StreamingTableBuilder.register_cdc_flow(
-            #     target=target_table,
-            #     source=full_replay_view_name,
-            #     primary_keys=self.config.primary_keys,
-            #     # Crucial: This ensures if Quarantine data is older than current Silver data,
-            #     # Silver data wins. If Quarantine is newer, it overwrites.
-            #     sequence_by=["last_modified_time"],
-            #     flow_name=f"{self.config.table}_replay_flow",  # Give it a unique name
-            # )
