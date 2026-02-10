@@ -5,11 +5,17 @@ authors = [{ name = "aschnorr@crisistextline.org" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pyyaml>=6.0.3",
+    "phonenumbers>=9.0.19",
+    "pycryptodome>=3.23.0"
 ]
 
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-cov",
+    "phonenumbers",
+    "pycryptodome",
+    "phonenumbers",
     "pytest-xdist>=3.5.0",  # Parallel test execution
     # Code completion support for Lakeflow Declarative Pipelines, also install databricks-connect
     "databricks-dlt",
@@ -24,6 +30,7 @@ dev = [
     "chispa>=0.11.1",
     "pre-commit>=4.3.0",
     "ruff>=0.14.2",
+    "jsonschema"
 ]
 
 [tool.pytest.ini_options]
@@ -37,7 +44,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/pipeline_framework"]
+packages = ["src/pipeline_framework","src/utils"]
 
 [tool.ruff]
 target-version = "py312"
@@ -47,6 +54,14 @@ exclude = [".git", "__pycache__", "venv", "build", "dist", "docs", "migrations"]
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "S", "PD", "T20", "C4", "TID", "A"]
 ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "S101",  # Allow assert in tests
+    "S106",  # Allow hardcoded passwords in tests
+    "E402",  # Allow imports not at top (needed for sys.path manipulation)
+    "T201",  # Allow print in tests
+]
 
 [tool.ruff.lint.isort]
 case-sensitive = true

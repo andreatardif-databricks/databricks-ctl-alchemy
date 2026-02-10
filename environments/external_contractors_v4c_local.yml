@@ -1,0 +1,41 @@
+targets:
+  external_contractors_v4c_local:
+    mode: development
+    workspace:
+      host: https://dbc-54cc3f2b-a776.cloud.databricks.com
+      root_path: ${var.bundle_source_path}
+    
+    variables:
+      bundle_env: external_contractors_v4c # This is actually used as the target for deployment
+      bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}/files
+      serverless: true # Controls DLT 'serverless' pipeline setting (true/false)
+      user_prefix: ${workspace.current_user.userName} # Enable isolated development with user-specific table names
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_group_v4c: databricks-ctl-external-contractors-us-east-1-v4c
+      admin_group_data_eng: databricks-ctl-external-contractors-us-east-1-data-eng
+      run_as_sp: 492e838a-370b-475f-938a-a177eb6cdd9f
+
+    run_as:
+      service_principal_name: ${var.run_as_sp}
+    
+    resources:
+      pipelines:
+        chimeradb_bronze_dlt_pipeline:
+          permissions:
+            - group_name: ${var.admin_group_v4c}
+              level: CAN_MANAGE
+            - group_name: ${var.admin_group_data_eng}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_MANAGE
+        chimeradb_silver_dlt_pipeline:
+          permissions:
+            - group_name: ${var.admin_group_v4c}
+              level: CAN_MANAGE
+            - group_name: ${var.admin_group_data_eng}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_MANAGE

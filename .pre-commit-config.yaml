@@ -39,3 +39,9 @@ repos:
       types: [python]
       pass_filenames: false
       always_run: true
+    - id: validate-config-yaml
+      name: Validate Config Structure of Pipeline YAML
+      entry: bash src/pipeline_framework/config/validator/run_validator.sh # The command to execute
+      language: system
+      files: src/pipeline_framework/pipelines/[^/]+/tables\.yml$  # Only run on specific files
+      verbose: true

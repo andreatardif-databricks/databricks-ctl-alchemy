@@ -1,143 +1,42 @@
 """
 Main entry point for streaming pipeline framework
 Loads YAML config and creates table configurations for pipeline execution
+
+This module has been simplified to use PipelineConfig.from_unified_yaml() which
+eliminates intermediate dict building and makes PipelineConfig the central
+config builder.
 """
 
-import inspect
 import logging
 import os
 import sys
 
 from pyspark.sql import SparkSession
 
-# Add current directory to path for absolute imports to work
-# Try multiple methods since __file__ might not be available in some environments
+# Setup module paths for imports
+# In DLT context, __file__ may not be defined, so handle gracefully
 try:
     current_dir = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, current_dir)
 except NameError:
-    # Fallback: use inspect to find the current file
-    current_dir = os.path.dirname(
-        os.path.abspath(inspect.getfile(inspect.currentframe()))
-    )
+    # __file__ not defined in DLT/notebook context
+    # Imports will work via installed wheel package
+    pass
 
-sys.path.insert(0, current_dir)
-
-import yaml
-from pipeline_coordinator import StreamingPipelineCoordinator
+from config.config_loader import ConfigLoader  # noqa: E402
+from config.pipeline_config import PipelineConfig  # noqa: E402
+from pipeline_coordinator import StreamingPipelineCoordinator  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
 
-def load_yaml_config(config_path: str, env: str = "dev") -> dict:
-    """
-    Load YAML configuration file and substitute environment variables
-
-    Args:
-        config_path: Path to YAML configuration file
-        env: Environment name (dev, stg, prod) for variable substitution
-    """
-    with open(config_path) as f:
-        content = f.read()
-
-    # Substitute environment variables
-    content = content.replace("${env}", env)
-
-    return yaml.safe_load(content)
-
-
-def build_table_config(table_def: dict, layer_defaults: dict, layer: str) -> dict:
-    """
-    Build layer-specific configuration from unified table definition
-
-    Args:
-        table_def: Table definition from YAML
-        layer_defaults: Layer defaults from YAML
-        layer: 'bronze' or 'silver'
-    """
-    layer_config = table_def.get(layer, {})
-
-    # Start with layer defaults
-    config = dict(layer_defaults)
-
-    # Add table name
-    config["table"] = table_def["table"]
-
-    # Auto-generate source_path if not provided in layer-specific config
-    if "source_path" not in layer_config:
-        if layer == "bronze":
-            # Bronze: read from S3
-            source_prefix = layer_defaults.get("source_prefix", "")
-            config["source_path"] = f"{source_prefix}{table_def['table']}"
-        else:  # silver
-            # Silver: read from bronze catalog
-            source_catalog = layer_defaults["source_catalog"]
-            source_schema = layer_defaults["source_schema"]
-            config["source_path"] = (
-                f"{source_catalog}.{source_schema}.{table_def['table']}"
-            )
-    else:
-        config["source_path"] = layer_config["source_path"]
-
-    # Add identity/primary_keys (used by both layers for merge/CDC)
-    # Priority: table-level identity > layer-specific identity > defaults identity
-    if "identity" in table_def:
-        config["primary_keys"] = table_def["identity"]
-    elif "identity" in layer_config:
-        # Layer-specific identity (including empty list for append loaders)
-        config["primary_keys"] = layer_config["identity"]
-    elif "identity" in layer_defaults:
-        config["primary_keys"] = layer_defaults["identity"]
-
-    # Add CDC sequence_by (used by both layers for merge/CDC)
-    if "sequence_by" in table_def:
-        seq_val = table_def["sequence_by"]
-        config["sequence_by"] = seq_val if isinstance(seq_val, list) else [seq_val]
-
-    # Merge layer-specific overrides (vrd_filters, transformers, etc.)
-    for key, value in layer_config.items():
-        if key not in [
-            "source_path",
-            "transformers_extend",
-            "primary_keys",
-            "sequence_by",
-            "identity",  # Already handled above
-        ]:  # Don't override auto-generated or table-level values
-            config[key] = value
-
-    # Handle transformers_extend: add to existing transformers from defaults
-    if "transformers_extend" in layer_config:
-        default_transformers = config.get("transformers", [])
-        extended_transformers = layer_config["transformers_extend"]
-        # Combine defaults + extended, removing duplicates while preserving order
-        combined = list(default_transformers)
-        for transformer in extended_transformers:
-            if transformer not in combined:
-                combined.append(transformer)
-        config["transformers"] = combined
-
-    return config
-
-
-def create_table_configs(config: dict, layer: str) -> list:
-    """
-    Create individual pipeline configurations for each table from unified YAML
-
-    Args:
-        config: Loaded YAML configuration
-        layer: 'bronze' or 'silver' - determines which config to build
-    """
-    layer_defaults = config.get("layer_defaults", {}).get(layer, {})
-    tables = config.get("tables", [])
-
-    table_configs = []
-    for table_def in tables:
-        table_config = build_table_config(table_def, layer_defaults, layer)
-        table_configs.append(table_config)
-
-    return table_configs
-
-
-def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = None):
+def main(
+    config_path: str,
+    layer: str,
+    env: str = "dev",
+    user_prefix: str = None,
+    spark: SparkSession = None,
+):
     """
     Main entry point for pipeline execution
 
@@ -145,30 +44,47 @@ def main(config_path: str, layer: str, env: str = "dev", spark: SparkSession = N
         config_path: Path to unified tables.yml configuration file
         layer: 'bronze' or 'silver' - determines which layer to execute
         env: Environment name (dev, stg, prod) for variable substitution
+        user_prefix: Optional user prefix for local deployments (email from workspace.current_user.userName).
+                    When provided, firstname is extracted and prefixed to table and schema names.
         spark: SparkSession instance
     """
     logger.info("Loading config from %s", config_path)
     logger.info("Layer: %s", layer)
     logger.info("Environment: %s", env)
-    config = load_yaml_config(config_path, env)
+    logger.info("User prefix: %s", user_prefix)
 
-    logger.info("Creating table configurations...")
-    table_configs = create_table_configs(config, layer)
-    logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
+    # Load YAML to get table list
+    loader = ConfigLoader()
+    config = loader.load_and_substitute(config_path, {"env": env})
+    tables = config.get("tables", [])
 
-    # Execute each table pipeline
-    for idx, table_config in enumerate(table_configs):
-        table_name = table_config.get("table", "unknown")
+    logger.info("Found %d tables to process for %s layer", len(tables), layer)
+
+    # Execute each table pipeline using PipelineConfig.from_unified_yaml()
+    for idx, table_def in enumerate(tables):
+        table_name = table_def["table"]
         logger.info(
             "\n=== Processing %s table %d/%d: %s ===",
             layer,
             idx + 1,
-            len(table_configs),
+            len(tables),
             table_name,
         )
-        logger.info("Table config primary_keys: %s", table_config.get("primary_keys"))
-        logger.info("Table config identity: %s", table_config.get("identity"))
-        coordinator = StreamingPipelineCoordinator(config=table_config, spark=spark)
+
+        # Build PipelineConfig directly from unified YAML
+        pipeline_config = PipelineConfig.from_unified_yaml(
+            yaml_path=config_path,
+            table_name=table_name,
+            layer=layer,
+            env=env,
+            user_prefix=user_prefix,
+            spark=spark,
+        )
+
+        logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)
+
+        # Run pipeline with PipelineConfig object (coordinator now accepts it directly)
+        coordinator = StreamingPipelineCoordinator(config=pipeline_config, spark=spark)
         coordinator.run()
 
 
@@ -184,10 +100,17 @@ if __name__ == "__main__":
 
         spark = SparkSession.builder.getOrCreate()
 
-    # Get config path, layer, and environment from Spark config (set by DAB)
+    # Get configuration from Spark conf (set by DAB in bronze_pipeline.yml and silver_pipeline.yml)
     config_path = spark.conf.get("config_path")
-    layer = spark.conf.get("layer", "bronze")  # Default to bronze if not specified
-    env = spark.conf.get("env", "dev")  # Default to dev if not specified
+    layer = spark.conf.get("layer", "bronze")
+    env = spark.conf.get("env", "dev")
+
+    # For local deployments: user_prefix is set to workspace.current_user.userName (email format)
+    # For non-local deployments: user_prefix defaults to null (from databricks.yml)
+    user_prefix = spark.conf.get("user_prefix", None)
+    if user_prefix and "@" in user_prefix:
+        # Keep only the part before @ (e.g., "surya.test@v4c.ai" -> "surya.test")
+        user_prefix = user_prefix.split("@")[0]
 
     if not config_path:
         raise RuntimeError(
@@ -197,4 +120,8 @@ if __name__ == "__main__":
     logger.info("Using config path: %s", config_path)
     logger.info("Using layer: %s", layer)
     logger.info("Using environment: %s", env)
-    main(config_path, layer, env, spark)
+    logger.info(
+        "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
+        user_prefix,
+    )
+    main(config_path, layer, env, user_prefix, spark)
