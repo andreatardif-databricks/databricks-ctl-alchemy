@@ -323,6 +323,236 @@ def main(config_path, layer, env, user_prefix, spark):
 
 ---
 
+## CI/CD Workflow
+
+### Overview
+
+The Alchemy pipeline framework uses **Databricks Asset Bundles (DAB)** deployed via GitHub Actions. The CI/CD workflow follows these stages:
+
+1. **Build & Publish Wheels** → 2. **Run Tests** → 3. **Deploy to Databricks**
+
+### Deployment Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      GitHub Actions Trigger                      │
+│              (Push to dev/stg/prod or Manual)                   │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │
+                       ↓
+┌──────────────────────────────────────────────────────────────────┐
+│                  Stage 1: Publish Wheels                         │
+│                                                                   │
+│  1. publish-public-wheels (dependencies)                         │
+│     └─> Upload to Unity Catalog Volume:                          │
+│         /Volumes/ctl_${env}_silver/chimeradb/external_libraries/ │
+│                                                                   │
+│  2. publish-private-wheel (alchemy package)                      │
+│     └─> Build wheel with: uv build --wheel                       │
+│     └─> Upload to Unity Catalog Volume                           │
+└──────────────────────┬───────────────────────────────────────────┘
+                       │
+                       ↓
+┌──────────────────────────────────────────────────────────────────┐
+│                  Stage 2: Run Tests                              │
+│                                                                   │
+│  - Unit tests with pytest                                        │
+│  - Tests run in 2-3 minutes                                      │
+│  - Uses local PySpark (not remote Databricks Connect)            │
+└──────────────────────┬───────────────────────────────────────────┘
+                       │
+                       ↓
+┌──────────────────────────────────────────────────────────────────┐
+│                  Stage 3: Deploy Bundle                          │
+│                                                                   │
+│  1. Get Databricks credentials from AWS Secrets Manager          │
+│  2. Build wheel: uv build --wheel                                │
+│  3. Sync source files to workspace:                              │
+│     /Workspace/Shared/.bundle/alchemy/${target}/files/           │
+│  4. Deploy with: databricks bundle deploy -t ${target}           │
+│     - Creates/updates DLT pipelines                              │
+│     - Sets permissions for service principals                    │
+│     - Deploys wheel to Unity Catalog Volume                      │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### Environment Configuration
+
+The project uses environment-specific YAML files for configuration:
+
+| Environment | Target | Deployment Path | Permissions |
+|-------------|--------|-----------------|-------------|
+| **dev** | `dev` | `/Workspace/Shared/.bundle/alchemy/dev/files` | deploy_sp, run_as_sp, admin_group |
+| **dev_local** | `dev_local` | `/Workspace/Users/${user}/.bundle/alchemy/dev/files` | run_as_sp, admin_group |
+| **stg** | `stg` | `/Workspace/Shared/.bundle/alchemy/stg/files` | run_as_sp, admin_group |
+| **prod** | `prod` | `/Workspace/Shared/.bundle/alchemy/prod/files` | admin_user |
+| **external_contractors_v4c** | `external_contractors_v4c` | `/Workspace/Shared/.bundle/alchemy/external_contractors_v4c/files` | deploy_sp, run_as_sp, admin groups |
+
+### Key Configuration Files
+
+#### databricks.yml
+Root bundle configuration that defines:
+- Global variables (bundle_env, serverless, user_prefix, identity variables)
+- Artifact build process: `uv build --wheel`
+- Source sync paths: `src/pipeline_framework`
+- Includes for pipelines and environments
+
+#### environments/*.yml
+Environment-specific configurations:
+- **dev.yml**: GitHub Actions deployment to ctl-dev workspace
+- **dev_local.yml**: Local development with user-prefixed tables
+- **stg.yml**: Staging environment
+- **prod.yml**: Production environment
+- **external_contractors_v4c.yml**: External contractors workspace
+
+Each environment file defines:
+```yaml
+variables:
+  bundle_env: dev
+  bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
+  serverless: false
+  admin_group: databricks-ctl-dev-us-east-1-data-eng
+  deploy_sp: b65862f3-146a-4247-80ba-ba2d4f14d5ee
+  run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+
+run_as:
+  service_principal_name: ${var.run_as_sp}
+
+permissions:
+  - service_principal_name: ${var.deploy_sp}
+    level: CAN_MANAGE
+```
+
+### Deployment Workflow Details
+
+#### GitHub Actions Workflow (.github/workflows/ctl-dev-deploy.yml)
+
+```yaml
+on:
+  push:
+    branches:
+      - dev                      # Auto-deploy when code is pushed to dev
+  pull_request:
+    branches:
+      - dev                      # Validate for PRs to dev
+  workflow_dispatch:             # Allow manual deployment
+
+jobs:
+  publish-public-wheels:         # Upload dependencies
+  publish-private-wheel:         # Build and upload alchemy wheel
+  test:                          # Run pytest suite
+  deploy-dev:                    # Deploy to Databricks
+```
+
+#### Deployment Command
+
+```bash
+databricks bundle deploy -t dev --force --auto-approve
+```
+
+This command:
+1. Validates bundle configuration
+2. Builds Python wheel with `uv build --wheel`
+3. Syncs source files from `src/pipeline_framework` to workspace
+4. Uploads wheel to `/Volumes/ctl_${env}_silver/chimeradb/external_libraries/`
+5. Creates/updates DLT pipelines with proper permissions
+6. Acquires deployment lock at `/Workspace/Shared/.bundle/alchemy/dev/state/deploy.lock`
+
+### Authentication
+
+**GitHub Actions** uses:
+- OIDC authentication with AWS
+- Service principal credentials from AWS Secrets Manager
+- Secret name format: `${environment}-${region}/${environment}-${region}-github-actions/credentials`
+
+**Service Principals:**
+- `deploy_sp`: Manages bundle deployment, has CAN_MANAGE on pipelines
+- `run_as_sp`: Executes DLT pipelines
+
+### Common Deployment Issues & Solutions
+
+#### Issue: "Failed to acquire deployment lock"
+**Error:** `access denied: /Workspace/.bundle/alchemy/dev/state/deploy.lock`
+
+**Solution:** Use `/Workspace/Shared/.bundle/` instead of `/Workspace/.bundle/`
+- GitHub Actions SP needs permissions to create state files
+- Update `bundle_source_path` in environment YAML files
+
+#### Issue: "Only admins can change pipeline owners"
+**Root Cause:** Pipeline exists with different owner, service principal can't change ownership
+
+**Solutions:**
+1. Delete and recreate: `databricks bundle destroy -t dev --auto-approve`
+2. Ensure consistent ownership (all GitHub Actions deployments use same SP)
+3. Don't mix local and GitHub Actions deployments to same environment
+
+#### Issue: "File pipeline_entry.py was not found"
+**Root Cause:** Source files not synced to workspace
+
+**Solution:** Add sync configuration in databricks.yml:
+```yaml
+sync:
+  paths:
+    - src/pipeline_framework
+```
+
+#### Issue: "unknown field: _identities"
+**Root Cause:** YAML anchors not supported in Databricks bundle configuration
+
+**Solution:** Use Databricks variables instead:
+```yaml
+# ❌ Bad: YAML anchors
+_identities:
+  admin_group: &admin_group databricks-ctl-dev-us-east-1-data-eng
+
+# ✅ Good: Databricks variables
+variables:
+  admin_group: databricks-ctl-dev-us-east-1-data-eng
+
+permissions:
+  - group_name: ${var.admin_group}
+    level: CAN_MANAGE
+```
+
+### Local vs GitHub Actions Deployment
+
+| Aspect | Local Development | GitHub Actions |
+|--------|-------------------|----------------|
+| **Target** | `dev_local` | `dev` |
+| **Path** | `/Workspace/Users/${user}/.bundle/` | `/Workspace/Shared/.bundle/` |
+| **Ownership** | User email | Service principal |
+| **Serverless** | true | false |
+| **User Prefix** | ${workspace.current_user.userName} | "" (none) |
+| **Authentication** | Databricks profile/token | AWS Secrets Manager |
+| **Trigger** | `databricks bundle deploy -t dev_local` | Push to branch or manual |
+
+### Manual Deployment Commands
+
+```bash
+# Deploy to local development
+databricks bundle deploy -t dev_local
+
+# Deploy to shared dev (requires permissions)
+databricks bundle deploy -t dev
+
+# Destroy deployment (delete pipelines)
+databricks bundle destroy -t dev_local --auto-approve
+
+# Validate configuration
+databricks bundle validate -t dev
+
+# View deployed resources
+databricks bundle resources -t dev
+```
+
+### Monitoring Deployments
+
+- **GitHub Actions**: Check workflow runs at https://github.com/CrisisTextLine/alchemy/actions
+- **Datadog**: Deployment events tracked via DORA metrics
+- **Databricks UI**: View pipelines at workspace → Data Engineering → Delta Live Tables
+
+---
+
 ## Testing Your Changes
 
 ### Unit Tests
