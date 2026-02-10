@@ -18,9 +18,14 @@ from pyspark.sql import DataFrame
 from pyspark.sql.functions import pandas_udf
 from transformer.base_transformer import BaseTransformer
 
-src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
-if src_path not in sys.path:
-    sys.path.insert(0, src_path)
+# Handle __file__ potentially not being defined in DLT/notebook context
+try:
+    src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+    if src_path not in sys.path:
+        sys.path.insert(0, src_path)
+except NameError:
+    # __file__ not defined, imports will work via installed wheel package
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -87,11 +92,15 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
             import os
             import sys
 
-            src_path = os.path.abspath(
-                os.path.join(os.path.dirname(__file__), "../../..")
-            )
-            if src_path not in sys.path:
-                sys.path.insert(0, src_path)
+            try:
+                src_path = os.path.abspath(
+                    os.path.join(os.path.dirname(__file__), "../../..")
+                )
+                if src_path not in sys.path:
+                    sys.path.insert(0, src_path)
+            except NameError:
+                # __file__ not defined in DLT context, imports work via wheel
+                pass
 
             from utils.scrubber.privateai_rest_api_scrubber import (
                 BatchScrubberPrivateAIRESTAPI,

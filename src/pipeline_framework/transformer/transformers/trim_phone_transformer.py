@@ -10,9 +10,14 @@ from phonenumbers import geocoder  # type: ignore
 from pyspark.sql.types import StringType
 from transformer.base_transformer import BaseTransformer
 
-src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
-if src_path not in sys.path:
-    sys.path.insert(0, src_path)
+# Handle __file__ potentially not being defined in DLT/notebook context
+try:
+    src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+    if src_path not in sys.path:
+        sys.path.insert(0, src_path)
+except NameError:
+    # __file__ not defined, imports will work via installed wheel package
+    pass
 
 from utils.exception_handler import append_errors, ensure_error_column  # noqa: E402
 
@@ -69,20 +74,28 @@ class TrimPhoneTransformer(BaseTransformer):
         per-column UDF for 'geocode' mode so it can close over
         pattern/region/locale from configuration.
         """
-        worker_src_path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "../../..")
-        )
-        if worker_src_path not in sys.path:
-            sys.path.insert(0, worker_src_path)
-        from utils.exception_handler import result_struct
-
-        # geocode UDF
-        def geocode_phone(value: str):
+        try:
             worker_src_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), "../../..")
             )
             if worker_src_path not in sys.path:
                 sys.path.insert(0, worker_src_path)
+        except NameError:
+            # __file__ not defined in DLT context, imports work via wheel
+            pass
+        from utils.exception_handler import result_struct
+
+        # geocode UDF
+        def geocode_phone(value: str):
+            try:
+                worker_src_path = os.path.abspath(
+                    os.path.join(os.path.dirname(__file__), "../../..")
+                )
+                if worker_src_path not in sys.path:
+                    sys.path.insert(0, worker_src_path)
+            except NameError:
+                # __file__ not defined in DLT context, imports work via wheel
+                pass
 
             from utils.exception_handler import build_error_dict
 

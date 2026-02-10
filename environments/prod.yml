@@ -8,26 +8,24 @@ targets:
     
     variables:
       bundle_env: prod    # This is actually used as the target for deployment
-      bundle_source_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}/files
+      bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for production environment
-    
-    # =========================================================================
-    # Identity Definitions (define once, reference everywhere with *alias)
-    # Not processed by Databricks - only used for YAML anchor definitions
-    # =========================================================================
-    _identities:
-      admin_user: &admin_user aschnorr@crisistextline.org
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_user: aschnorr@crisistextline.org
     
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
           permissions:
-            - user_name: *admin_user
+            - user_name: ${var.admin_user}
               level: CAN_MANAGE
         chimeradb_silver_dlt_pipeline:
           permissions:
-            - user_name: *admin_user
+            - user_name: ${var.admin_user}
               level: CAN_MANAGE
     
     git:

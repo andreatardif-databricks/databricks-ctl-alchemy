@@ -11,36 +11,38 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared development environment
-    
-    # =========================================================================
-    # Identity Definitions (define once, reference everywhere with *alias)
-    # Not processed by Databricks - only used for YAML anchor definitions
-    # =========================================================================
-    _identities:
-      admin_group: &admin_group databricks-ctl-dev-us-east-1-data-eng
-      deploy_sp: &deploy_sp b65862f3-146a-4247-80ba-ba2d4f14d5ee
-      run_as_sp: &run_as_sp 97658637-38e6-4dd8-a891-af56d1c3c91c
-    
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_group: databricks-ctl-dev-us-east-1-data-eng
+      deploy_sp: b65862f3-146a-4247-80ba-ba2d4f14d5ee  # Same as github_actions_sp
+      run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+
     run_as:
-      service_principal_name: *run_as_sp
+      service_principal_name: ${var.run_as_sp}
+
+    permissions:
+      - service_principal_name: ${var.deploy_sp}
+        level: CAN_MANAGE
     
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
           permissions:
-            - group_name: *admin_group
+            - group_name: ${var.admin_group}
               level: CAN_MANAGE
-            - service_principal_name: *deploy_sp
+            - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: *run_as_sp
+            - service_principal_name: ${var.run_as_sp}
               level: CAN_MANAGE
         chimeradb_silver_dlt_pipeline:
           permissions:
-            - group_name: *admin_group
+            - group_name: ${var.admin_group}
               level: CAN_MANAGE
-            - service_principal_name: *deploy_sp
+            - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: *run_as_sp
+            - service_principal_name: ${var.run_as_sp}
               level: CAN_MANAGE
     
     presets:
