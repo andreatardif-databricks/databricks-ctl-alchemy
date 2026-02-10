@@ -10,41 +10,39 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared external contractors environment
-    
-    # =========================================================================
-    # Identity Definitions (define once, reference everywhere with *alias)
-    # Not processed by Databricks - only used for YAML anchor definitions
-    # =========================================================================
-    _identities:
-      admin_group_v4c: &admin_group_v4c databricks-ctl-external-contractors-us-east-1-v4c
-      admin_group_data_eng: &admin_group_data_eng databricks-ctl-external-contractors-us-east-1-data-eng
-      deploy_sp: &deploy_sp 407850fe-3c66-4a50-9cee-eb87842d4cc1
-      run_as_sp: &run_as_sp 492e838a-370b-475f-938a-a177eb6cdd9f
-    
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_group_v4c: databricks-ctl-external-contractors-us-east-1-v4c
+      admin_group_data_eng: databricks-ctl-external-contractors-us-east-1-data-eng
+      deploy_sp: 407850fe-3c66-4a50-9cee-eb87842d4cc1
+      run_as_sp: 492e838a-370b-475f-938a-a177eb6cdd9f
+
     run_as:
-      service_principal_name: *run_as_sp
+      service_principal_name: ${var.run_as_sp}
     
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
           permissions:
-            - group_name: *admin_group_v4c
+            - group_name: ${var.admin_group_v4c}
               level: CAN_MANAGE
-            - group_name: *admin_group_data_eng
+            - group_name: ${var.admin_group_data_eng}
               level: CAN_MANAGE
-            - service_principal_name: *deploy_sp
+            - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: *run_as_sp
+            - service_principal_name: ${var.run_as_sp}
               level: CAN_MANAGE
         chimeradb_silver_dlt_pipeline:
           permissions:
-            - group_name: *admin_group_v4c
+            - group_name: ${var.admin_group_v4c}
               level: CAN_MANAGE
-            - group_name: *admin_group_data_eng
+            - group_name: ${var.admin_group_data_eng}
               level: CAN_MANAGE
-            - service_principal_name: *deploy_sp
+            - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: *run_as_sp
+            - service_principal_name: ${var.run_as_sp}
               level: CAN_MANAGE
     
     presets:

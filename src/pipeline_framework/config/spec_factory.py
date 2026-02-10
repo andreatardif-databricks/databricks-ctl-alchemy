@@ -3,8 +3,14 @@ Spec factory - creates source-specific configuration specs
 Routes to appropriate spec builder based on reader type
 """
 
-from config.specs.json_spec import JSONSpec
-from config.specs.kafka_spec import KafkaSpec
+try:
+    # When imported from within pipeline_framework
+    from config.specs.json_spec import JSONSpec
+    from config.specs.kafka_spec import KafkaSpec
+except ImportError:
+    # When imported as a package
+    from .specs.json_spec import JSONSpec
+    from .specs.kafka_spec import KafkaSpec
 
 # Type alias for all possible specs
 SourceSpec = JSONSpec | KafkaSpec
