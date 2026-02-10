@@ -54,6 +54,10 @@ variables:
   run_as_sp:
     description: "Service principal to run pipelines as"
     default: ""
+  
+  dashboard_warehouse_id:
+    description: "Target warehouse for dashboard permissions"
+    default: "c3e95da9d3a5fac5"
 
 # =============================================================================
 # BUILD ARTIFACTS
@@ -79,3 +83,10 @@ include:
 
   # Environment-specific configurations (dev, stg, prod, etc.)
   - environments/*.yml
+
+resources:
+  dashboards:
+    finops_dashboard:
+      display_name: "FinOps Dashboard with Alerting Automated"
+      file_path: src/FinOps_Dashboard_with_Alerting.lvdash.json
+      warehouse_id: ${var.dashboard_warehouse_id}
