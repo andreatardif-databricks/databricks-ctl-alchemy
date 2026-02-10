@@ -7,7 +7,7 @@ targets:
     
     variables:
       bundle_env: stg  # This is actually used as the target for deployment
-      bundle_source_path: /Workspace/.bundle/${bundle.name}/${bundle.target}
+      bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment
 
