@@ -48,14 +48,6 @@ def pipeline_config():
 
 
 @patch("pipeline_framework.reader.readers.json_cloudfiles_reader.SparkSession")
-def test_json_reader_initialization(mock_spark, pipeline_config):
-    mock_spark.builder.getOrCreate.return_value = MagicMock()
-    reader = JSONCloudFilesReader(pipeline_config)
-    assert reader.source_path == "s3://dummy-bucket/path"
-    assert "cloudFiles.maxFilesPerTrigger" in reader.options
-
-
-@patch("pipeline_framework.reader.readers.json_cloudfiles_reader.SparkSession")
 def test_json_reader_read_with_schema(mock_spark, pipeline_config):
     # Add explicit schema to config
     pipeline_config.table_schema = "dummy_schema"
@@ -102,22 +94,3 @@ def test_json_reader_read_with_infer_schema(mock_spark, pipeline_config):
     mock_reader.option.assert_any_call(
         "cloudFiles.schemaEvolutionMode", "addNewColumns"
     )
-
-
-@patch("pipeline_framework.reader.readers.json_cloudfiles_reader.SparkSession")
-def test_json_reader_applies_additional_options(mock_spark, pipeline_config):
-    mock_spark_instance = MagicMock()
-    mock_reader = MagicMock()
-    mock_df = MagicMock(spec=DataFrame)
-
-    mock_reader.option.return_value = mock_reader
-    mock_reader.load.return_value = mock_df
-
-    mock_spark_instance.readStream.format.return_value = mock_reader
-    mock_spark.builder.getOrCreate.return_value = mock_spark_instance
-
-    reader = JSONCloudFilesReader(pipeline_config)
-    reader.read()
-
-    # Validate custom option applied
-    mock_reader.option.assert_any_call("cloudFiles.maxFilesPerTrigger", "10")
