@@ -20,7 +20,7 @@ targets:
       run_as_sp: 492e838a-370b-475f-938a-a177eb6cdd9f
 
     run_as:
-      service_principal_name: ${var.run_as_sp}
+      service_principal_name: ${var.deploy_sp}
     
     resources:
       pipelines:
