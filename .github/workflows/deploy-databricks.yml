@@ -254,10 +254,10 @@ jobs:
           client_id="$SF_CLIENT_ID_INPUT"
           domain="$SF_DOMAIN_INPUT"
 
-          payload=$(jq -n --arg name "salesforce_connection" --arg type "salesforce" --arg connection_type "salesforce" \
+          payload=$(jq -n --arg name "salesforce_connection" --arg connection_type "salesforce" \
             --arg username "$username" --arg password "$password" --arg domain "$domain" \
             --arg consumer_key "$consumer_key" --arg consumer_secret "$consumer_secret" --arg client_id "$client_id" \
-            '{name:$name, type:$type, connection_type:$connection_type, options:{username:$username, password:$password, domain:$domain, consumer_key:$consumer_key, consumer_secret:$consumer_secret, client_id:$client_id}}')
+            '{name:$name, connection_type:$connection_type, options:{username:$username, password:$password, domain:$domain, consumer_key:$consumer_key, consumer_secret:$consumer_secret, client_id:$client_id}}')
           echo "$payload" > /tmp/sf-conn.json
 
           # Try create, fall back to update if already exists
