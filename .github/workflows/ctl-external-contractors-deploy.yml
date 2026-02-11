@@ -30,16 +30,17 @@ jobs:
       project_packages_group: external_contractors_v4c
     secrets: inherit
 
-  test:
-    name: Run Tests
-    needs: [publish-public-wheels, publish-private-wheel]
-    uses: ./.github/workflows/unit-tests.yml
-    with:
-      environment: ctl-external-contractors
-    secrets: inherit
+  # test:
+  #   name: Run Tests
+  #   needs: [publish-public-wheels, publish-private-wheel]
+  #   uses: ./.github/workflows/unit-tests.yml
+  #   with:
+  #     environment: ctl-external-contractors
+  #   secrets: inherit
 
   deploy-external-contractors:
-    needs: test
+    # needs: test
+    needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-external-contractors

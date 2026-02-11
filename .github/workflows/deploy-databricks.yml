@@ -260,10 +260,10 @@ jobs:
           echo "$payload" > /tmp/sf-conn.json
 
           # Try create, fall back to update if already exists
-          if databricks unity-catalog connections create --json "$(cat /tmp/sf-conn.json)"; then
+          if databricks connections create --json "$(cat /tmp/sf-conn.json)"; then
             echo "Created Salesforce connection"
           else
-            databricks unity-catalog connections update --name salesforce_connection --json "$(cat /tmp/sf-conn.json)" || true
+            databricks connections update --name salesforce_connection --json "$(cat /tmp/sf-conn.json)" || true
             echo "Updated Salesforce connection (if it existed)"
           fi
 
