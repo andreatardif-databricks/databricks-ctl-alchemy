@@ -255,15 +255,15 @@ jobs:
           domain="$SF_DOMAIN_INPUT"
 
           payload=$(jq -n --arg name "salesforce_connection" --arg type "salesforce" \
-            --arg username "$username" --arg password "$password" --arg security_token "$security_token" --arg domain "$domain" \
-            '{name:$name, type:$type, properties:{username:$username, password:$password, security_token:$security_token, domain:$domain}}')
+            --arg username "$username" --arg password "$password" --arg domain "$domain" \
+            '{name:$name, type:$type, options:{username:$username, password:$password, domain:$domain}}')
           echo "$payload" > /tmp/sf-conn.json
 
           # Try create, fall back to update if already exists
           if databricks connections create --json "$(cat /tmp/sf-conn.json)"; then
             echo "Created Salesforce connection"
           else
-            databricks connections update --name salesforce_connection --json "$(cat /tmp/sf-conn.json)" || true
+            databricks connections update salesforce_connection --json "$(cat /tmp/sf-conn.json)" || true
             echo "Updated Salesforce connection (if it existed)"
           fi
 
