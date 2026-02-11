@@ -261,13 +261,15 @@ jobs:
           echo "$payload" > /tmp/sf-conn.json
 
 
+          databricks api post /api/2.1/unity-catalog/connections --json @/tmp/sf-conn.json
+          
           # Try create, fall back to update if already exists
-          if databricks connections create --json @/tmp/sf-conn.json; then
-            echo "Created Salesforce connection"
-          else
-            databricks connections update salesforce_connection --json @/tmp/sf-conn.json || true
-            echo "Updated Salesforce connection (if it existed)"
-          fi
+          # if databricks connections create --json @/tmp/sf-conn.json; then
+          #   echo "Created Salesforce connection"
+          # else
+          #   databricks connections update salesforce_connection --json @/tmp/sf-conn.json || true
+          #   echo "Updated Salesforce connection (if it existed)"
+          # fi
 
       - name: Deploy Databricks bundle
         env:
