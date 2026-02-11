@@ -6,7 +6,6 @@ Unit tests for TypeCastTransformer
 import os
 import sys
 
-import pytest
 from pyspark.sql import SparkSession
 
 # Add pipeline_framework to path for imports
@@ -46,15 +45,15 @@ def test_type_cast_casts_specified_columns(spark: SparkSession):
     result = transformer._transform(input_df)
 
     # Verify types changed
-    assert (
-        result.schema["age"].dataType.typeName() == "integer"
-    ), "age should be cast to integer"
-    assert (
-        result.schema["enqueue_time"].dataType.typeName() == "timestamp"
-    ), "enqueue_time should be cast to timestamp"
-    assert (
-        result.schema["score"].dataType.typeName() == "double"
-    ), "score should be cast to double"
+    assert result.schema["age"].dataType.typeName() == "integer", (
+        "age should be cast to integer"
+    )
+    assert result.schema["enqueue_time"].dataType.typeName() == "timestamp", (
+        "enqueue_time should be cast to timestamp"
+    )
+    assert result.schema["score"].dataType.typeName() == "double", (
+        "score should be cast to double"
+    )
 
     # Verify values preserved
     row = result.first()
@@ -128,12 +127,10 @@ def test_type_cast_skips_missing_columns(spark: SparkSession):
     result = transformer._transform(input_df)
 
     # Should succeed without error
-    assert (
-        result.schema["age"].dataType.typeName() == "integer"
-    ), "age should be cast"
-    assert (
-        result.schema["score"].dataType.typeName() == "double"
-    ), "score should be cast"
+    assert result.schema["age"].dataType.typeName() == "integer", "age should be cast"
+    assert result.schema["score"].dataType.typeName() == "double", (
+        "score should be cast"
+    )
     # nonexistent_column should not cause error
 
 
@@ -155,18 +152,17 @@ def test_type_cast_empty_config_returns_unchanged(spark: SparkSession):
 
     # Schema should be unchanged
     assert result.schema == input_df.schema, "Schema should be unchanged"
-    assert (
-        result.schema["age"].dataType.simpleString() == "string"
-    ), "age should remain string"
+    assert result.schema["age"].dataType.simpleString() == "string", (
+        "age should remain string"
+    )
 
 
-def test_type_cast_decimal_to_int_precision_loss(spark: SparkSession):
+def test_type_cast_decimal_string_to_int_returns_null(spark: SparkSession):
     """
-    Test behavior when casting loses precision.
+    Test that decimal strings cast to int return null (not silently truncated).
 
-    Example: 123.99 → int = 123 (lost 0.99)
-
-    This test documents expected behavior for data quality monitoring.
+    With try_cast, "123.99" is not a valid integer literal and returns null.
+    This is the safe behavior: no silent precision loss in the pipeline.
     """
     from types import SimpleNamespace
 
@@ -183,9 +179,10 @@ def test_type_cast_decimal_to_int_precision_loss(spark: SparkSession):
 
     result = transformer._transform(input_df)
 
-    # Document precision loss behavior
     values = [row.value for row in result.collect()]
-    assert values == [123, 456], "Decimal part should be truncated"
+    assert values == [None, None], (
+        "Decimal strings are not valid int literals and should return null"
+    )
 
 
 def test_type_cast_handles_multiple_date_formats(spark: SparkSession):
@@ -253,9 +250,9 @@ def test_type_cast_handles_empty_dataframe(spark: SparkSession):
     result = transformer._transform(empty_df)
 
     assert result.count() == 0, "Result should still be empty"
-    assert (
-        result.schema["age"].dataType.typeName() == "integer"
-    ), "Type should be cast even on empty DF"
+    assert result.schema["age"].dataType.typeName() == "integer", (
+        "Type should be cast even on empty DF"
+    )
 
 
 def test_type_cast_preserves_other_columns(spark: SparkSession):
@@ -278,12 +275,10 @@ def test_type_cast_preserves_other_columns(spark: SparkSession):
     result = transformer._transform(input_df)
 
     # Only age should be cast
-    assert (
-        result.schema["age"].dataType.typeName() == "integer"
-    ), "age should be cast"
-    assert (
-        result.schema["name"].dataType.simpleString() == "string"
-    ), "name should remain string"
-    assert (
-        result.schema["role"].dataType.simpleString() == "string"
-    ), "role should remain string"
+    assert result.schema["age"].dataType.typeName() == "integer", "age should be cast"
+    assert result.schema["name"].dataType.simpleString() == "string", (
+        "name should remain string"
+    )
+    assert result.schema["role"].dataType.simpleString() == "string", (
+        "role should remain string"
+    )
