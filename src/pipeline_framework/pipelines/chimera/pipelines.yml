@@ -57,8 +57,8 @@ resources:
         layer: silver
     pipeline_sfdc:
       name: salesforce_pipeline
-      catalog: ${var.dest_catalog}
-      schema: ${var.dest_schema}
+      catalog: ctl_external_contractors_v4c_bronze
+      schema: bronze_data
       ingestion_definition:
         connection_name: salesforce_connection
         objects:
