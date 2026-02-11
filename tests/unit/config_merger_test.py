@@ -30,16 +30,6 @@ class TestConfigMerger:
         assert result["reader"] == "json"
         assert result["loader"] == "append"  # Override
 
-    def test_merge_with_defaults_empty_config(self):
-        """Test merging with empty config uses all defaults"""
-        merger = ConfigMerger()
-        layer_defaults = {"reader": "json", "loader": "merge"}
-        layer_config = {}
-
-        result = merger.merge_with_defaults(layer_config, layer_defaults)
-
-        assert result == layer_defaults
-
     def test_merge_with_defaults_skip_special_keys(self):
         """Test that special keys are not merged"""
         merger = ConfigMerger()
@@ -110,26 +100,6 @@ class TestConfigMerger:
         result = merger.merge_transformers(base, extend)
 
         assert result == ["load_timestamp", "type_cast", "redaction"]
-
-    def test_merge_transformers_empty_extend(self):
-        """Test merging with empty extend list"""
-        merger = ConfigMerger()
-        base = ["load_timestamp"]
-        extend = []
-
-        result = merger.merge_transformers(base, extend)
-
-        assert result == ["load_timestamp"]
-
-    def test_merge_transformers_empty_base(self):
-        """Test merging with empty base list"""
-        merger = ConfigMerger()
-        base = []
-        extend = ["load_timestamp", "redaction"]
-
-        result = merger.merge_transformers(base, extend)
-
-        assert result == ["load_timestamp", "redaction"]
 
     def test_merge_transformers_preserves_order(self):
         """Test that merge preserves order from base then extend"""

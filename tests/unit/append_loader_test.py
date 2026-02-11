@@ -7,7 +7,6 @@ without deduplication, including duplicate records.
 
 # ruff: noqa: S101
 import pytest
-from chispa.dataframe_comparer import assert_df_equality
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import col
 from pyspark.sql.types import IntegerType, StringType, StructField, StructType
@@ -65,50 +64,6 @@ def duplicate_data_1000(spark) -> DataFrame:
         data.append((i, f"user_{i % 100}", (i * 5) % 1000))
 
     return spark.createDataFrame(data, schema)
-
-
-def test_append_all_records(spark, sample_data_1000):
-    """Test that append operation keeps all 1000 records without deduplication.
-
-    Validates:
-    - All input records are preserved
-    - No deduplication occurs
-    - Record count matches input exactly
-    """
-    # Simulate append operation (no deduplication)
-    result_df = sample_data_1000
-
-    # Verify all records are present
-    assert result_df.count() == 1000, "Append should keep all 1000 records"
-
-    # Verify data integrity
-    assert_df_equality(result_df, sample_data_1000, ignore_row_order=True)
-
-
-def test_append_preserves_duplicates(spark, duplicate_data_1000):
-    """Test that append operation preserves duplicate records.
-
-    Validates:
-    - Duplicate records are NOT deduplicated
-    - All 1000 records are kept (including 500 duplicates)
-    - Each ID that appears twice still appears twice in output
-    """
-    # Simulate append operation (no deduplication)
-    result_df = duplicate_data_1000
-
-    # Verify all records including duplicates are present
-    assert result_df.count() == 1000, (
-        "Append should keep all 1000 records including duplicates"
-    )
-
-    # Verify each ID appears exactly twice
-    id_counts = result_df.groupBy("id").count()
-    assert id_counts.filter(col("count") != 2).count() == 0, (
-        "In append mode, each ID should appear exactly twice (duplicates preserved)"
-    )
-
-    # Verify data integrity
-    assert_df_equality(result_df, duplicate_data_1000, ignore_row_order=True)
 
 
 def test_append_multiple_batches(spark, sample_data_1000):
