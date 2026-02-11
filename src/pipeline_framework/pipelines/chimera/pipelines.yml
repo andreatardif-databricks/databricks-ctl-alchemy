@@ -55,3 +55,19 @@ resources:
       configuration:
         <<: *base_configuration
         layer: silver
+    pipeline_sfdc:
+      name: salesforce_pipeline
+      catalog: ${var.dest_catalog}
+      schema: ${var.dest_schema}
+      ingestion_definition:
+        connection_name: salesforce_connection
+        objects:
+          # An array of objects to ingest from Salesforce. This example
+          # ingests the AccountShare and AccountPartner objects.
+          - table:
+              source_schema: objects
+              source_table: account
+              destination_catalog: ctl_external_contractors_v4c_bronze
+              destination_schema: bronze_data
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
