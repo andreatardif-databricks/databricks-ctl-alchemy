@@ -1,6 +1,7 @@
 targets:
   external_contractors_v4c:
     mode: production
+    default: true
     workspace:
       host: https://dbc-54cc3f2b-a776.cloud.databricks.com
       root_path: ${var.bundle_source_path}
