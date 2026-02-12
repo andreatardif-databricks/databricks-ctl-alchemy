@@ -259,12 +259,14 @@ jobs:
             --arg consumer_key "$consumer_key" --arg consumer_secret "$consumer_secret" --arg client_id "$client_id" \
             '{connection_type:$connection_type, name:$name, options:{user:$username, password:$password, domain:$domain, consumer_key:$consumer_key, client_secret:$consumer_secret, client_id:$client_id}}')
           echo "$payload" > /tmp/sf-conn.json
+          echo "----- /tmp/sf-conn.json (payload) -----"
+          cat /tmp/sf-conn.json
 
-          curl -sS -X POST "${DATABRICKS_HOST}/api/2.1/unity-catalog/connections" \
-          -H "Authorization: Bearer ${DATABRICKS_TOKEN}" \
-          -H "Content-Type: application/json" \
-          --data-binary @/tmp/sf-conn.json | jq .
-          
+          # Send payload inline to databricks CLI (no file-read)
+          databricks api post /api/2.1/unity-catalog/connections --json "$payload" || {
+            echo "databricks api post failed; showing payload for debugging:"; echo "$payload"; exit 1
+          }
+
           # databricks api post /api/2.1/unity-catalog/connections --json @/tmp/sf-conn.json
           
           # Try create, fall back to update if already exists
