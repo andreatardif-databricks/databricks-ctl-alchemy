@@ -257,7 +257,7 @@ jobs:
           payload=$(jq -n --arg name "salesforce_connection" --arg connection_type "SALESFORCE" \
             --arg username "$username" --arg password "$password" --arg domain "$domain" \
             --arg consumer_key "$consumer_key" --arg consumer_secret "$consumer_secret" --arg client_id "$client_id" \
-            '{connection_type:$connection_type, name:$name, options:{user:$username, password:$password, domain:$domain, consumer_key:$consumer_key, client_secret:$consumer_secret, client_id:$client_id}}')
+            '{connection_type:$connection_type, name:$name, options:{domain:$domain, client_secret:$consumer_secret, client_id:$client_id}}')
           echo "$payload" > /tmp/sf-conn.json
           echo "----- /tmp/sf-conn.json (payload) -----"
           cat /tmp/sf-conn.json
