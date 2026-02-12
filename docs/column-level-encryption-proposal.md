@@ -5,7 +5,7 @@
 Data arrives from Chimera already encrypted. Alchemy never sees plaintext at rest.
 
 ```
-  Chimera RDS            Bronze               Bronze Secure                 Query
+  Chimera RDS              Raw                   Bronze                        Query
  ┌────────────┐     ┌──────────────┐     ┌───────────────────┐     ┌────────────────────┐
  │  envelope-  │ CDC │  encrypted   │     │  re-encrypted     │     │                    │
  │  encrypted  │────▶│  blobs pass  │────▶│  with Alchemy's   │────▶│  column mask auto- │
@@ -19,15 +19,15 @@ Data arrives from Chimera already encrypted. Alchemy never sees plaintext at res
 
 **Step by step:**
 
-1. **Bronze** — CDC lands Chimera data unchanged. Encrypted fields are opaque blobs. No keys involved. This is how it works today.
-2. **Bronze Secure** — A transformer decrypts each field using Chimera's KMS key (cross-account), then immediately re-encrypts it with Alchemy's own AES-256-GCM key. Plaintext never touches disk.
+1. **Raw** — CDC lands Chimera data unchanged. Encrypted fields are opaque blobs. No keys involved. This is how it works today.
+2. **Bronze** — A transformer decrypts each field using Chimera's KMS key (cross-account), then immediately re-encrypts it with Alchemy's own AES-256-GCM key. Plaintext never touches disk.
 3. **Query** — A Unity Catalog column mask calls `aes_decrypt()` with Alchemy's key. Authorized users (members of `pii-authorized-users` group) see cleartext. Everyone else sees `***REDACTED***`.
 
 **Why re-encrypt instead of keeping Chimera's format?**
 
 | Alternative | Problem |
 |-------------|---------|
-| Keep Chimera envelopes in Bronze | Every analyst query would need cross-account KMS calls. Doesn't scale. |
+| Keep Chimera envelopes in Raw | Every analyst query would need cross-account KMS calls. Doesn't scale. |
 | Decrypt to plaintext | PII in cleartext at rest. Fails compliance. |
 | **Decrypt → re-encrypt with our key** | Self-contained. One key we own. Column masking works. No cross-account at query time. |
 
@@ -101,7 +101,7 @@ For PII (phone, email, submission JSON), these tradeoffs are acceptable — you 
 One function handles all encrypted columns across all tables:
 
 ```sql
-CREATE OR REPLACE FUNCTION secure.decrypt_mask(encrypted_value STRING)
+CREATE OR REPLACE FUNCTION bronze.decrypt_mask(encrypted_value STRING)
 RETURNS STRING
 RETURN CASE
     WHEN is_member('pii-authorized-users') THEN
@@ -116,8 +116,8 @@ END;
 
 Attached per column:
 ```sql
-ALTER TABLE bronze_secure.form_submissions
-    ALTER COLUMN submission_json SET MASK secure.decrypt_mask;
+ALTER TABLE bronze.form_submissions
+    ALTER COLUMN submission_json SET MASK bronze.decrypt_mask;
 ```
 
 Analysts query normally — no special syntax. Authorized users see cleartext, everyone else sees REDACTED.
@@ -148,7 +148,7 @@ Phase 1: Prepare                    Phase 2: Backfill              Phase 3: Cuto
 
 1. **Generate new key** — store as new version in AWS Secrets Manager
 2. **Update pipeline config** — point `alchemy_secret_arn` to new key version. New data encrypted with new key from this point forward.
-3. **Backfill** — batch job reads existing Bronze Secure rows, decrypts with old key, re-encrypts with new key. This job is idempotent — safe to re-run on failure.
+3. **Backfill** — batch job reads existing Bronze rows, decrypts with old key, re-encrypts with new key. This job is idempotent — safe to re-run on failure.
 4. **Update column mask** — sync new key to Databricks secret scope (Terraform). Update `decrypt_mask` if scope/key name changed. In practice, if the scope name stays the same, Terraform sync is the only step.
 5. **Remove old key reference** — clean up old config
 6. **Schedule deletion** — AWS Secrets Manager soft-delete with 30-day recovery window
@@ -209,12 +209,12 @@ The secret scope is only needed because column masks run in Spark SQL and can't 
 | Register as `chimera_decrypt_reencrypt` in factory | Factory update |
 | Integration tests with mocked KMS | Test file |
 
-### PR 4: Pipeline Configuration + Bronze Secure Layer
+### PR 4: Pipeline Configuration + Bronze Layer
 
 | Task | Deliverable |
 |------|-------------|
-| `bronze_secure` layer in `tables.conf` | Config |
-| `bronze_secure` pipeline in `pipelines.yml` | Pipeline definition |
+| `bronze` layer config in `tables.conf` | Config |
+| `bronze` pipeline in `pipelines.yml` | Pipeline definition |
 | Column mask function + `apply_masks.py` | SQL + Python |
 
 ### PR 5: E2E Validation in Dev
@@ -448,7 +448,7 @@ Register in `transformer_factory.py`:
 
 ```yaml
 layer_defaults:
-  bronze:
+  raw:
     reader: json
     loader: merge
     source_prefix: s3://redpanda-ingest-raw/dryrundemo/public/
@@ -456,10 +456,10 @@ layer_defaults:
     transformers:
       - load_timestamp
 
-  bronze_secure:
+  bronze:
     reader: streaming_table
     loader: merge
-    source_catalog: ctl_${env}_bronze
+    source_catalog: ctl_${env}_raw
     source_schema: chimeradb
     identity: [id]
     read_change_feed: true
@@ -478,8 +478,8 @@ layer_defaults:
 tables:
   - table: form_submissions
     sequence_by: submitted_at
-    bronze: {}
-    bronze_secure:
+    raw: {}
+    bronze:
       chimera_decrypt_columns: [submission_json]
       chimera_encryption_context:
         purpose: "form_submission"
@@ -489,10 +489,10 @@ tables:
 ### pipelines.yml
 
 ```yaml
-chimeradb_bronze_secure_dlt_pipeline:
-  name: chimeradb-bronze-secure-dlt-pipeline
-  catalog: ctl_${var.bundle_env}_bronze
-  schema: chimeradb_secure
+chimeradb_raw_dlt_pipeline:
+  name: chimeradb-raw-dlt-pipeline
+  catalog: ctl_${var.bundle_env}_raw
+  schema: chimeradb
   serverless: ${var.serverless}
   edition: ADVANCED
   continuous: true
@@ -501,7 +501,21 @@ chimeradb_bronze_secure_dlt_pipeline:
   libraries: *common_libraries
   configuration:
     <<: *base_configuration
-    layer: bronze_secure
+    layer: raw
+
+chimeradb_bronze_dlt_pipeline:
+  name: chimeradb-bronze-dlt-pipeline
+  catalog: ctl_${var.bundle_env}_bronze
+  schema: chimeradb
+  serverless: ${var.serverless}
+  edition: ADVANCED
+  continuous: true
+  environment:
+    dependencies: *common_dependencies
+  libraries: *common_libraries
+  configuration:
+    <<: *base_configuration
+    layer: bronze
 ```
 
 ---
@@ -585,7 +599,7 @@ GRANT ACCESS ON SERVICE CREDENTIAL alchemy_encryption TO `run_as_sp`;
 
 | Test | Validates |
 |------|-----------|
-| Pipeline: Bronze → Bronze Secure | Real Chimera KMS, real Alchemy key |
+| Pipeline: Raw → Bronze | Real Chimera KMS, real Alchemy key |
 | Column mask: authorized vs unauthorized | Access control |
 | Pipeline re-run | Idempotency |
 
