@@ -254,13 +254,19 @@ jobs:
           client_id="$SF_CLIENT_ID_INPUT"
           domain="$SF_DOMAIN_INPUT"
 
-          payload=$(jq -n --arg name "salesforce_connection" --arg connection_type "SALESFORCE " \
+          payload=$(jq -n --arg name "salesforce_connection" --arg connection_type "SALESFORCE" \
             --arg username "$username" --arg password "$password" --arg domain "$domain" \
             --arg consumer_key "$consumer_key" --arg consumer_secret "$consumer_secret" --arg client_id "$client_id" \
             '{connection_type:$connection_type, name:$name, options:{user:$username, password:$password, domain:$domain, consumer_key:$consumer_key, client_secret:$consumer_secret, client_id:$client_id}}')
           echo "$payload" > /tmp/sf-conn.json
           echo "----- /tmp/sf-conn.json (payload) -----"
           cat /tmp/sf-conn.json
+
+          # Quick verification: ensure the workspace accepts a minimal connection payload
+          curl -sS -X POST "${DATABRICKS_HOST}/api/2.1/unity-catalog/connections" \
+            -H "Authorization: Bearer ${DATABRICKS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"salesforce-verify","connection_type":"salesforce","properties":{}}' -w "\nHTTP:%{http_code}\n" -o /dev/stdout || echo "verification curl failed (non-zero exit)"
 
           # Send payload inline to databricks CLI (no file-read)
           databricks api post /api/2.1/unity-catalog/connections --json "$payload" || {
