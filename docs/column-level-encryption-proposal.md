@@ -1,162 +1,270 @@
-# Column-Level Encryption: Chimera Envelope Decrypt → Alchemy Re-Encrypt
+# Column-Level Encryption for Alchemy
 
-## 1. Problem
+## 1. End-to-End Flow
 
-Chimera encrypts PII at the application layer using **envelope encryption** (AES-256-GCM, per-affiliate KMS keys, per-record DEKs). When this data lands in Alchemy's Bronze layer via CDC, it arrives as opaque JSON blobs that Data Engineering cannot use.
-
-We need to:
-1. **Decrypt** Chimera's envelope-encrypted fields using Chimera's KMS keys (cross-account)
-2. **Re-encrypt** with Alchemy's own key so downstream layers are self-contained
-3. Build a **reusable pattern** that works for any future source with different encryption schemes
-
-### What Chimera Encrypts
-
-| Priority | Table | Field | Retention |
-|----------|-------|-------|-----------|
-| P2 | `form_submissions` | `submission_json` | 90 days |
-| P1 | `oauth2_*` tables | token/code fields | 24 hours |
-| P3 | follow-up prompts | name, availability | TBD |
-
-**Data Eng needs P2 first** — `form_submissions.submission_json`.
-
-### Chimera's Envelope Format
-
-From `chimera/backend/pkg/infrastructure/kms.go`:
-
-```json
-{
-  "version": 1,
-  "encrypted_dek": "<bytes — DEK encrypted by KMS>",
-  "iv": "<12 bytes — GCM nonce>",
-  "ciphertext": "<AES-256-GCM sealed, includes auth tag>",
-  "algorithm": "AES-256-GCM"
-}
-```
-
-- DEK generated via `kms:GenerateDataKey` (AES_256 spec)
-- Encryption context: `{"purpose": "...", "client_id": "...", "affiliate_id": "..."}`
-- DEK cache: LRU, 5-min TTL, keyed by `sha256(encrypted_dek || key_arn)`
-- Key rotation: no re-encryption — old data ages out. `kms:Decrypt` auto-resolves key version from the encrypted DEK metadata.
-- KMS key alias pattern: `/alias/{affiliate_id}/chimera-field-encryption`
-- Key ARN stored in SSM: `/chimera/{env}/{affiliate_id}/kms/field-encryption-key-alias`
-
-Reference: [ADR-009](../../../chimera/docs/adrs/009-field-level-encryption-for-sensitive-data.md), [kms.go](../../../chimera/backend/pkg/infrastructure/kms.go)
-
----
-
-## 2. Architecture
+Data arrives from Chimera already encrypted. Alchemy never sees plaintext at rest.
 
 ```
-┌──────────────┐    CDC     ┌─────────────┐  Decrypt+Re-encrypt  ┌──────────────────┐   Column Mask    ┌───────────┐
-│  Chimera RDS │ ────────▶  │   BRONZE    │ ───────────────────▶  │  BRONZE SECURE   │ ───────────────▶ │   QUERY   │
-│  (envelope   │            │  (envelope  │   Transformer         │  (Alchemy AES-   │  (auto-decrypt)  │(cleartext)│
-│   encrypted) │            │   blobs)    │                       │   256-GCM)       │                  │           │
-└──────────────┘            └─────────────┘                       └──────────────────┘                  └───────────┘
-                                                                          │
-                                                                          ▼
-                                                                  Authorized → cleartext
-                                                                  Unauthorized → ***REDACTED***
+  Chimera RDS            Bronze               Bronze Secure                 Query
+ ┌────────────┐     ┌──────────────┐     ┌───────────────────┐     ┌────────────────────┐
+ │  envelope-  │ CDC │  encrypted   │     │  re-encrypted     │     │                    │
+ │  encrypted  │────▶│  blobs pass  │────▶│  with Alchemy's   │────▶│  column mask auto- │
+ │  fields     │     │  through     │     │  own AES-256-GCM  │     │  decrypts for      │
+ │             │     │  as-is       │     │  key               │     │  authorized users  │
+ └────────────┘     └──────────────┘     └───────────────────┘     └────────────────────┘
+                     (no key needed)      (Chimera key to           Authorized → cleartext
+                                           decrypt, Alchemy         Unauthorized → REDACTED
+                                           key to re-encrypt)
 ```
 
-### Why Decrypt-then-Re-encrypt?
+**Step by step:**
+
+1. **Bronze** — CDC lands Chimera data unchanged. Encrypted fields are opaque blobs. No keys involved. This is how it works today.
+2. **Bronze Secure** — A transformer decrypts each field using Chimera's KMS key (cross-account), then immediately re-encrypts it with Alchemy's own AES-256-GCM key. Plaintext never touches disk.
+3. **Query** — A Unity Catalog column mask calls `aes_decrypt()` with Alchemy's key. Authorized users (members of `pii-authorized-users` group) see cleartext. Everyone else sees `***REDACTED***`.
+
+**Why re-encrypt instead of keeping Chimera's format?**
 
 | Alternative | Problem |
 |-------------|---------|
-| Keep Chimera envelopes | Alchemy can't decrypt without cross-account KMS calls at query time for every analyst |
-| Decrypt to plaintext in Bronze | PII exposed in cleartext at rest — fails compliance |
-| **Decrypt → Re-encrypt with Alchemy key** | Self-contained. One key. Column masking. No cross-account at query time. |
+| Keep Chimera envelopes in Bronze | Every analyst query would need cross-account KMS calls. Doesn't scale. |
+| Decrypt to plaintext | PII in cleartext at rest. Fails compliance. |
+| **Decrypt → re-encrypt with our key** | Self-contained. One key we own. Column masking works. No cross-account at query time. |
 
 ---
 
-## 3. Key Management: Service Credentials Over Secret Scopes
+## 2. Chimera Key Rotation & In-Flight Records
 
-### The Decision
+**Short answer: we don't need to do anything.**
 
-Use **Unity Catalog Service Credentials** for both Chimera KMS access and Alchemy key access, instead of Databricks secret scopes.
+Chimera uses AWS KMS envelope encryption. Each encrypted record carries its own encrypted DEK (data encryption key). The encrypted DEK itself contains metadata that tells KMS which key version was used to encrypt it. When we call `kms:Decrypt`, KMS auto-resolves the correct key version.
 
-### Why Service Credentials?
-
-| Concern | Secret Scopes | Service Credentials |
-|---------|--------------|---------------------|
-| Key access | `dbutils.secrets.get()` or `secret()` SQL | `dbutils.credentials.getServiceCredentialsProvider()` |
-| Governance | Scope-level ACLs (coarse) | Unity Catalog GRANT (fine-grained, auditable) |
-| Cross-account AWS | Requires copying secrets into Databricks | IAM role assumption — no secrets copied |
-| Rotation | Manual Terraform sync when key changes | IAM role — no secret to rotate, STS handles temp creds |
-| UDF support | `secret()` works, `dbutils.secrets` doesn't | `databricks.service_credentials.getServiceCredentialsProvider()` in UDFs |
-| Audit | Limited | Full Unity Catalog audit log |
-
-### How It Works
+This means:
 
 ```
-┌─────────────────────────────────────────────────────────────────────────────────────┐
-│  SERVICE CREDENTIALS FLOW                                                            │
-│                                                                                      │
-│  1. CHIMERA ACCESS (cross-account)                                                   │
-│     ┌───────────────┐     STS AssumeRole     ┌──────────────────┐    kms:Decrypt     │
-│     │  Databricks   │ ────────────────────▶   │  Chimera IAM     │ ───────────────▶  │
-│     │  Service Cred │   (temp creds, 1hr)     │  Role            │   KMS (per-       │
-│     │  "chimera-    │                         │  (in Chimera     │    affiliate)     │
-│     │   kms-access" │                         │   account)       │                   │
-│     └───────────────┘                         └──────────────────┘                   │
-│                                                                                      │
-│  2. ALCHEMY KEY ACCESS (same account)                                                │
-│     ┌───────────────┐     STS AssumeRole     ┌──────────────────┐  GetSecretValue   │
-│     │  Databricks   │ ────────────────────▶   │  Alchemy IAM     │ ───────────────▶  │
-│     │  Service Cred │   (temp creds, 1hr)     │  Role            │  AWS Secrets Mgr  │
-│     │  "alchemy-    │                         │  (in Alchemy     │  (AES-256 key)    │
-│     │   encryption" │                         │   account)       │                   │
-│     └───────────────┘                         └──────────────────┘                   │
-│                                                                                      │
-└─────────────────────────────────────────────────────────────────────────────────────┘
+Record encrypted with Key v1  ──▶  kms:Decrypt  ──▶  KMS uses v1 automatically  ──▶  plaintext
+Record encrypted with Key v2  ──▶  kms:Decrypt  ──▶  KMS uses v2 automatically  ──▶  plaintext
+Record encrypted with Key v3  ──▶  kms:Decrypt  ──▶  KMS uses v3 automatically  ──▶  plaintext
 ```
 
-### For Re-encryption at Query Time (Column Masks)
+**What about in-flight records during rotation?**
 
-The `secret()` SQL function is still needed for **column masks** because masks execute at query time inside Spark SQL — they can't call Python. So Alchemy's re-encryption key lives in **both** places:
+| Scenario | What Happens |
+|----------|-------------|
+| Old record arrives, key was rotated | Works. KMS resolves old version from encrypted DEK metadata. |
+| New record arrives, encrypted with new key | Works. KMS resolves new version. No config change needed. |
+| Record arrives, key was **deleted** | `AccessDeniedException`. We alert and investigate. But Chimera's data retention (90 days for forms) means data ages out before keys are deleted. |
+| Pipeline re-runs after rotation | Works. `kms:Decrypt` is stateless — same encrypted DEK always resolves to the same plaintext DEK. Idempotent. |
 
-| Access Path | Used By | Mechanism |
-|-------------|---------|-----------|
-| Service Credential → IAM → Secrets Manager | Pipeline transformer (Python UDF) | `boto3` with service credential provider |
-| Databricks Secret Scope → `secret()` SQL | Column mask function | `secret('alchemy-encryption', 'column-key')` |
+**The DEK cache (LRU, 5-min TTL) handles this gracefully:**
+- Old DEKs expire naturally after 5 minutes
+- New DEKs get new cache entries (different encrypted DEK bytes → different cache key)
+- No cache invalidation needed during rotation
 
-The secret scope is a **read-only mirror** of the AWS Secrets Manager value, synced by Terraform. The service credential is the primary access path.
+**Bottom line:** Chimera team handles rotation on their side. We just call `kms:Decrypt` and it works.
 
 ---
 
-## 4. Strategy Pattern: Reusable Decrypt Strategies
+## 3. Alchemy's Encryption Standard
 
-### Extending the Existing Pattern
+### Algorithm: AES-256-GCM
 
-Alchemy already has `DecryptStrategy` ABC → `AES256CBCDecryptStrategy` for Wakanda's format. We add a new strategy for Chimera:
+Same algorithm Chimera uses, for consistency across the platform.
+
+| Setting | Value | Why |
+|---------|-------|-----|
+| Algorithm | AES-256-GCM | Authenticated encryption. Same as Chimera. NIST recommended. Used in TLS 1.3. |
+| Key size | 256 bits | Standard. Matches Chimera. |
+| IV/Nonce | 12 bytes, random per value | Standard GCM nonce size. Unique per encryption. |
+| Output format | `base64(iv \|\| ciphertext \|\| tag)` | Native to Databricks `aes_decrypt(..., 'GCM')` — no custom parsing needed. |
+| Key storage | AWS Secrets Manager | Versioned, soft-delete, multi-region replication. |
+
+### Why GCM?
+
+- **Authenticated** — tampered ciphertext fails decryption (returns error, not garbage)
+- **Non-deterministic** — same plaintext → different ciphertext each time (prevents pattern analysis)
+- **Consistent** — same algorithm across Chimera and Alchemy, same team knowledge
+- **Databricks-native** — `aes_encrypt()` / `aes_decrypt()` support GCM out of the box
+
+### Tradeoffs
+
+| Limitation | Impact | Workaround |
+|------------|--------|------------|
+| Can't filter on encrypted columns | `WHERE phone = 'x'` won't work directly | Decrypt in a CTE first |
+| Can't JOIN on encrypted columns | Same — need to decrypt first | CTE or materialized view |
+| Storage overhead (~20-30% for small values) | Negligible for most workloads | N/A |
+
+For PII (phone, email, submission JSON), these tradeoffs are acceptable — you display these values, you don't filter or join on them.
+
+### Column Masking
+
+One function handles all encrypted columns across all tables:
+
+```sql
+CREATE OR REPLACE FUNCTION secure.decrypt_mask(encrypted_value STRING)
+RETURNS STRING
+RETURN CASE
+    WHEN is_member('pii-authorized-users') THEN
+        CAST(aes_decrypt(
+            unbase64(encrypted_value),
+            secret('alchemy-encryption', 'column-key'),
+            'GCM'
+        ) AS STRING)
+    ELSE '***REDACTED***'
+END;
+```
+
+Attached per column:
+```sql
+ALTER TABLE bronze_secure.form_submissions
+    ALTER COLUMN submission_json SET MASK secure.decrypt_mask;
+```
+
+Analysts query normally — no special syntax. Authorized users see cleartext, everyone else sees REDACTED.
+
+---
+
+## 4. Alchemy Key Rotation
+
+Unlike Chimera (where data ages out, so rotation = "wait"), Alchemy data is long-lived. We need an explicit rotation procedure.
+
+### Procedure
+
+```
+Phase 1: Prepare                    Phase 2: Backfill              Phase 3: Cutover
+┌─────────────────────┐            ┌─────────────────────┐        ┌─────────────────────┐
+│ Generate new key    │            │ Batch job:          │        │ Update column mask  │
+│ Store as v2 in      │            │ Read each row,      │        │ to use new key      │
+│ Secrets Manager     │────────▶   │ decrypt with old,   │───────▶│                     │
+│                     │            │ re-encrypt with new  │        │ Remove old key from │
+│ Update pipeline to  │            │                     │        │ pipeline config     │
+│ encrypt with new key│            │ Idempotent — safe   │        │                     │
+└─────────────────────┘            │ to re-run           │        │ Schedule old key    │
+                                   └─────────────────────┘        │ deletion (30 days)  │
+                                                                  └─────────────────────┘
+```
+
+**Step by step:**
+
+1. **Generate new key** — store as new version in AWS Secrets Manager
+2. **Update pipeline config** — point `alchemy_secret_arn` to new key version. New data encrypted with new key from this point forward.
+3. **Backfill** — batch job reads existing Bronze Secure rows, decrypts with old key, re-encrypts with new key. This job is idempotent — safe to re-run on failure.
+4. **Update column mask** — sync new key to Databricks secret scope (Terraform). Update `decrypt_mask` if scope/key name changed. In practice, if the scope name stays the same, Terraform sync is the only step.
+5. **Remove old key reference** — clean up old config
+6. **Schedule deletion** — AWS Secrets Manager soft-delete with 30-day recovery window
+
+### Safety Nets
+
+| Risk | Mitigation |
+|------|-----------|
+| Backfill fails midway | Idempotent. Re-run picks up where it left off. Old key still works. |
+| New key is wrong/corrupt | Column mask returns errors (not garbage — GCM is authenticated). Rollback: revert Terraform, re-sync old key. |
+| Old key deleted before backfill completes | 30-day soft-delete window. Recover from Secrets Manager. |
+| Pipeline processes old+new data during transition | Both keys remain valid until backfill completes. No data loss. |
+
+### How Often?
+
+For PII encryption at rest, annual rotation is standard. More frequent is fine — the procedure is safe and automated.
+
+---
+
+## 5. Key Access: Service Credentials
+
+We use **Unity Catalog Service Credentials** (IAM role assumption) instead of Databricks secret scopes wherever possible.
+
+| Access Path | What | How |
+|-------------|------|-----|
+| `chimera-kms-access` service credential | Decrypt Chimera's DEKs | Cross-account IAM role → `kms:Decrypt` |
+| `alchemy-encryption` service credential | Fetch Alchemy's AES key | Same-account IAM role → `secretsmanager:GetSecretValue` |
+| `alchemy-encryption` secret scope | Column mask decryption | `secret()` SQL function (Terraform-synced mirror) |
+
+The secret scope is only needed because column masks run in Spark SQL and can't call Python. It's a read-only mirror of the AWS Secrets Manager value, synced by Terraform.
+
+---
+
+## 6. Implementation Plan
+
+### PR 1: Infrastructure — IAM & Service Credentials
+
+| Task | Deliverable |
+|------|-------------|
+| IAM role in Chimera account (`kms:Decrypt` only, constrained by encryption context) | Terraform |
+| IAM role in Alchemy account (`secretsmanager:GetSecretValue`) | Terraform |
+| UC service credentials (`chimera-kms-access`, `alchemy-encryption`) | SQL / Terraform |
+| Secret scope `alchemy-encryption` + key sync | Terraform |
+| Generate AES-256 key in AWS Secrets Manager | Terraform |
+
+### PR 2: ChimeraEnvelopeDecryptStrategy + Unit Tests
+
+| Task | Deliverable |
+|------|-------------|
+| `ChimeraEnvelopeDecryptStrategy` in `src/utils/decrypt_strategy.py` | Strategy class |
+| Unit tests: envelope parsing, GCM decrypt, DEK cache, passthrough | Test file |
+
+### PR 3: ChimeraDecryptReencryptTransformer + Factory
+
+| Task | Deliverable |
+|------|-------------|
+| Transformer at `src/pipeline_framework/transformer/transformers/` | Transformer class |
+| Register as `chimera_decrypt_reencrypt` in factory | Factory update |
+| Integration tests with mocked KMS | Test file |
+
+### PR 4: Pipeline Configuration + Bronze Secure Layer
+
+| Task | Deliverable |
+|------|-------------|
+| `bronze_secure` layer in `tables.conf` | Config |
+| `bronze_secure` pipeline in `pipelines.yml` | Pipeline definition |
+| Column mask function + `apply_masks.py` | SQL + Python |
+
+### PR 5: E2E Validation in Dev
+
+| Task | Deliverable |
+|------|-------------|
+| Pipeline against real Chimera data + KMS | Working pipeline |
+| Column mask authorized / unauthorized access | Access control verified |
+| Performance: KMS latency, cache hit rate | Metrics |
+
+---
+
+## 7. Reusable Pattern for Future Sources
+
+The design separates "how to decrypt source X" from "how to re-encrypt for Alchemy":
 
 ```
 DecryptStrategy (ABC)
-├── AES256CBCDecryptStrategy        ← existing (Wakanda: aes256cbc#v0#{"iv","ct"})
-└── ChimeraEnvelopeDecryptStrategy  ← new (Chimera: envelope JSON with KMS DEKs)
+├── AES256CBCDecryptStrategy        ← existing (Wakanda)
+├── ChimeraEnvelopeDecryptStrategy  ← this PR (Chimera)
+└── SourceXDecryptStrategy          ← future sources
 ```
 
-### ChimeraEnvelopeDecryptStrategy
+**To onboard a new encrypted source:**
+
+1. Implement `DecryptStrategy` for the source's format
+2. Register a transformer in the factory (or reuse the existing one with config)
+3. Add config to `tables.conf`
+
+Everything else — re-encryption, column masks, key storage, access control — stays the same.
+
+---
+
+---
+
+## Appendix A: ChimeraEnvelopeDecryptStrategy (Code)
+
+Extends the existing `DecryptStrategy` ABC in `src/utils/decrypt_strategy.py`:
 
 ```python
-# src/utils/decrypt_strategy.py (extend existing file)
-
 class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
     """Decrypts Chimera envelope-encrypted fields via cross-account KMS.
 
-    Envelope format (version 1):
-        {"version":1, "encrypted_dek":"<bytes>", "iv":"<12B nonce>",
-         "ciphertext":"<GCM sealed>", "algorithm":"AES-256-GCM"}
-
-    DEK lifecycle:
-        - Per-record DEK encrypted by affiliate's KMS key
-        - kms:Decrypt auto-resolves key version (no version tracking needed)
-        - DEK cached in-memory (LRU, 5min TTL) to avoid KMS call per row
+    Chimera envelope format (version 1):
+        {"version":1, "encrypted_dek":"<b64>", "iv":"<b64, 12B>",
+         "ciphertext":"<b64, GCM sealed>", "algorithm":"AES-256-GCM"}
     """
 
     SUPPORTED_VERSION = 1
-    SUPPORTED_ALGORITHM = "AES-256-GCM"
-    GCM_NONCE_SIZE = 12
-    DEK_CACHE_TTL = 300  # 5 minutes, matches Chimera's cache
+    DEK_CACHE_TTL = 300  # 5 minutes
 
     def __init__(
         self,
@@ -169,15 +277,13 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
         self._encryption_context = encryption_context
         self._cache_maxsize = cache_maxsize
         self._dek_cache = {}           # sha256(encrypted_dek) → (dek_bytes, expiry)
-        self._cache_hits = 0
-        self._cache_misses = 0
 
     def decrypt_ctl_payload(self, *, encrypted_payload: str) -> str:
-        """Decrypt a Chimera envelope payload. Passthrough for None/empty/non-JSON."""
+        """Decrypt a Chimera envelope. Passthrough for None/empty/non-envelope values."""
         if not encrypted_payload:
             return ""
 
-        # Passthrough: if it doesn't look like JSON, return as-is
+        # Passthrough: not JSON → not an envelope
         stripped = encrypted_payload.strip()
         if not stripped.startswith("{"):
             return encrypted_payload
@@ -185,63 +291,51 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
         try:
             envelope = json.loads(stripped)
         except json.JSONDecodeError:
-            return encrypted_payload  # not an envelope — passthrough
+            return encrypted_payload
 
-        # Validate envelope structure
+        # Not a Chimera envelope → passthrough
         if "version" not in envelope or "encrypted_dek" not in envelope:
-            return encrypted_payload  # not a Chimera envelope — passthrough
+            return encrypted_payload
 
         if envelope["version"] != self.SUPPORTED_VERSION:
-            raise ValueError(
-                f"Unsupported envelope version: {envelope['version']}"
-            )
+            raise ValueError(f"Unsupported envelope version: {envelope['version']}")
 
-        # Decode binary fields
         encrypted_dek = base64.b64decode(envelope["encrypted_dek"])
         iv = base64.b64decode(envelope["iv"])
         ciphertext = base64.b64decode(envelope["ciphertext"])
 
-        # Get DEK (cached or via KMS)
         dek = self._get_dek(encrypted_dek)
-
-        # Decrypt with AES-256-GCM
         return self.decrypt_text(iv=iv, encrypted_text=ciphertext, dek=dek)
 
     def decrypt_text(self, *, iv, encrypted_text, dek=None, **kwargs) -> str:
-        """AES-256-GCM decrypt using DEK + IV."""
+        """AES-256-GCM decrypt. Note: Chimera appends auth tag to ciphertext."""
         cipher = AES.new(dek, AES.MODE_GCM, nonce=iv)
         plaintext = cipher.decrypt_and_verify(
-            encrypted_text[:-16],  # ciphertext without tag
-            encrypted_text[-16:],  # last 16 bytes = GCM auth tag
+            encrypted_text[:-16],   # ciphertext
+            encrypted_text[-16:],   # GCM auth tag (last 16 bytes)
         )
         return plaintext.decode("utf-8")
 
     def encrypt_text(self, *, iv: str, text: str) -> str:
-        """Not supported — Chimera owns encryption."""
-        raise NotImplementedError("Chimera envelope encryption is owned by Chimera")
+        raise NotImplementedError("Chimera owns encryption")
 
     def _get_dek(self, encrypted_dek: bytes) -> bytes:
-        """Get plaintext DEK from cache or KMS. LRU eviction, 5min TTL."""
+        """LRU cache with 5-min TTL. Cache key = sha256(encrypted_dek)."""
         cache_key = hashlib.sha256(encrypted_dek).hexdigest()
         now = time.time()
 
-        # Cache hit
         if cache_key in self._dek_cache:
             dek, expiry = self._dek_cache[cache_key]
             if now < expiry:
-                self._cache_hits += 1
                 return dek
             del self._dek_cache[cache_key]
 
-        # Cache miss — call KMS
-        self._cache_misses += 1
         response = self._kms.decrypt(
             CiphertextBlob=encrypted_dek,
             EncryptionContext=self._encryption_context,
         )
         dek = response["Plaintext"]
 
-        # LRU eviction (simple: drop oldest if over limit)
         if len(self._dek_cache) >= self._cache_maxsize:
             oldest_key = next(iter(self._dek_cache))
             del self._dek_cache[oldest_key]
@@ -250,34 +344,24 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
         return dek
 ```
 
-**Key design decisions:**
-- **Passthrough for non-envelopes**: Matches existing `AES256CBCDecryptStrategy` behavior — critical for mixed-state data during migrations
-- **GCM auth tag handling**: Chimera's `gcm.Seal()` appends the 16-byte auth tag to ciphertext. We split it for `pycryptodome`'s `decrypt_and_verify`
-- **Cache mirrors Chimera**: Same LRU + 5min TTL approach, keyed by `sha256(encrypted_dek)`
-- **No encrypt_text**: Chimera owns its encryption. We only decrypt.
-
-> **Note on GCM tag position**: Chimera uses Go's `gcm.Seal(nil, iv, plaintext, nil)` which appends the auth tag to the ciphertext. The `pycryptodome` library expects them separated. The last 16 bytes of `ciphertext` are the tag.
-
 ---
 
-## 5. The Transformer: Decrypt → Re-encrypt
+## Appendix B: ChimeraDecryptReencryptTransformer (Code)
 
-### ChimeraDecryptReencryptTransformer
+New file: `src/pipeline_framework/transformer/transformers/chimera_decrypt_reencrypt_transformer.py`
 
 ```python
-# src/pipeline_framework/transformer/transformers/chimera_decrypt_reencrypt_transformer.py
-
 class ChimeraDecryptReencryptTransformer(BaseTransformer):
-    """Decrypts Chimera envelope fields and re-encrypts with Alchemy's key.
+    """Decrypts Chimera envelope fields, re-encrypts with Alchemy's AES-256-GCM key.
 
     Config (via otherproperties):
-        chimera_decrypt_columns: list[str]     — columns containing Chimera envelopes
-        chimera_service_credential: str        — UC service credential for Chimera KMS
-        chimera_kms_region: str                — AWS region for Chimera KMS
-        chimera_encryption_context: dict       — {"purpose": ..., "affiliate_id": ...}
-        alchemy_service_credential: str        — UC service credential for Alchemy secrets
-        alchemy_secret_arn: str                — ARN of Alchemy's AES-256 key in Secrets Manager
-        alchemy_secret_region: str             — AWS region for Alchemy Secrets Manager
+        chimera_decrypt_columns:      list[str]  — columns containing envelopes
+        chimera_service_credential:   str        — UC service credential for Chimera KMS
+        chimera_kms_region:           str        — AWS region (default: us-east-1)
+        chimera_encryption_context:   dict       — {"purpose": ..., "affiliate_id": ...}
+        alchemy_service_credential:   str        — UC service credential for Alchemy SM
+        alchemy_secret_arn:           str        — ARN of AES key in Secrets Manager
+        alchemy_secret_region:        str        — AWS region (default: us-east-1)
     """
 
     def __init__(self, config: PipelineConfig, enable_logging: bool = True):
@@ -285,7 +369,7 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
         self.enable_logging = enable_logging
         props = config.otherproperties
 
-        # --- Chimera side: cross-account KMS decrypt ---
+        # Chimera side: cross-account KMS
         chimera_cred = props["chimera_service_credential"]
         chimera_region = props.get("chimera_kms_region", "us-east-1")
         encryption_context = props.get("chimera_encryption_context", {})
@@ -294,31 +378,26 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
             botocore_session=self._get_credential_provider(chimera_cred),
             region_name=chimera_region,
         )
-        kms_client = chimera_session.client("kms")
-
         self._decrypt_strategy = ChimeraEnvelopeDecryptStrategy(
-            kms_client=kms_client,
+            kms_client=chimera_session.client("kms"),
             encryption_context=encryption_context,
         )
         self._decrypt_context = DecryptionContext(strategy=self._decrypt_strategy)
 
-        # --- Alchemy side: fetch re-encryption key ---
+        # Alchemy side: fetch re-encryption key
         alchemy_cred = props["alchemy_service_credential"]
         alchemy_region = props.get("alchemy_secret_region", "us-east-1")
-        alchemy_secret_arn = props["alchemy_secret_arn"]
-
         alchemy_session = boto3.Session(
             botocore_session=self._get_credential_provider(alchemy_cred),
             region_name=alchemy_region,
         )
         sm_client = alchemy_session.client("secretsmanager")
         self._alchemy_key = bytes.fromhex(
-            sm_client.get_secret_value(SecretId=alchemy_secret_arn)["SecretString"]
+            sm_client.get_secret_value(SecretId=props["alchemy_secret_arn"])["SecretString"]
         )
 
     @staticmethod
     def _get_credential_provider(credential_name: str):
-        """Get credential provider — works in both notebook and UDF contexts."""
         try:
             from databricks.service_credentials import getServiceCredentialsProvider
             return getServiceCredentialsProvider(credential_name)
@@ -339,59 +418,31 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
         def decrypt_reencrypt(payload: str) -> str:
             if not payload:
                 return payload
-            # Step 1: Decrypt Chimera envelope → plaintext
             plaintext = decrypt_ctx.decrypt_ctl_payload(encrypted_payload=payload)
             if not plaintext:
                 return plaintext
-            # Step 2: Re-encrypt with Alchemy key (AES-256-GCM)
+            # Re-encrypt: base64(iv || ciphertext || tag)
             iv = os.urandom(12)
             cipher = AES.new(alchemy_key, AES.MODE_GCM, nonce=iv)
-            ciphertext, tag = cipher.encrypt_and_digest(plaintext.encode("utf-8"))
-            # Output: base64(iv + ciphertext + tag) — matches Databricks aes_decrypt('GCM') format
-            return base64.b64encode(iv + ciphertext + tag).decode("utf-8")
+            ct, tag = cipher.encrypt_and_digest(plaintext.encode("utf-8"))
+            return base64.b64encode(iv + ct + tag).decode("utf-8")
 
         udf = F.udf(decrypt_reencrypt, "string")
-
         for column in columns:
             if self.enable_logging:
                 logger.info(f"  Chimera decrypt+reencrypt: {column}")
             df = df.withColumn(column, udf(F.col(column)))
-
         return df
 ```
 
-### Re-encryption Output Format
-
-The output is `base64(iv || ciphertext || tag)` — this is the exact format that Databricks' built-in `aes_decrypt(..., 'GCM')` expects. This means column masks work natively:
-
-```sql
--- Column mask function (unchanged from original proposal)
-CREATE OR REPLACE FUNCTION secure.decrypt_mask(encrypted_value STRING)
-RETURNS STRING
-RETURN CASE
-    WHEN is_member('pii-authorized-users') THEN
-        CAST(aes_decrypt(
-            unbase64(encrypted_value),
-            secret('alchemy-encryption', 'column-key'),
-            'GCM'
-        ) AS STRING)
-    ELSE '***REDACTED***'
-END;
-```
-
-### Factory Registration
-
+Register in `transformer_factory.py`:
 ```python
-# In transformer_factory.py, add to transformer_map:
-transformer_map = {
-    # ... existing entries ...
-    "chimera_decrypt_reencrypt": ChimeraDecryptReencryptTransformer,
-}
+"chimera_decrypt_reencrypt": ChimeraDecryptReencryptTransformer,
 ```
 
 ---
 
-## 6. Pipeline Configuration
+## Appendix C: Pipeline Configuration
 
 ### tables.conf
 
@@ -435,10 +486,9 @@ tables:
         affiliate_id: "ctl"
 ```
 
-### pipelines.yml Addition
+### pipelines.yml
 
 ```yaml
-# Add alongside existing bronze/silver pipelines
 chimeradb_bronze_secure_dlt_pipeline:
   name: chimeradb-bronze-secure-dlt-pipeline
   catalog: ctl_${var.bundle_env}_bronze
@@ -456,36 +506,10 @@ chimeradb_bronze_secure_dlt_pipeline:
 
 ---
 
-## 7. Key Rotation Safety
+## Appendix D: IAM Policies
 
-Chimera's key rotation is handled entirely by KMS — no action needed on Alchemy's side.
+### Chimera Account — Role for Alchemy KMS Access
 
-| Concern | How It's Handled |
-|---------|-----------------|
-| Chimera rotates KMS key | `kms:Decrypt` auto-resolves key version from encrypted DEK metadata. No version tracking. |
-| DEK cache stale after rotation | 5-min TTL. New DEKs encrypted with new key version get new cache entries. Old entries expire. |
-| Pipeline re-runs | Idempotent. KMS decrypt is stateless — same input always produces same output. |
-| Chimera deletes old key | `AccessDeniedException` on decrypt. Monitor and alert. Data should have aged out (90d forms). |
-| Alchemy rotates its key | Dual-write period: encrypt with both old and new key. Update column mask. Drop old key. |
-
-### Alchemy Key Rotation Procedure
-
-1. Generate new key, store as new version in Secrets Manager
-2. Update transformer config to dual-write (encrypt with both keys)
-3. Backfill: re-encrypt existing data with new key (batch job)
-4. Update column mask to use new key
-5. Remove old key reference from config
-6. Schedule old key deletion (30-day soft-delete window)
-
----
-
-## 8. IAM & Infrastructure
-
-### Service Credential 1: `chimera-kms-access`
-
-**Purpose**: Cross-account KMS decrypt for Chimera's per-affiliate keys.
-
-**IAM Role (in Chimera's AWS account)**:
 ```json
 {
   "Version": "2012-10-17",
@@ -505,21 +529,10 @@ Chimera's key rotation is handled entirely by KMS — no action needed on Alchem
 }
 ```
 
-**Trust policy**: Must trust Databricks' IAM role + self-assume (required for UC service credentials).
+Trust policy must include Databricks IAM role + self-assume (UC service credential requirement).
 
-**Databricks side**:
-```sql
-CREATE SERVICE CREDENTIAL chimera_kms_access
-WITH (IAM_ROLE_ARN = 'arn:aws:iam::CHIMERA_ACCT:role/alchemy-kms-decrypt');
+### Alchemy Account — Role for Secrets Manager Access
 
-GRANT ACCESS ON SERVICE CREDENTIAL chimera_kms_access TO `run_as_sp`;
-```
-
-### Service Credential 2: `alchemy-encryption`
-
-**Purpose**: Access Alchemy's encryption key in AWS Secrets Manager.
-
-**IAM Role (in Alchemy's AWS account)**:
 ```json
 {
   "Version": "2012-10-17",
@@ -534,202 +547,56 @@ GRANT ACCESS ON SERVICE CREDENTIAL chimera_kms_access TO `run_as_sp`;
 }
 ```
 
-**Databricks side**:
+### Databricks Service Credentials
+
 ```sql
+CREATE SERVICE CREDENTIAL chimera_kms_access
+WITH (IAM_ROLE_ARN = 'arn:aws:iam::CHIMERA_ACCT:role/alchemy-kms-decrypt');
+GRANT ACCESS ON SERVICE CREDENTIAL chimera_kms_access TO `run_as_sp`;
+
 CREATE SERVICE CREDENTIAL alchemy_encryption
 WITH (IAM_ROLE_ARN = 'arn:aws:iam::ALCHEMY_ACCT:role/alchemy-encryption-access');
-
 GRANT ACCESS ON SERVICE CREDENTIAL alchemy_encryption TO `run_as_sp`;
 ```
 
-### Secret Scope (for Column Masks Only)
-
-Column masks execute in Spark SQL and can't call Python. They need the `secret()` function:
-
-```sql
--- This scope is a read-only mirror, synced by Terraform
-CREATE SECRET SCOPE `alchemy-encryption`;
--- Terraform syncs the key from AWS Secrets Manager into this scope
-```
-
 ---
 
-## 9. Column Masking
-
-Unchanged from the original approach. Column masks use `secret()` + `aes_decrypt()`:
-
-```sql
-CREATE OR REPLACE FUNCTION secure.decrypt_mask(encrypted_value STRING)
-RETURNS STRING
-COMMENT 'Auto-decrypts for authorized users, returns REDACTED otherwise'
-RETURN CASE
-    WHEN is_member('pii-authorized-users') THEN
-        CAST(aes_decrypt(
-            unbase64(encrypted_value),
-            secret('alchemy-encryption', 'column-key'),
-            'GCM'
-        ) AS STRING)
-    ELSE '***REDACTED***'
-END;
-```
-
-Apply to columns:
-```sql
-ALTER TABLE bronze_secure.form_submissions
-    ALTER COLUMN submission_json SET MASK secure.decrypt_mask;
-```
-
----
-
-## 10. The Reusable Pattern
-
-The design is built to handle the **next** encryption source without new transformers:
-
-### Adding a New Source
-
-1. **Implement `DecryptStrategy`** for the source's format (e.g., `SourceXDecryptStrategy`)
-2. **Register it** as a new transformer in the factory (or parameterize the existing one)
-3. **Configure** in `tables.conf` via `otherproperties`
-
-### What's Reusable Across Sources
-
-| Component | Reusable? | Notes |
-|-----------|-----------|-------|
-| `DecryptStrategy` ABC | Yes | Any source implements `decrypt_ctl_payload` |
-| Re-encryption logic | Yes | Always `base64(iv \|\| ct \|\| tag)` with Alchemy key |
-| Column mask function | Yes | One function for all tables, all sources |
-| Service credential pattern | Yes | Each source gets its own credential, same flow |
-| `otherproperties` config pattern | Yes | All transformer config lives in YAML |
-
-### Pattern for Future Sources
-
-```python
-# For a hypothetical "SourceX" with its own encryption:
-class SourceXDecryptStrategy(DecryptStrategy):
-    def decrypt_ctl_payload(self, *, encrypted_payload: str) -> str:
-        # Parse SourceX's format
-        # Decrypt using SourceX's key management
-        # Return plaintext
-        ...
-```
-
-Then in the factory, either:
-- Register a new transformer: `"sourcex_decrypt_reencrypt": SourceXDecryptReencryptTransformer`
-- Or generalize: make the decrypt strategy configurable, so the same transformer class works for any source
-
----
-
-## 11. Verification Plan
+## Appendix E: Verification Plan
 
 ### Unit Tests
 
-| Test | What It Validates |
-|------|------------------|
-| Envelope parsing (valid v1) | Correct extraction of encrypted_dek, iv, ciphertext |
-| Envelope passthrough (None, empty, plaintext) | Matches existing DecryptStrategy behavior |
-| Envelope passthrough (non-JSON string) | Not a Chimera envelope → return as-is |
-| Unsupported version | Raises ValueError for version != 1 |
-| GCM decrypt with known vectors | Use test vectors from Chimera's kms_test.go |
-| DEK cache hit | Second decrypt of same DEK skips KMS call |
-| DEK cache TTL expiry | Expired entry triggers new KMS call |
-| DEK cache LRU eviction | Over-limit evicts oldest |
-| Decrypt → re-encrypt roundtrip | Decrypt Chimera envelope, re-encrypt, decrypt with Alchemy key → matches original |
-| Malformed envelope (missing fields) | Passthrough or clear error |
+| Test | Validates |
+|------|-----------|
+| Envelope parse (valid v1) | Correct extraction of encrypted_dek, iv, ciphertext |
+| Passthrough (None, empty, plaintext, non-JSON) | Matches existing DecryptStrategy behavior |
+| Unsupported version | Raises ValueError |
+| GCM decrypt with known vectors | Correctness against Chimera test vectors |
+| DEK cache hit / miss / TTL expiry / LRU eviction | Cache behavior |
+| Decrypt → re-encrypt roundtrip | Alchemy's `aes_decrypt('GCM')` recovers original plaintext |
 
 ### Integration Tests
 
-| Test | What It Validates |
-|------|------------------|
-| Full DataFrame transform (mocked KMS) | Multiple rows, mixed encrypted/null/empty |
-| Transformer init with service credentials | Correct boto3 session setup |
-| Re-encrypted output decryptable by `aes_decrypt('GCM')` | Databricks compatibility |
+| Test | Validates |
+|------|-----------|
+| Full DataFrame with mocked KMS | Mixed encrypted / null / empty rows |
+| Re-encrypted output compatible with `aes_decrypt('GCM')` | Databricks native decryption works |
 
-### E2E Tests (Dev Environment)
+### E2E (Dev)
 
-| Test | What It Validates |
-|------|------------------|
-| Pipeline: Bronze → Bronze Secure | Real Chimera RDS + KMS, real Alchemy key |
-| Column mask: authorized user | Sees cleartext |
-| Column mask: unauthorized user | Sees `***REDACTED***` |
-| Pipeline re-run (idempotency) | Same output, no duplicates |
-| KMS access denied simulation | Graceful error, no data loss |
+| Test | Validates |
+|------|-----------|
+| Pipeline: Bronze → Bronze Secure | Real Chimera KMS, real Alchemy key |
+| Column mask: authorized vs unauthorized | Access control |
+| Pipeline re-run | Idempotency |
 
 ---
 
-## 12. Implementation Plan
+## Appendix F: GCM Auth Tag Position
 
-### PR 1: Infrastructure — Service Credentials & IAM
+Chimera's Go `gcm.Seal(nil, iv, plaintext, nil)` appends the 16-byte GCM auth tag to the ciphertext. This is standard Go `crypto/cipher` behavior.
 
-| Task | Deliverable |
-|------|-------------|
-| Create IAM role in Chimera account for Alchemy KMS access | Terraform in infra repo |
-| Create IAM role in Alchemy account for Secrets Manager access | Terraform in infra repo |
-| Create UC service credentials (`chimera-kms-access`, `alchemy-encryption`) | SQL / Terraform |
-| Create secret scope `alchemy-encryption` (for column masks) | Terraform |
-| Generate AES-256 key, store in AWS Secrets Manager | Terraform |
-| Sync key to Databricks secret scope | Terraform |
+For `pycryptodome`, we split them:
+- Ciphertext: `data[:-16]`
+- Auth tag: `data[-16:]`
 
-### PR 2: ChimeraEnvelopeDecryptStrategy + Unit Tests
-
-| Task | Deliverable |
-|------|-------------|
-| Add `ChimeraEnvelopeDecryptStrategy` to `src/utils/decrypt_strategy.py` | Strategy class |
-| Unit tests: envelope parsing, GCM decrypt, cache behavior, passthrough | Test file |
-
-### PR 3: ChimeraDecryptReencryptTransformer + Factory Registration
-
-| Task | Deliverable |
-|------|-------------|
-| Create transformer at `src/pipeline_framework/transformer/transformers/chimera_decrypt_reencrypt_transformer.py` | Transformer class |
-| Register in `transformer_factory.py` | Factory update |
-| Integration tests with mocked KMS | Test file |
-
-### PR 4: Pipeline Configuration + Bronze Secure Layer
-
-| Task | Deliverable |
-|------|-------------|
-| Add `bronze_secure` layer defaults to `tables.conf` | Config |
-| Add `bronze_secure` pipeline to `pipelines.yml` | Pipeline definition |
-| Add environment permissions in `environments/*.yml` | Permissions |
-| Column mask function + `apply_masks.py` script | SQL + Python |
-
-### PR 5: E2E Testing in Dev
-
-| Task | Deliverable |
-|------|-------------|
-| Deploy to dev, run against real Chimera data | Verified pipeline |
-| Test authorized/unauthorized column mask access | Access control verified |
-| Performance benchmark (KMS latency, cache hit rate) | Metrics |
-| Runbook for monitoring and incident response | Documentation |
-
----
-
-## Appendix A: GCM Auth Tag Position
-
-Chimera's Go code uses `gcm.Seal(nil, iv, plaintext, nil)` which produces `ciphertext || tag` (tag appended). This is standard Go `crypto/cipher` behavior.
-
-For `pycryptodome`, we need to separate them:
-- Ciphertext: `envelope.ciphertext[:-16]`
-- Auth tag: `envelope.ciphertext[-16:]` (GCM tag is always 16 bytes)
-
-For re-encryption output, we produce `iv || ciphertext || tag` which is what Databricks `aes_decrypt(..., 'GCM')` expects when decoding `unbase64(value)`.
-
-## Appendix B: Encryption Context Binding
-
-Chimera's encryption context (`purpose`, `client_id`, `affiliate_id`) is **bound** to the DEK by KMS. If you supply the wrong context to `kms:Decrypt`, KMS rejects the request. This prevents:
-
-- Decrypting OAuth tokens with the form-submission context (or vice versa)
-- Cross-affiliate decryption
-- Accidental DEK reuse across purposes
-
-The IAM policy on the Chimera role should constrain `kms:EncryptionContext:affiliate_id` to limit which affiliates Alchemy can decrypt.
-
-## Appendix C: Why Not Decrypt in Spark SQL?
-
-Chimera uses **envelope encryption** with per-record DEKs. Each row requires a KMS API call to decrypt its DEK (or a cache hit). Spark SQL functions like `aes_decrypt()` can't make KMS calls. The Python UDF approach is necessary because:
-
-1. Each row may have a different DEK (encrypted by the same KMS key, but different random DEK)
-2. KMS calls require AWS credentials (via service credential)
-3. DEK caching across rows within a micro-batch is critical for performance
-
-This is fundamentally different from Alchemy's re-encryption, where one key encrypts all values — so `aes_decrypt()` with `secret()` works for column masks.
+For re-encryption output, we produce `iv || ciphertext || tag` which is the format Databricks `aes_decrypt(unbase64(value), key, 'GCM')` expects.
