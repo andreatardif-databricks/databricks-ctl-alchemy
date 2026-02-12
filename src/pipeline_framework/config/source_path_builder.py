@@ -18,6 +18,7 @@ class SourcePathBuilder:
         layer_config: dict,
         layer_defaults: dict,
         original_table_name: str,
+        src_table_name: str = None,
     ) -> str:
         """
         Build source path based on layer and configuration.
@@ -36,11 +37,12 @@ class SourcePathBuilder:
         if "source_path" in layer_config:
             return layer_config["source_path"]
 
+        src_name = src_table_name if src_table_name else original_table_name
         # Otherwise, auto-generate based on layer
         if layer == "bronze":
-            return self.build_bronze_source_path(original_table_name, layer_defaults)
+            return self.build_bronze_source_path(src_name, layer_defaults)
         if layer == "silver":
-            return self.build_silver_source_path(table_name, layer_defaults)
+            return self.build_silver_source_path(src_name, layer_defaults)
 
         # For other layers, require explicit source_path
         logger.warning(
