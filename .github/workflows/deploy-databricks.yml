@@ -257,7 +257,7 @@ jobs:
           payload=$(jq -n --arg name "salesforce_connection" --arg connection_type "SALESFORCE" \
             --arg username "$username" --arg password "$password" --arg domain "$domain" \
             --arg consumer_key "$consumer_key" --arg consumer_secret "$consumer_secret" --arg client_id "$client_id" \
-            '{connection_type:$connection_type, name:$name, options:{client_id:$consumer_key, client_secret:$consumer_secret, refresh_token:$consumer_key, is_sandbox:true}}')
+            '{connection_type:$connection_type, name:$name, properties:{client_id:$consumer_key, client_secret:$consumer_secret, refresh_token:$consumer_key, is_sandbox:true}}')
           echo "$payload" > /tmp/sf-conn.json
 
           # Quick verification: ensure the workspace accepts a minimal connection payload
