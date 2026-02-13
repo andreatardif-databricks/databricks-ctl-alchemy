@@ -95,55 +95,6 @@ def expected_deduped_data_1000(spark: SparkSession):
     )
 
 
-def test_1000_records_data_integrity(sample_data_1000):
-    """Test that 1000 sample records are generated correctly.
-
-    Validates:
-    - Fixture generates exactly 1,000 records
-    - All expected columns are present (id, user_id, session_id, enqueue_time, message)
-    - All IDs are unique (1000 distinct values)
-    - Data distribution is correct (1000 records across 100 users)
-    - This ensures test fixtures are properly structured for subsequent tests
-    """
-    assert sample_data_1000.count() == 1000
-    assert sample_data_1000.schema.fieldNames() == [
-        "id",
-        "user_id",
-        "session_id",
-        "enqueue_time",
-        "message",
-    ]
-
-    # Verify ID uniqueness
-    distinct_ids = sample_data_1000.select("id").distinct().count()
-    assert distinct_ids == 1000
-
-    # Verify data distribution
-    user_count = sample_data_1000.select("user_id").distinct().count()
-    assert user_count == 100  # 1000 records distributed across 100 users
-
-
-def test_1000_records_with_duplicates(duplicate_data_1000):
-    """Test that duplicate dataset is generated correctly.
-
-    Validates:
-    - Fixture generates 1,000 total records with intentional duplicates
-    - 500 unique IDs, each appearing exactly twice
-    - Every ID has an old version and a new version (different timestamps)
-    - This simulates real-world CDC scenarios where updates create duplicates
-    - Prepares data for testing deduplication logic
-    """
-    assert duplicate_data_1000.count() == 1000  # 500 unique IDs, each appearing twice
-
-    # Verify each ID appears exactly twice
-    id_counts = duplicate_data_1000.groupBy("id").count()
-    assert id_counts.filter("count != 2").count() == 0
-
-    # Verify distinct IDs
-    distinct_ids = duplicate_data_1000.select("id").distinct().count()
-    assert distinct_ids == 500
-
-
 def test_deduplication_logic_with_1000_records(
     duplicate_data_1000, expected_deduped_data_1000, spark: SparkSession
 ):

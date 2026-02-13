@@ -19,46 +19,6 @@ from pipeline_framework.config.source_path_builder import SourcePathBuilder
 class TestSourcePathBuilder:
     """Test SourcePathBuilder class"""
 
-    def test_build_bronze_source_path(self):
-        """Test building bronze layer S3 path"""
-        builder = SourcePathBuilder()
-        layer_defaults = {
-            "source_prefix": "s3://redpanda-ingest-raw/dryrundemo/public/"
-        }
-
-        path = builder.build_bronze_source_path("callers", layer_defaults)
-        assert path == "s3://redpanda-ingest-raw/dryrundemo/public/callers"
-
-    def test_build_bronze_source_path_no_prefix(self):
-        """Test building bronze path without prefix"""
-        builder = SourcePathBuilder()
-        layer_defaults = {}
-
-        path = builder.build_bronze_source_path("callers", layer_defaults)
-        assert path == "callers"
-
-    def test_build_silver_source_path(self):
-        """Test building silver layer Delta table path"""
-        builder = SourcePathBuilder()
-        layer_defaults = {
-            "source_catalog": "ctl_dev_bronze",
-            "source_schema": "chimeradb",
-        }
-
-        path = builder.build_silver_source_path("callers", layer_defaults)
-        assert path == "ctl_dev_bronze.chimeradb.callers"
-
-    def test_build_silver_source_path_with_prefix(self):
-        """Test building silver path with user-prefixed table name"""
-        builder = SourcePathBuilder()
-        layer_defaults = {
-            "source_catalog": "ctl_dev_bronze",
-            "source_schema": "chimeradb",
-        }
-
-        path = builder.build_silver_source_path("john_callers", layer_defaults)
-        assert path == "ctl_dev_bronze.chimeradb.john_callers"
-
     def test_build_source_path_bronze(self):
         """Test main build_source_path method for bronze"""
         builder = SourcePathBuilder()

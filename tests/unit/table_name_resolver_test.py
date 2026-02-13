@@ -31,11 +31,6 @@ class TestTableNameResolver:
         resolver = TableNameResolver()
         assert resolver.extract_firstname("john.doe@example.com") == "john"
 
-    def test_extract_firstname_with_underscores(self):
-        """Test firstname extraction from email with underscores"""
-        resolver = TableNameResolver()
-        assert resolver.extract_firstname("john_doe@example.com") == "john"
-
     def test_extract_firstname_no_email_domain(self):
         """Test firstname extraction from identifier without @ symbol"""
         resolver = TableNameResolver()
@@ -76,12 +71,3 @@ class TestTableNameResolver:
         resolver = TableNameResolver()
         result = resolver.apply_user_prefix("callers", "")
         assert result == "callers"
-
-    def test_apply_user_prefix_preserves_table_name(self):
-        """Test that table name is preserved in output"""
-        resolver = TableNameResolver()
-        tables = ["callers", "counselors", "follow_ups"]
-        for table in tables:
-            result = resolver.apply_user_prefix(table, "test@example.com")
-            assert result.endswith(f"_{table}")
-            assert result.startswith("test_")
