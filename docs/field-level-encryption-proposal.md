@@ -1,5 +1,37 @@
 # Field-Level Encryption for Alchemy
 
+## Problem Statement
+
+Chimera stores PII (phone numbers, OAuth tokens, form submissions) using envelope encryption with per-affiliate AWS KMS keys. As we ingest this data into Alchemy via CDC, we need to:
+
+1. **Decrypt** Chimera's envelope-encrypted fields using cross-account KMS access
+2. **Re-encrypt** with Alchemy-owned keys so downstream layers are self-contained — no cross-account calls at query time
+3. **Scale** this pattern to 30+ data sources without per-source infrastructure churn
+4. **Rotate keys** with zero downtime and no backfill jobs
+5. **Keep it simple** — the fewer moving parts, the fewer things break
+
+This proposal defines the encryption standard, key access model, rotation strategy, and a reusable transformer pattern for Bronze ingestion.
+
+---
+
+## Table of Contents
+
+1. [End-to-End Flow](#1-end-to-end-flow)
+2. [Chimera Key Rotation & In-Flight Records](#2-chimera-key-rotation--in-flight-records)
+3. [Alchemy's Encryption Standard](#3-alchemys-encryption-standard)
+4. [Alchemy Key Rotation](#4-alchemy-key-rotation)
+5. [Key Access: Service Credentials + ABAC](#5-key-access-service-credentials--abac)
+6. [Implementation Plan](#6-implementation-plan)
+7. [Reusable Pattern for Future Sources](#7-reusable-pattern-for-future-sources)
+- [Appendix A: ChimeraEnvelopeDecryptStrategy (Code)](#appendix-a-chimeraenvelopedecryptstrategy-code)
+- [Appendix B: ChimeraDecryptReencryptTransformer (Code)](#appendix-b-chimeradecryptreencrypttransformer-code)
+- [Appendix C: Pipeline Configuration](#appendix-c-pipeline-configuration)
+- [Appendix D: IAM Policies](#appendix-d-iam-policies)
+- [Appendix E: Verification Plan](#appendix-e-verification-plan)
+- [Appendix F: GCM Auth Tag Position](#appendix-f-gcm-auth-tag-position)
+
+---
+
 ## 1. End-to-End Flow
 
 Data arrives from Chimera already encrypted. Alchemy never sees plaintext at rest in Bronze.
