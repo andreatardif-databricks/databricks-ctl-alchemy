@@ -1,35 +1,35 @@
-# Column-Level Encryption for Alchemy
+# Field-Level Encryption for Alchemy
 
 ## 1. End-to-End Flow
 
-Data arrives from Chimera already encrypted. Alchemy never sees plaintext at rest.
+Data arrives from Chimera already encrypted. Alchemy never sees plaintext at rest in Bronze.
 
 ```
-  Chimera RDS              Raw                   Bronze                        Query
- ┌────────────┐     ┌──────────────┐     ┌───────────────────┐     ┌────────────────────┐
- │  envelope-  │ CDC │  encrypted   │     │  re-encrypted     │     │                    │
- │  encrypted  │────▶│  blobs pass  │────▶│  with Alchemy's   │────▶│  column mask auto- │
- │  fields     │     │  through     │     │  own AES-256-GCM  │     │  decrypts for      │
- │             │     │  as-is       │     │  key               │     │  authorized users  │
- └────────────┘     └──────────────┘     └───────────────────┘     └────────────────────┘
-                     (no key needed)      (Chimera key to           Authorized → cleartext
-                                           decrypt, Alchemy         Unauthorized → REDACTED
-                                           key to re-encrypt)
+  Chimera RDS              Raw                   Bronze                    Silver
+ ┌────────────┐     ┌──────────────┐     ┌───────────────────┐     ┌──────────────────┐
+ │  envelope-  │ CDC │  encrypted   │     │  re-encrypted     │     │  decrypted +     │
+ │  encrypted  │────▶│  blobs pass  │────▶│  with Alchemy's   │────▶│  anonymized for  │
+ │  fields     │     │  through     │     │  own AES-256-GCM  │     │  analyst access   │
+ │             │     │  as-is       │     │  key               │     │                  │
+ └────────────┘     └──────────────┘     └───────────────────┘     └──────────────────┘
+                     (no key needed)      (Chimera key to           Silver job decrypts
+                                           decrypt, Alchemy         with Alchemy key,
+                                           key to re-encrypt)       applies anonymization
 ```
 
 **Step by step:**
 
 1. **Raw** — CDC lands Chimera data unchanged. Encrypted fields are opaque blobs. No keys involved. This is how it works today.
 2. **Bronze** — A transformer decrypts each field using Chimera's KMS key (cross-account), then immediately re-encrypts it with Alchemy's own AES-256-GCM key. Plaintext never touches disk.
-3. **Query** — A Unity Catalog column mask calls `aes_decrypt()` with Alchemy's key. Authorized users (members of `pii-authorized-users` group) see cleartext. Everyone else sees `***REDACTED***`.
+3. **Silver** — The Bronze-to-Silver job decrypts with Alchemy's key and applies anonymization/masking rules. Analysts and consumers read from Silver.
 
 **Why re-encrypt instead of keeping Chimera's format?**
 
 | Alternative | Problem |
 |-------------|---------|
-| Keep Chimera envelopes in Raw | Every analyst query would need cross-account KMS calls. Doesn't scale. |
-| Decrypt to plaintext | PII in cleartext at rest. Fails compliance. |
-| **Decrypt → re-encrypt with our key** | Self-contained. One key we own. Column masking works. No cross-account at query time. |
+| Keep Chimera envelopes through to Silver | Every downstream job would need cross-account KMS calls. Doesn't scale. |
+| Decrypt to plaintext in Bronze | PII in cleartext at rest. Fails compliance. |
+| **Decrypt → re-encrypt with our key** | Self-contained. One key we own. No cross-account dependency beyond Bronze ingestion. |
 
 ---
 
@@ -76,7 +76,7 @@ Same algorithm Chimera uses, for consistency across the platform.
 | Algorithm | AES-256-GCM | Authenticated encryption. Same as Chimera. NIST recommended. Used in TLS 1.3. |
 | Key size | 256 bits | Standard. Matches Chimera. |
 | IV/Nonce | 12 bytes, random per value | Standard GCM nonce size. Unique per encryption. |
-| Output format | `base64(iv \|\| ciphertext \|\| tag)` | Native to Databricks `aes_decrypt(..., 'GCM')` — no custom parsing needed. |
+| Output format | `v{n}:base64(iv \|\| ciphertext \|\| tag)` | Version prefix for key resolution + standard GCM layout. |
 | Key storage | AWS Secrets Manager | Versioned, soft-delete, multi-region replication. |
 
 ### Why GCM?
@@ -84,115 +84,133 @@ Same algorithm Chimera uses, for consistency across the platform.
 - **Authenticated** — tampered ciphertext fails decryption (returns error, not garbage)
 - **Non-deterministic** — same plaintext → different ciphertext each time (prevents pattern analysis)
 - **Consistent** — same algorithm across Chimera and Alchemy, same team knowledge
-- **Databricks-native** — `aes_encrypt()` / `aes_decrypt()` support GCM out of the box
+- **Databricks-native** — `aes_encrypt()` / `aes_decrypt()` support GCM out of the box, used by the Silver decryption job
 
 ### Tradeoffs
 
 | Limitation | Impact | Workaround |
 |------------|--------|------------|
-| Can't filter on encrypted columns | `WHERE phone = 'x'` won't work directly | Decrypt in a CTE first |
-| Can't JOIN on encrypted columns | Same — need to decrypt first | CTE or materialized view |
+| Can't filter on encrypted Bronze columns | `WHERE phone = 'x'` won't work on Bronze | Query Silver instead (decrypted + anonymized) |
+| Can't JOIN on encrypted Bronze columns | Same — encrypted values differ each time | Query Silver instead |
 | Storage overhead (~20-30% for small values) | Negligible for most workloads | N/A |
 
-For PII (phone, email, submission JSON), these tradeoffs are acceptable — you display these values, you don't filter or join on them.
-
-### Column Masking
-
-One function handles all encrypted columns across all tables:
-
-```sql
-CREATE OR REPLACE FUNCTION bronze.decrypt_mask(encrypted_value STRING)
-RETURNS STRING
-RETURN CASE
-    WHEN is_member('pii-authorized-users') THEN
-        CAST(aes_decrypt(
-            unbase64(encrypted_value),
-            secret('alchemy-encryption', 'column-key'),
-            'GCM'
-        ) AS STRING)
-    ELSE '***REDACTED***'
-END;
-```
-
-Attached per column:
-```sql
-ALTER TABLE bronze.form_submissions
-    ALTER COLUMN submission_json SET MASK bronze.decrypt_mask;
-```
-
-Analysts query normally — no special syntax. Authorized users see cleartext, everyone else sees REDACTED.
+For PII (phone, email, submission JSON), these tradeoffs are acceptable. Analysts query Silver, not Bronze.
 
 ---
 
 ## 4. Alchemy Key Rotation
 
-Unlike Chimera (where data ages out, so rotation = "wait"), Alchemy data is long-lived. We need an explicit rotation procedure.
+Same approach as Chimera: new rows get the new key, old rows keep the old key. No backfill needed.
+
+All key versions are long-lived in AWS Secrets Manager. The key version prefix on each encrypted blob (`v1:`, `v2:`, ...) tells the Silver decryption job which key to use. This is the same principle as Chimera's envelope — the encrypted DEK carries metadata that resolves to the right key version.
 
 ### Procedure
 
 ```
-Phase 1: Prepare                    Phase 2: Backfill              Phase 3: Cutover
-┌─────────────────────┐            ┌─────────────────────┐        ┌─────────────────────┐
-│ Generate new key    │            │ Batch job:          │        │ Update column mask  │
-│ Store as v2 in      │            │ Read each row,      │        │ to use new key      │
-│ Secrets Manager     │────────▶   │ decrypt with old,   │───────▶│                     │
-│                     │            │ re-encrypt with new  │        │ Remove old key from │
-│ Update pipeline to  │            │                     │        │ pipeline config     │
-│ encrypt with new key│            │ Idempotent — safe   │        │                     │
-└─────────────────────┘            │ to re-run           │        │ Schedule old key    │
-                                   └─────────────────────┘        │ deletion (30 days)  │
-                                                                  └─────────────────────┘
+Step 1: Generate              Step 2: Update Pipeline         Step 3: Done
+┌─────────────────────┐      ┌─────────────────────┐        ┌─────────────────────┐
+│ Generate new key    │      │ Update pipeline to   │        │ Old rows: decrypted │
+│ Store as new version│─────▶│ encrypt with new key │───────▶│ with old key (v1)   │
+│ in Secrets Manager  │      │ (new blob prefix:    │        │                     │
+│                     │      │  v2:base64(...))     │        │ New rows: decrypted │
+└─────────────────────┘      └─────────────────────┘        │ with new key (v2)   │
+                                                             │                     │
+                                                             │ Silver resolves key │
+                                                             │ version from prefix │
+                                                             └─────────────────────┘
 ```
 
 **Step by step:**
 
 1. **Generate new key** — store as new version in AWS Secrets Manager
-2. **Update pipeline config** — point `alchemy_secret_arn` to new key version. New data encrypted with new key from this point forward.
-3. **Backfill** — batch job reads existing Bronze rows, decrypts with old key, re-encrypts with new key. This job is idempotent — safe to re-run on failure.
-4. **Update column mask** — sync new key to Databricks secret scope (Terraform). Update `decrypt_mask` if scope/key name changed. In practice, if the scope name stays the same, Terraform sync is the only step.
-5. **Remove old key reference** — clean up old config
-6. **Schedule deletion** — AWS Secrets Manager soft-delete with 30-day recovery window
+2. **Update pipeline config** — increment key version. New data gets `v2:base64(iv || ciphertext || tag)`. Pipeline restart picks up the new key.
+3. **That's it.** Silver already has access to all key versions and resolves from the prefix.
 
-### Safety Nets
+### Key Version Prefix
 
-| Risk | Mitigation |
-|------|-----------|
-| Backfill fails midway | Idempotent. Re-run picks up where it left off. Old key still works. |
-| New key is wrong/corrupt | Column mask returns errors (not garbage — GCM is authenticated). Rollback: revert Terraform, re-sync old key. |
-| Old key deleted before backfill completes | 30-day soft-delete window. Recover from Secrets Manager. |
-| Pipeline processes old+new data during transition | Both keys remain valid until backfill completes. No data loss. |
+Each re-encrypted blob is prefixed with its key version:
+
+```
+v1:base64(iv || ciphertext || tag)    ← encrypted with key version 1
+v2:base64(iv || ciphertext || tag)    ← encrypted with key version 2
+```
+
+The Silver decryption job parses the prefix, looks up the corresponding key from Secrets Manager, and decrypts. No trial-and-error, no guessing.
+
+### Why No Backfill?
+
+| Concern | Answer |
+|---------|--------|
+| Old rows encrypted with old key? | Old key stays in Secrets Manager. Silver resolves it from prefix. |
+| Key accumulation over years? | Rotation is annual. 5 keys after 5 years is trivial to manage. |
+| What if old key is compromised? | That's an **incident response** procedure (emergency re-encrypt), not routine rotation. See below. |
+
+### Compromised Key — Incident Response
+
+If a key is compromised, you **do** need to re-encrypt existing rows to get them off the compromised key. This is the only scenario requiring a backfill:
+
+1. **Generate new key** immediately
+2. **Run emergency re-encrypt job** — reads Bronze rows with the compromised key version prefix, decrypts with old key, re-encrypts with new key, updates prefix
+3. **Revoke compromised key** — hard-delete from Secrets Manager (no 30-day soft-delete window for compromised material)
+4. **Audit** — query Bronze for any rows still carrying the compromised version prefix to confirm zero remain
+
+This job doesn't need to exist on day one. But the key version prefix makes it trivial to build when needed — you can identify exactly which rows are affected with a simple `WHERE blob LIKE 'v1:%'`.
 
 ### How Often?
 
-For PII encryption at rest, annual rotation is standard. More frequent is fine — the procedure is safe and automated.
+For PII encryption at rest, annual rotation is standard. The procedure is two steps — generate key, update config.
 
 ---
 
-## 5. Key Access: Service Credentials
+## 5. Key Access: Service Credentials + ABAC
 
-We use **Unity Catalog Service Credentials** (IAM role assumption) instead of Databricks secret scopes wherever possible.
+We use **Unity Catalog Service Credentials** (IAM role assumption) exclusively. No Databricks secret scopes needed. Both layers use **ABAC (Attribute-Based Access Control)** to authorize key access via resource tags — no hardcoded ARNs in IAM policies.
 
-| Access Path | What | How |
-|-------------|------|-----|
-| `chimera-kms-access` service credential | Decrypt Chimera's DEKs | Cross-account IAM role → `kms:Decrypt` |
-| `alchemy-encryption` service credential | Fetch Alchemy's AES key | Same-account IAM role → `secretsmanager:GetSecretValue` |
-| `alchemy-encryption` secret scope | Column mask decryption | `secret()` SQL function (Terraform-synced mirror) |
+| Access Path | What | Used By | ABAC Tag | How |
+|-------------|------|---------|----------|-----|
+| `chimera-kms-access` service credential | Decrypt Chimera's DEKs | Bronze pipeline | `chimera:purpose=field-encryption` | Cross-account IAM role → `kms:Decrypt` |
+| `alchemy-encryption` service credential | Fetch Alchemy's AES key(s) | Bronze pipeline, Silver job | `alchemy:purpose=field-encryption` | Same-account IAM role → `secretsmanager:GetSecretValue` |
 
-The secret scope is only needed because column masks run in Spark SQL and can't call Python. It's a read-only mirror of the AWS Secrets Manager value, synced by Terraform.
+### Why ABAC for Both Layers?
+
+Same pattern, same benefits:
+
+| Benefit | Without ABAC | With ABAC |
+|---------|-------------|-----------|
+| Adding a new key version | Update IAM policy with new ARN | Tag the new secret. Done. |
+| Onboarding a new source (30+ sources) | Add another ARN to the policy | Tag with `alchemy:purpose=field-encryption`. Same policy. |
+| Auditing access | Parse ARN wildcards | Query by tag: "show me everything tagged `field-encryption`" |
+| Revoking access during incident | Find and remove specific ARNs | Remove the tag from the compromised secret |
+
+This mirrors what Chimera already does for KMS — the IAM policy never changes, only tags on resources.
+
+### Secrets Manager Layout
+
+One secret per key version, all tagged with `alchemy:purpose=field-encryption`:
+
+```
+ctl-encryption-keys/
+├── column-key-v1    ← original key       (tag: alchemy:purpose=field-encryption)
+├── column-key-v2    ← after first rotation (tag: alchemy:purpose=field-encryption)
+└── column-key-v3    ← after second rotation (tag: alchemy:purpose=field-encryption)
+```
+
+- **Bronze** reads a single key (the current version, from `alchemy_secret_arn` + `alchemy_key_version` in pipeline config).
+- **Silver** reads whichever key version the row's prefix indicates. On startup it can pre-fetch all active versions, or lazily fetch and cache on first encounter.
+- **New key versions** are accessible the moment they're created and tagged — no IAM policy update, no Terraform apply for permissions.
 
 ---
 
 ## 6. Implementation Plan
 
-### PR 1: Infrastructure — IAM & Service Credentials
+### PR 1: Infrastructure — IAM, Service Credentials & ABAC
 
 | Task | Deliverable |
 |------|-------------|
-| IAM role in Chimera account (`kms:Decrypt` only, constrained by encryption context) | Terraform |
-| IAM role in Alchemy account (`secretsmanager:GetSecretValue`) | Terraform |
+| IAM role in Chimera account (`kms:Decrypt`, ABAC on `chimera:purpose=field-encryption`) | Terraform |
+| IAM role in Alchemy account (`secretsmanager:GetSecretValue`, ABAC on `alchemy:purpose=field-encryption`) | Terraform |
 | UC service credentials (`chimera-kms-access`, `alchemy-encryption`) | SQL / Terraform |
-| Secret scope `alchemy-encryption` + key sync | Terraform |
-| Generate AES-256 key in AWS Secrets Manager | Terraform |
+| Generate AES-256 key in AWS Secrets Manager, tagged `alchemy:purpose=field-encryption` | Terraform |
 
 ### PR 2: ChimeraEnvelopeDecryptStrategy + Unit Tests
 
@@ -215,14 +233,13 @@ The secret scope is only needed because column masks run in Spark SQL and can't 
 |------|-------------|
 | `bronze` layer config in `tables.conf` | Config |
 | `bronze` pipeline in `pipelines.yml` | Pipeline definition |
-| Column mask function + `apply_masks.py` | SQL + Python |
 
 ### PR 5: E2E Validation in Dev
 
 | Task | Deliverable |
 |------|-------------|
 | Pipeline against real Chimera data + KMS | Working pipeline |
-| Column mask authorized / unauthorized access | Access control verified |
+| Verify re-encrypted Bronze data is decryptable by Silver job | Roundtrip verified |
 | Performance: KMS latency, cache hit rate | Metrics |
 
 ---
@@ -244,9 +261,7 @@ DecryptStrategy (ABC)
 2. Register a transformer in the factory (or reuse the existing one with config)
 3. Add config to `tables.conf`
 
-Everything else — re-encryption, column masks, key storage, access control — stays the same.
-
----
+Everything else — re-encryption, key storage, access control — stays the same.
 
 ---
 
@@ -362,6 +377,7 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
         alchemy_service_credential:   str        — UC service credential for Alchemy SM
         alchemy_secret_arn:           str        — ARN of AES key in Secrets Manager
         alchemy_secret_region:        str        — AWS region (default: us-east-1)
+        alchemy_key_version:          str        — Key version prefix (default: "v1")
     """
 
     def __init__(self, config: PipelineConfig, enable_logging: bool = True):
@@ -395,6 +411,7 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
         self._alchemy_key = bytes.fromhex(
             sm_client.get_secret_value(SecretId=props["alchemy_secret_arn"])["SecretString"]
         )
+        self._key_version = props.get("alchemy_key_version", "v1")
 
     @staticmethod
     def _get_credential_provider(credential_name: str):
@@ -414,6 +431,7 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
 
         decrypt_ctx = self._decrypt_context
         alchemy_key = self._alchemy_key
+        key_version = self._key_version
 
         def decrypt_reencrypt(payload: str) -> str:
             if not payload:
@@ -421,11 +439,11 @@ class ChimeraDecryptReencryptTransformer(BaseTransformer):
             plaintext = decrypt_ctx.decrypt_ctl_payload(encrypted_payload=payload)
             if not plaintext:
                 return plaintext
-            # Re-encrypt: base64(iv || ciphertext || tag)
+            # Re-encrypt: v{n}:base64(iv || ciphertext || tag)
             iv = os.urandom(12)
             cipher = AES.new(alchemy_key, AES.MODE_GCM, nonce=iv)
             ct, tag = cipher.encrypt_and_digest(plaintext.encode("utf-8"))
-            return base64.b64encode(iv + ct + tag).decode("utf-8")
+            return f"{key_version}:{base64.b64encode(iv + ct + tag).decode('utf-8')}"
 
         udf = F.udf(decrypt_reencrypt, "string")
         for column in columns:
@@ -472,8 +490,9 @@ layer_defaults:
       chimera_service_credential: "chimera-kms-access"
       chimera_kms_region: "us-east-1"
       alchemy_service_credential: "alchemy-encryption"
-      alchemy_secret_arn: "arn:aws:secretsmanager:us-east-1:ALCHEMY_ACCT:secret:ctl-encryption-keys/column-key"
+      alchemy_secret_arn: "arn:aws:secretsmanager:us-east-1:ALCHEMY_ACCT:secret:ctl-encryption-keys/column-key-v1"
       alchemy_secret_region: "us-east-1"
+      alchemy_key_version: "v1"
 
 tables:
   - table: form_submissions
@@ -522,7 +541,7 @@ chimeradb_bronze_dlt_pipeline:
 
 ## Appendix D: IAM Policies
 
-### Chimera Account — Role for Alchemy KMS Access
+### Chimera Account — Role for Alchemy KMS Access (ABAC)
 
 ```json
 {
@@ -532,9 +551,10 @@ chimeradb_bronze_dlt_pipeline:
       "Sid": "AllowAlchemyKMSDecrypt",
       "Effect": "Allow",
       "Action": ["kms:Decrypt"],
-      "Resource": "arn:aws:kms:us-east-1:CHIMERA_ACCT:key/*",
+      "Resource": "*",
       "Condition": {
         "StringEquals": {
+          "aws:ResourceTag/chimera:purpose": "field-encryption",
           "kms:EncryptionContext:affiliate_id": "ctl"
         }
       }
@@ -543,9 +563,11 @@ chimeradb_bronze_dlt_pipeline:
 }
 ```
 
+Two layers of ABAC: the KMS key must be tagged `chimera:purpose=field-encryption` (resource tag) **and** the decrypt request must include the correct `affiliate_id` encryption context (request attribute). This matches the pattern described in Chimera's encryption spec.
+
 Trust policy must include Databricks IAM role + self-assume (UC service credential requirement).
 
-### Alchemy Account — Role for Secrets Manager Access
+### Alchemy Account — Role for Secrets Manager Access (ABAC)
 
 ```json
 {
@@ -555,11 +577,18 @@ Trust policy must include Databricks IAM role + self-assume (UC service credenti
       "Sid": "AllowGetEncryptionKey",
       "Effect": "Allow",
       "Action": ["secretsmanager:GetSecretValue"],
-      "Resource": "arn:aws:secretsmanager:us-east-1:ALCHEMY_ACCT:secret:ctl-encryption-keys/*"
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "secretsmanager:ResourceTag/alchemy:purpose": "field-encryption"
+        }
+      }
     }
   ]
 }
 ```
+
+Any secret tagged `alchemy:purpose=field-encryption` is accessible. New key versions just need the tag — no policy update required. Tags are applied via Terraform when the secret is created.
 
 ### Databricks Service Credentials
 
@@ -586,7 +615,7 @@ GRANT ACCESS ON SERVICE CREDENTIAL alchemy_encryption TO `run_as_sp`;
 | Unsupported version | Raises ValueError |
 | GCM decrypt with known vectors | Correctness against Chimera test vectors |
 | DEK cache hit / miss / TTL expiry / LRU eviction | Cache behavior |
-| Decrypt → re-encrypt roundtrip | Alchemy's `aes_decrypt('GCM')` recovers original plaintext |
+| Decrypt → re-encrypt roundtrip | Strip version prefix, `aes_decrypt('GCM')` recovers original plaintext |
 
 ### Integration Tests
 
@@ -600,7 +629,7 @@ GRANT ACCESS ON SERVICE CREDENTIAL alchemy_encryption TO `run_as_sp`;
 | Test | Validates |
 |------|-----------|
 | Pipeline: Raw → Bronze | Real Chimera KMS, real Alchemy key |
-| Column mask: authorized vs unauthorized | Access control |
+| Bronze → Silver decryption | Re-encrypted data correctly decrypted by Silver job |
 | Pipeline re-run | Idempotency |
 
 ---
@@ -613,4 +642,4 @@ For `pycryptodome`, we split them:
 - Ciphertext: `data[:-16]`
 - Auth tag: `data[-16:]`
 
-For re-encryption output, we produce `iv || ciphertext || tag` which is the format Databricks `aes_decrypt(unbase64(value), key, 'GCM')` expects.
+For re-encryption output, we produce `v{n}:base64(iv || ciphertext || tag)`. The Silver decryption job strips the version prefix, resolves the key, then passes the base64 payload to `aes_decrypt(unbase64(value), key, 'GCM')`.
