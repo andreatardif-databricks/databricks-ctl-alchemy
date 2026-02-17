@@ -165,7 +165,6 @@ class PipelineConfig:
             layer_config=layer_config,
             layer_defaults=layer_defaults,
             original_table_name=original_table_name,
-            src_table_name=table_def.get("src_table_name"),
         )
 
         # Resolve primary keys with precedence
