@@ -15,26 +15,6 @@ on:
         description: 'AWS region (e.g., us-east-1, eu-west-1)'
         required: true
         type: string
-      sf_secret_arn:
-        description: 'ARN of AWS Secrets Manager secret containing Salesforce credentials (optional)'
-        required: false
-        type: string
-        default: ''
-      sf_aws_region:
-        description: 'AWS region for the Salesforce secret (optional; falls back to inputs.aws_region if empty)'
-        required: false
-        type: string
-        default: ''
-      sf_client_id:
-        description: 'Salesforce OAuth client_id to prefer/override (optional)'
-        required: false
-        type: string
-        default: ''
-      sf_domain:
-        description: 'Salesforce domain (e.g., login.salesforce.com) to include in connection (optional)'
-        required: false
-        type: string
-        default: ''
       git_ref:
         description: 'Git ref to checkout (branch, tag, or SHA)'
         required: false
@@ -225,62 +205,6 @@ jobs:
           echo "DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')" >> $GITHUB_OUTPUT
           echo "DATABRICKS_TOKEN=$(echo $SECRET_VALUE | jq -r '.token')" >> $GITHUB_OUTPUT
  
-      - name: Setup Salesforce Unity Catalog connection
-        id: setup-salesforce-connection
-        env:
-          DATABRICKS_HOST: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}
-          DATABRICKS_TOKEN: ${{ steps.get-databricks-creds.outputs.DATABRICKS_TOKEN }}
-          # Salesforce secret ARN and region come from workflow inputs (env-specific callers should forward them)
-          SF_SECRET_ARN: ${{ inputs.sf_secret_arn }}
-          SF_AWS_REGION: ${{ inputs.sf_aws_region }}
-          # Inputs that callers may provide to override or specify client id/domain
-          SF_CLIENT_ID_INPUT: ${{ inputs.sf_client_id }}
-          SF_DOMAIN_INPUT: ${{ inputs.sf_domain }}
-        run: |
-          # This step will create or update a Unity Catalog connection named 'salesforce_connection'
-          # It prefers an AWS Secrets Manager secret (SF_SECRET_ARN) and falls back to repo secrets.
-
-          region=${SF_AWS_REGION:-${{ inputs.aws_region }}}
-
-          echo "Fetching Salesforce secrets from Secrets Manager: $SF_SECRET_ARN"
-          SECRET_VALUE=$(aws secretsmanager get-secret-value --secret-id "$SF_SECRET_ARN" --region "$region" --query SecretString --output text)
-
-          username=$(echo "$SECRET_VALUE" | jq -r '.username')
-          password=$(echo "$SECRET_VALUE" | jq -r '.password')
-          domain_from_secret=$(echo "$SECRET_VALUE" | jq -r '.domain')
-          # Support either consumer_key/consumer_secret (as in your code) or client_id/client_secret
-          consumer_key=$(echo "$SECRET_VALUE" | jq -r '.consumer_key')
-          consumer_secret=$(echo "$SECRET_VALUE" | jq -r '.consumer_secret')
-          client_id="$SF_CLIENT_ID_INPUT"
-          domain="$SF_DOMAIN_INPUT"
-
-          payload=$(jq -n --arg name "salesforce_connection" --arg connection_type "SALESFORCE" \
-            --arg username "$username" --arg password "$password" --arg domain "$domain" \
-            --arg consumer_key "$consumer_key" --arg consumer_secret "$consumer_secret" --arg client_id "$client_id" \
-            '{connection_type:$connection_type, name:$name, options:{client_id:$consumer_key, client_secret:$consumer_secret, refresh_token:$consumer_key, is_sandbox:true}}')
-          echo "$payload" > /tmp/sf-conn.json
-
-          # Quick verification: ensure the workspace accepts a minimal connection payload
-          # curl -sS -X POST "${DATABRICKS_HOST}/api/2.1/unity-catalog/connections" \
-          #   -H "Authorization: Bearer ${DATABRICKS_TOKEN}" \
-          #   -H "Content-Type: application/json" \
-          #   -d '{"name":"salesforce-verify","connection_type":"salesforce","properties":{}}' -w "\nHTTP:%{http_code}\n" -o /dev/stdout || echo "verification curl failed (non-zero exit)"
-
-          # Send payload inline to databricks CLI (no file-read)
-          databricks api post /api/2.1/unity-catalog/connections --json "$payload" || {
-            echo "databricks api post failed"; exit 1
-          }
-
-          # databricks api post /api/2.1/unity-catalog/connections --json @/tmp/sf-conn.json
-          
-          # Try create, fall back to update if already exists
-          # if databricks connections create --json @/tmp/sf-conn.json; then
-          #   echo "Created Salesforce connection"
-          # else
-          #   databricks connections update salesforce_connection --json @/tmp/sf-conn.json || true
-          #   echo "Updated Salesforce connection (if it existed)"
-          # fi
-
       - name: Deploy Databricks bundle
         env:
           DATABRICKS_HOST: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}
@@ -331,3 +255,4 @@ jobs:
           echo "- **Host**: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Git Ref**: ${{ inputs.git_ref || github.ref }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          
