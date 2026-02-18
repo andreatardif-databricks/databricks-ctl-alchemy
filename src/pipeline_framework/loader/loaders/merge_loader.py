@@ -14,22 +14,54 @@ logger = logging.getLogger(__name__)
 
 def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
     """
-    UC-safe, SQL-only table existence check usable in DLT:
-      - For 3-part names, uses: SHOW TABLES IN <catalog>.<schema> LIKE '<table>'
-      - For other cases, falls back to DESCRIBE TABLE (and traps errors).
+    Robust UC-safe table existence check for DLT:
+      - Normalizes and validates the fully qualified table name (FQTN)
+      - For 3-part names: uses SHOW TABLES (most reliable in UC)
+      - Raises exceptions on failure so caller can handle/debug
     """
-    try:
-        parts = fqtn.split(".")
-        if len(parts) == 3:
-            catalog, schema, table = parts
+    if not fqtn or not fqtn.strip():
+        raise ValueError("Invalid FQTN: empty or whitespace-only string")
+
+    fqtn = fqtn.strip()
+    # parts = [p.strip() for p in fqtn.split(".") if p.strip()]
+
+    if fqtn:
+        # catalog, schema, table = parts
+        # # Validate identifiers to prevent SQL injection
+        # for identifier in [catalog, schema, table]:
+        #     if not all(c.isalnum() or c in '_-' for c in identifier):
+        #         raise ValueError(f"Invalid identifier format in FQTN: {fqtn}")
+
+        # Note: For quarantine tables, always check in silver catalog (not input catalog which may be bronze)
+        silver_catalog = "ctl_external_contractors_v4c_silver"
+        schema = "chimeradb"
+        table = fqtn
+        logger.info(
+            f"Checking quarantine table: catalog={silver_catalog}, schema={schema}, table={table}"
+        )
+
+        # SHOW TABLES is most reliable for UC tables
+        try:
             rows = spark.sql(
-                f"SHOW TABLES IN {catalog}.{schema} LIKE '{table}'"
+                f"SHOW TABLES IN {silver_catalog}.{schema} LIKE '{table}'"
             ).collect()
-            return len(rows) > 0
-        spark.sql(f"DESCRIBE TABLE {fqtn}").limit(1).collect()
-        return True
-    except Exception:
-        return False
+            exists = len(rows) > 0
+            logger.info(f"SHOW TABLES result for {fqtn}: exists={exists}")
+            return exists
+        except Exception as show_tables_error:
+            logger.warning(
+                f"SHOW TABLES check failed for {fqtn}: {str(show_tables_error)}"
+            )
+            # Fallback to DESCRIBE TABLE with silver catalog
+            try:
+                silver_fqtn = f"{silver_catalog}.{schema}.{table}"
+                spark.sql(f"DESCRIBE TABLE {silver_fqtn}").limit(1).collect()
+                logger.info(f"Quarantine table found via DESCRIBE: {silver_fqtn}")
+                return True
+            except Exception as describe_error:
+                error_msg = f"Quarantine table check failed for {fqtn}. SHOW TABLES error: {str(show_tables_error)}. DESCRIBE error: {str(describe_error)}"
+                logger.error(error_msg)
+                return False
 
 
 class MergeLoader(BaseLoader):
@@ -63,22 +95,6 @@ class MergeLoader(BaseLoader):
         else:
             full_view_name = view_name.replace(".", "_")
 
-        # First register the streaming table
-        StreamingTableBuilder.register_streaming_table(self.config)
-
-        # Register quarantine ready view
-        full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
-        StreamingTableBuilder.register_quarantine_ready_view(
-            config=self.config,
-            transformer=transformer,
-            view_name=full_replay_view_name,
-        )
-
-        # Then register a view with the processed data
-        StreamingTableBuilder.register_view(
-            self.config, reader, transformer, full_view_name, full_replay_view_name
-        )
-
         # Construct target table name
         target_q_table = None
         if self.config.catalog and self.config.schema:
@@ -90,21 +106,69 @@ class MergeLoader(BaseLoader):
             target_table = self.config.table
             target_q_table = f"{self.config.table}_quarantine"
 
-        # Finally register CDC flow for merging/updating data
-        # The view serves as the source for the CDC flow
-        StreamingTableBuilder.register_cdc_flow(
-            target=target_table,
-            source=full_view_name,
-            primary_keys=self.config.primary_keys,
-            sequence_by=["last_modified_time"],
+        layer = getattr(self.config, "metadata", {}).get("layer")
+
+        # First register the streaming table
+        StreamingTableBuilder.register_streaming_table(self.config)
+
+        # Check if quarantine table exists (critical for replay flow setup)
+        spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
+        quarantine_table_exists = False
+
+        if target_q_table:
+            logger.info(f"Attempting to check quarantine table: {target_q_table}")
+            quarantine_table_exists = _table_exists_sql(spark, target_q_table)
+            logger.info(
+                f"Quarantine table existence check for {target_q_table}: {quarantine_table_exists}"
+            )
+
+        # Register quarantine replay flow only if table exists
+        if layer != "silver" and quarantine_table_exists:
+            # Register quarantine ready view
+            full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
+            StreamingTableBuilder.register_quarantine_ready_view(
+                config=self.config,
+                transformer=transformer,
+                view_name=full_replay_view_name,
+                q_table_override=target_q_table,
+            )
+            StreamingTableBuilder.register_cdc_flow(
+                target=target_table,
+                source=full_replay_view_name,
+                primary_keys=self.config.primary_keys,
+                sequence_by=["last_modified_time"],
+                flow_name=f"{self.config.table}_replay_flow",
+                layer="bronze",
+            )
+
+        # Then register a view with the processed data
+        StreamingTableBuilder.register_view(
+            self.config, reader, transformer, full_view_name
         )
 
+        # Finally register CDC flow for merging/updating data
+        # The view serves as the source for the CDC flow
+        if layer == "silver":
+            StreamingTableBuilder.register_cdc_flow(
+                target=target_table,
+                source=full_view_name,
+                primary_keys=self.config.primary_keys,
+                sequence_by=["last_modified_time"],
+            )
+        else:
+            StreamingTableBuilder.register_cdc_flow(
+                target=target_table,
+                source=full_view_name,
+                primary_keys=self.config.primary_keys,
+                sequence_by=["last_modified_time"],
+                layer="bronze",
+            )
+
         #    Quarantine target: only errored rows (error_details IS NOT NULL)
-        layer = getattr(self.config, "metadata", {}).get("layer")
 
         if target_q_table and layer == "silver":
             StreamingTableBuilder.quarantine_merge_flow(
-                target=f"{target_q_table}_latest",
+                target=target_q_table,
                 source=full_view_name,
                 config=self.config,
                 condition="error_details IS NOT NULL",

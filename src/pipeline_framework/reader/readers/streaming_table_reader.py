@@ -32,7 +32,9 @@ class StreamingTableReader(BaseReader):
         """
 
         # Read from streaming table using streaming read
-        df = self.config.spark.readStream.table(self.source_path)
+        df = self.config.spark.readStream.option("readChangeFeed", "true").table(
+            self.source_path
+        )
 
         # Add error_details column
 

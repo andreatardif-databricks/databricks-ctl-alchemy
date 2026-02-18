@@ -33,17 +33,21 @@ class QuarantineManager:
         is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
 
         # 1) Load
-        if is_sql:
-            df = spark.sql(src)
-        else:
-            if streaming:
-                # Try streaming first for continuous replay
-                try:
-                    df = spark.readStream.option("ignoreChanges", "true").table(src)
-                except Exception:
-                    df = spark.table(src)
+        try:
+            if is_sql:
+                df = spark.sql(src)
             else:
-                df = spark.table(src)
+                if streaming:
+                    # option("ignoreChanges", "true") is useful for Delta streaming
+                    # but will fail if the table doesn't exist
+                    df = spark.readStream.option("ignoreChanges", "true").table(src)
+                else:
+                    df = spark.table(src)
+        except Exception as e:
+            # Check if the error message indicates a missing table/view
+            if "TABLE_OR_VIEW_NOT_FOUND" in str(e) or "not found" in str(e).lower():
+                return None
+            raise e
 
         # 2) Filter to ready
         predicate = "recovery_status = 'ready'"
@@ -66,7 +70,7 @@ class QuarantineManager:
         #     # This matches your existing usage pattern elsewhere
         #     df = transformer.transform()(df)
 
-        df = df.withColumn("last_modified_time", F.col("quarantined_at"))
+        # df = df.withColumn("last_modified_time", F.col("quarantined_at"))
         df = df.drop("quarantined_at") if "quarantined_at" in df.columns else df
 
         return df
