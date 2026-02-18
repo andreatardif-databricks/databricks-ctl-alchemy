@@ -35,7 +35,7 @@ def minimal_config():
                     "transformers": [],
                 },
                 "silver": {
-                    "reader": "kafka",
+                    "reader": "streaming_table",
                     "loader": "merge",
                     "source_catalog": "catalog",
                     "source_schema": "schema",
