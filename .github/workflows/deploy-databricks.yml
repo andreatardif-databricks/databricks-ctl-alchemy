@@ -255,4 +255,3 @@ jobs:
           echo "- **Host**: ${{ steps.get-databricks-creds.outputs.DATABRICKS_HOST }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Git Ref**: ${{ inputs.git_ref || github.ref }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
-          
