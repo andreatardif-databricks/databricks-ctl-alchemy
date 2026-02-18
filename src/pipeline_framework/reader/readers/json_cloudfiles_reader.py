@@ -41,6 +41,10 @@ class JSONCloudFilesReader(BaseReader):
             "cloudFiles.format", "json"
         )
 
+        # CRITICAL: Enable rescued data column to prevent silent data loss
+        # This captures malformed records instead of dropping them
+        reader = reader.option("cloudFiles.rescuedDataColumn", "_rescued_data")
+
         if self.config.table_schema:
             # Use explicit schema
             reader = reader.schema(self.config.table_schema)
