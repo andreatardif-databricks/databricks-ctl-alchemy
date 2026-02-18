@@ -46,6 +46,16 @@ class StreamingTableBuilder:
                     "Cleaned": "error_details IS NULL",
                 },
             )
+        elif layer == "bronze":
+            # Bronze layer: Add expectation to monitor for rescued data
+            # This alerts when malformed records are captured but doesn't drop them
+            dp.create_streaming_table(
+                name=table_name,
+                table_properties=table_properties,
+                expect_all={
+                    "no_rescued_data": "_rescued_data IS NULL",
+                },
+            )
         else:
             dp.create_streaming_table(
                 name=table_name,
