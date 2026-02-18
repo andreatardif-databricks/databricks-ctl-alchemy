@@ -255,15 +255,16 @@ def test_schema_evolution_mode_compatibility():
 
 def test_rescued_data_column_cannot_be_overridden():
     """
-    Test that rescued data column is always set, even if custom options try to override.
+    Test that rescued data column cannot be overridden by custom options.
 
     This ensures the safety net cannot be accidentally disabled.
 
     Validates:
-    - Rescued data column is set to _rescued_data
-    - Any attempt to override via custom options is ignored or comes after
+    - Rescued data column is always set to _rescued_data
+    - Custom attempts to override are filtered out
+    - The final rescued data column value is always _rescued_data
     """
-    # Try to override with custom options (this should not work)
+    # Try to override with custom options (this should be filtered out)
     json_spec = JSONSpec(options={"cloudFiles.rescuedDataColumn": "wrong_column"})
     config = PipelineConfig(
         catalog="test_catalog",
@@ -302,12 +303,16 @@ def test_rescued_data_column_cannot_be_overridden():
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.rescuedDataColumn"
         ]
 
-        # Verify that _rescued_data is set (the first call should be the correct one)
-        # Since options are applied after the rescued column, the last one wins
-        # But our implementation sets it before custom options, so last call wins
-        assert len(rescued_calls) >= 1, "rescuedDataColumn should be set"
-        # The last call should be from custom options overriding our safety net
-        # This test documents current behavior - in production we'd want to prevent this
+        # Verify that exactly ONE call to rescuedDataColumn exists
+        # (the custom override should have been filtered out)
+        assert len(rescued_calls) == 1, (
+            "rescuedDataColumn should be set exactly once (override prevented)"
+        )
+
+        # Verify the value is always _rescued_data (not the attempted override)
+        assert rescued_calls[0][0][1] == "_rescued_data", (
+            "rescuedDataColumn must be _rescued_data, custom override should be prevented"
+        )
 
 
 def test_source_path_is_used():
