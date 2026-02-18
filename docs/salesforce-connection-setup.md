@@ -1,8 +1,8 @@
 # Salesforce Unity Catalog connection — setup & notes
 
 ## Summary ✅
-- We use a Unity Catalog *Connection* to allow Databricks to reach Salesforce and land Bronze tables.  
-- The repo contains automation (Databricks API / CI) to create a Salesforce connection, but that automation requires an OAuth **refresh token** (not currently available).  Because of that, the connection in the workspace was created manually and pipelines reference it at runtime.
+- The repository does **not** currently contain working automation to create the Salesforce Unity Catalog connection — it was created manually in the workspace. The steps to automate creation (Databricks API / CI) are described in this README and should be implemented when a valid OAuth refresh token is available.
+- While automation is the desired state, the pipeline today references the manually-created connection so Bronze tables can be ingested from Salesforce.
 
 ---
 
@@ -26,7 +26,7 @@ databricks api post /api/2.1/unity-catalog/connections --json '{
 - The actual deploy step that attempts this lives in: `./.github/workflows/deploy-databricks.yml` (step: *Setup Salesforce Unity Catalog connection*).
 
 ### CI step example (GitHub Actions) — simplified
-Below is the essential snippet used by CI to create/update the Unity Catalog connection.  Optional override inputs (`SF_CLIENT_ID_INPUT`, `SF_DOMAIN_INPUT`) have been removed from this example for clarity — the workflow primarily reads credentials from the configured Secrets Manager secret.
+Below is the essential snippet used by CI to create/update the Unity Catalog connection. The workflow primarily reads credentials from the configured Secrets Manager secret.
 
 ```yaml
 - name: Setup Salesforce Unity Catalog connection
@@ -74,4 +74,3 @@ Below is the essential snippet used by CI to create/update the Unity Catalog con
 ## Next steps / recommendations ✨
 - If we can obtain a valid OAuth refresh token for the Salesforce OAuth client, add it to Secrets Manager and enable the CI step so connection creation becomes automated.
 - Short-term: keep the manually-created connection in the workspace and ensure the pipeline's run‑as SP has the needed permissions.
-- Optional: change pipeline `connection_name` to the canonical `salesforce_connection` created by CI (if you prefer automation parity).
