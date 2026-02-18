@@ -12,7 +12,6 @@ try:
     from config.source_path_builder import SourcePathBuilder
     from config.spec_factory import create_spec
     from config.specs.json_spec import JSONSpec
-    from config.specs.kafka_spec import KafkaSpec
     from config.table_name_resolver import TableNameResolver
 except ImportError:
     # When imported as a package
@@ -21,7 +20,6 @@ except ImportError:
     from .source_path_builder import SourcePathBuilder
     from .spec_factory import create_spec
     from .specs.json_spec import JSONSpec
-    from .specs.kafka_spec import KafkaSpec
     from .table_name_resolver import TableNameResolver
 
 
@@ -53,9 +51,6 @@ class PipelineConfig:
 
     # Additional properties for specific sources
     otherproperties: dict[str, Any] = field(default_factory=dict)
-
-    # Kafka-specific configuration (derived from otherproperties)
-    kafka_spec: KafkaSpec | None = None
 
     # JSON-specific configuration (derived from otherproperties)
     json_spec: JSONSpec | None = None
@@ -213,9 +208,8 @@ class PipelineConfig:
         # Use spec factory to create source-specific spec
         source_spec = create_spec(reader, otherproperties)
 
-        # Maintain backward compatibility with old json_spec/kafka_spec fields
+        # Maintain backward compatibility with old json_spec field
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
-        kafka_spec = source_spec if isinstance(source_spec, KafkaSpec) else None
 
         # Build and return PipelineConfig
         return cls(
@@ -230,7 +224,6 @@ class PipelineConfig:
             source_path=source_path,
             default_redaction_value=merged_config.get("default_redaction_value", ""),
             otherproperties=otherproperties,
-            kafka_spec=kafka_spec,
             json_spec=json_spec,
             transformers=transformers,
             type_cast_config=merged_config.get("type_cast", {}),

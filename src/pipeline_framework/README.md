@@ -23,8 +23,8 @@ def process_table(table_name):
         df = spark.read.parquet(s3_path)  # 20 lines of S3 logic
     elif source_type == "JDBC":
         df = spark.read.jdbc(jdbc_url, table)  # 30 lines of JDBC logic
-    elif source_type == "Kafka":
-        df = spark.read.kafka(...)  # Your new 50 lines here
+    elif source_type == "StreamingTable":
+        df = spark.readStream.table(...)  # Your new 50 lines here
     
     # Transformations mixed in
     df = df.transform(decrypt).transform(scrub).transform(cast)
@@ -65,13 +65,13 @@ This isn't about replacing expertise—it's about **organizing it differently** 
 ```yaml
 tables:
   - table: events
-    source_path: my-kafka-topic
-    reader: kafka        # ← Specify the data source type
+    source_path: /data/events
+    reader: json         # ← Specify the data source type
     loader: append       # ← Specify how to load it
 ```
 
 **Step 2:** The assembly line coordinator (Factory) reads this specification:
-> "They need a 'kafka' reader? Let me route this to the Kafka assembly station."
+> "They need a 'json' reader? Let me route this to the JSON assembly station."
 
 **Step 3:** The Factory looks up and activates the right station:
 
@@ -80,8 +80,7 @@ tables:
 def create_reader(config):
     reader_map = {
         'json': JSONCloudFilesReader,      # JSON Assembly Station
-        'streaming_table': StreamingTableReader,  # Streaming Station
-        'kafka': KafkaReader,              # Kafka Assembly Station ← Activated!
+        'streaming_table': StreamingTableReader,  # Streaming Station ← Activated!
     }
     return reader_map[config.reader](config)  # Returns the specialized station
 ```
@@ -89,10 +88,10 @@ def create_reader(config):
 **Step 4:** Each assembly station does its specialized job:
 
 ```python
-# In kafka_reader.py - the Kafka Assembly Station (just 20 focused lines)
-class KafkaReader(BaseReader):
+# In streaming_table_reader.py - the Streaming Table Assembly Station (just 20 focused lines)
+class StreamingTableReader(BaseReader):
     def read(self):
-        return spark.readStream.format("kafka").load(...)
+        return spark.readStream.table(...)
 ```
 
 ---
@@ -107,7 +106,6 @@ platformdb_full_load.py (800 lines)
 ├── Lines 150-200: S3 logic
 ├── Lines 201-250: JDBC logic
 ├── Lines 251-290: Azure logic
-├── Lines 291-340: Kafka logic
 └── All concerns in one place
 ```
 
@@ -120,7 +118,6 @@ reader/readers/
 ├── s3_autoloader_reader.py (25 lines)
 ├── jdbc_reader.py (30 lines)
 ├── azure_blob_reader.py (28 lines)
-├── kafka_reader.py (22 lines)
 └── snowflake_reader.py (35 lines)
 ```
 
@@ -227,7 +224,6 @@ pipeline_framework/
 │   ├── interpreters/
 │   │   └── default_interpreter.py   # YAMLConfigBuilder implementation
 │   └── specs/
-│       ├── kafka_spec.py            # KafkaSpec dataclass
 │       └── json_spec.py             # JSONSpec dataclass
 │
 ├── reader/                          # Data source readers
@@ -339,7 +335,7 @@ pipeline:
 - **sequence_by** - Columns for ordering changes in CDC operations
 - **table_properties** - Additional DLT table properties
 - **table_schema** - Explicit schema (optional, otherwise inferred)
-- **otherproperties** - Source-specific configuration (Kafka, JSON options)
+- **otherproperties** - Source-specific configuration (JSON options, etc.)
 
 ## Core Components
 
@@ -358,12 +354,11 @@ create_config_builder(config) -> BaseConfigBuilder
 **PipelineConfig Dataclass**: Contains all structured configuration:
 - Table metadata (catalog, schema, table name)
 - Reader/loader configuration
-- Source specs (`kafka_spec`, `json_spec`)
+- Source specs (`json_spec`)
 - CDC configuration (primary_keys, sequence_by)
 - Spark session reference
 
 **Spec Classes**:
-- `KafkaSpec` - Kafka connection settings (bootstrap servers, topic, security)
 - `JSONSpec` - JSON reader options for Auto Loader
 
 ---
@@ -1412,14 +1407,9 @@ class PipelineConfig:
         
         # Build specs based on reader type
         json_spec = None
-        kafka_spec = None
         if table_cfg.get('reader') == 'json':
             json_spec = JSONSpec(
                 options=table_cfg.get('otherproperties', {})
-            )
-        elif table_cfg.get('reader') == 'kafka':
-            kafka_spec = KafkaSpec.from_config(
-                table_cfg.get('otherproperties', {})
             )
         
         return cls(
@@ -1434,7 +1424,6 @@ class PipelineConfig:
             source_path=table_cfg.get('source_path'),
             table_properties=table_cfg.get('table_properties', {}),
             json_spec=json_spec,
-            kafka_spec=kafka_spec,
             spark=spark
         )
 ```
