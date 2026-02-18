@@ -11,8 +11,6 @@ import os
 import sys
 from unittest import mock
 
-import pytest
-
 # Add pipeline_framework to path for imports
 pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
@@ -49,13 +47,14 @@ def test_rescued_data_column_with_default_config():
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
-        mock_option = mock.Mock(return_value=mock_option)  # Chain returns self
-        mock_load = mock.Mock()
+        # Create a mock that returns itself for chaining
+        mock_option_chain = mock.Mock()
+        mock_option_chain.option.return_value = mock_option_chain
+        mock_option_chain.load.return_value = mock.Mock()
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
         mock_read_stream.format.return_value = mock_format
-        mock_format.option.return_value = mock_option
-        mock_option.load.return_value = mock_load
+        mock_format.option.return_value = mock_option_chain
 
         # Execute read
         reader.read()
@@ -67,7 +66,7 @@ def test_rescued_data_column_with_default_config():
         # Find the call with rescuedDataColumn
         rescued_data_calls = [
             call
-            for call in mock_option.call_args_list
+            for call in mock_option_chain.option.call_args_list
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.rescuedDataColumn"
         ]
         assert len(rescued_data_calls) > 0, (
@@ -92,7 +91,9 @@ def test_rescued_data_column_with_explicit_schema():
     from pyspark.sql.types import StringType, StructField, StructType
 
     # Create config with explicit schema
-    schema = StructType([StructField("id", StringType()), StructField("name", StringType())])
+    schema = StructType(
+        [StructField("id", StringType()), StructField("name", StringType())]
+    )
     config = PipelineConfig(
         catalog="test_catalog",
         schema="test_schema",
@@ -108,15 +109,15 @@ def test_rescued_data_column_with_explicit_schema():
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
-        mock_option = mock.Mock(return_value=mock_option)
-        mock_schema = mock.Mock(return_value=mock_option)
-        mock_load = mock.Mock()
+        # Create a mock that returns itself for chaining
+        mock_option_chain = mock.Mock()
+        mock_option_chain.option.return_value = mock_option_chain
+        mock_option_chain.schema.return_value = mock_option_chain
+        mock_option_chain.load.return_value = mock.Mock()
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
         mock_read_stream.format.return_value = mock_format
-        mock_format.option.return_value = mock_option
-        mock_option.schema.return_value = mock_schema
-        mock_schema.load.return_value = mock_load
+        mock_format.option.return_value = mock_option_chain
 
         # Execute read
         reader.read()
@@ -124,7 +125,7 @@ def test_rescued_data_column_with_explicit_schema():
         # Verify rescued data column option was set
         rescued_data_calls = [
             call
-            for call in mock_option.call_args_list
+            for call in mock_option_chain.option.call_args_list
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.rescuedDataColumn"
         ]
         assert len(rescued_data_calls) > 0, (
@@ -133,7 +134,7 @@ def test_rescued_data_column_with_explicit_schema():
         assert rescued_data_calls[0][0][1] == "_rescued_data"
 
         # Verify schema was applied
-        mock_option.schema.assert_called_once_with(schema)
+        mock_option_chain.schema.assert_called_once_with(schema)
 
 
 def test_rescued_data_column_with_custom_options():
@@ -162,23 +163,25 @@ def test_rescued_data_column_with_custom_options():
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
-        mock_option = mock.Mock(return_value=mock_option)
-        mock_load = mock.Mock()
+        # Create a mock that returns itself for chaining
+        mock_option_chain = mock.Mock()
+        mock_option_chain.option.return_value = mock_option_chain
+        mock_option_chain.load.return_value = mock.Mock()
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
         mock_read_stream.format.return_value = mock_format
-        mock_format.option.return_value = mock_option
-        mock_option.load.return_value = mock_load
+        mock_format.option.return_value = mock_option_chain
 
         # Execute read
         reader.read()
 
         # Collect all option calls
-        option_calls = mock_option.call_args_list
+        option_calls = mock_option_chain.option.call_args_list
 
         # Verify rescued data column is set
         rescued_calls = [
-            call for call in option_calls
+            call
+            for call in option_calls
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.rescuedDataColumn"
         ]
         assert len(rescued_calls) > 0, "rescuedDataColumn must be set"
@@ -186,7 +189,8 @@ def test_rescued_data_column_with_custom_options():
 
         # Verify custom options are applied
         multiline_calls = [
-            call for call in option_calls
+            call
+            for call in option_calls
             if len(call[0]) >= 2 and call[0][0] == "multiLine"
         ]
         assert len(multiline_calls) > 0, "Custom multiLine option should be applied"
@@ -215,23 +219,25 @@ def test_schema_evolution_mode_compatibility():
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
-        mock_option = mock.Mock(return_value=mock_option)
-        mock_load = mock.Mock()
+        # Create a mock that returns itself for chaining
+        mock_option_chain = mock.Mock()
+        mock_option_chain.option.return_value = mock_option_chain
+        mock_option_chain.load.return_value = mock.Mock()
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
         mock_read_stream.format.return_value = mock_format
-        mock_format.option.return_value = mock_option
-        mock_option.load.return_value = mock_load
+        mock_format.option.return_value = mock_option_chain
 
         # Execute read
         reader.read()
 
         # Collect all option calls
-        option_calls = mock_option.call_args_list
+        option_calls = mock_option_chain.option.call_args_list
 
         # Verify schema evolution mode
         evolution_calls = [
-            call for call in option_calls
+            call
+            for call in option_calls
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.schemaEvolutionMode"
         ]
         assert len(evolution_calls) > 0, "Schema evolution should be enabled"
@@ -239,7 +245,8 @@ def test_schema_evolution_mode_compatibility():
 
         # Verify rescued data column
         rescued_calls = [
-            call for call in option_calls
+            call
+            for call in option_calls
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.rescuedDataColumn"
         ]
         assert len(rescued_calls) > 0, "Rescued data column should be enabled"
@@ -257,9 +264,7 @@ def test_rescued_data_column_cannot_be_overridden():
     - Any attempt to override via custom options is ignored or comes after
     """
     # Try to override with custom options (this should not work)
-    json_spec = JSONSpec(
-        options={"cloudFiles.rescuedDataColumn": "wrong_column"}
-    )
+    json_spec = JSONSpec(options={"cloudFiles.rescuedDataColumn": "wrong_column"})
     config = PipelineConfig(
         catalog="test_catalog",
         schema="test_schema",
@@ -275,23 +280,25 @@ def test_rescued_data_column_cannot_be_overridden():
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
-        mock_option = mock.Mock(return_value=mock_option)
-        mock_load = mock.Mock()
+        # Create a mock that returns itself for chaining
+        mock_option_chain = mock.Mock()
+        mock_option_chain.option.return_value = mock_option_chain
+        mock_option_chain.load.return_value = mock.Mock()
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
         mock_read_stream.format.return_value = mock_format
-        mock_format.option.return_value = mock_option
-        mock_option.load.return_value = mock_load
+        mock_format.option.return_value = mock_option_chain
 
         # Execute read
         reader.read()
 
         # Collect all option calls
-        option_calls = mock_option.call_args_list
+        option_calls = mock_option_chain.option.call_args_list
 
         # Find all rescued data column calls
         rescued_calls = [
-            call for call in option_calls
+            call
+            for call in option_calls
             if len(call[0]) >= 2 and call[0][0] == "cloudFiles.rescuedDataColumn"
         ]
 
@@ -325,16 +332,17 @@ def test_source_path_is_used():
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
-        mock_option = mock.Mock(return_value=mock_option)
-        mock_load = mock.Mock()
+        # Create a mock that returns itself for chaining
+        mock_option_chain = mock.Mock()
+        mock_option_chain.option.return_value = mock_option_chain
+        mock_option_chain.load.return_value = mock.Mock()
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
         mock_read_stream.format.return_value = mock_format
-        mock_format.option.return_value = mock_option
-        mock_option.load.return_value = mock_load
+        mock_format.option.return_value = mock_option_chain
 
         # Execute read
         reader.read()
 
         # Verify load was called with correct path
-        mock_option.load.assert_called_once_with(source_path)
+        mock_option_chain.load.assert_called_once_with(source_path)
