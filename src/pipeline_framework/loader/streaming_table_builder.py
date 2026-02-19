@@ -104,6 +104,7 @@ class StreamingTableBuilder:
         primary_keys: list,
         sequence_by: list = None,
         apply_as_truncates: str = None,
+        apply_as_deletes: str | None = None,
         except_column_list: list = None,
         stored_as_scd_type: int = 1,
         **kwargs,
@@ -122,6 +123,7 @@ class StreamingTableBuilder:
             primary_keys: List of primary key column names for deduplication
             sequence_by: List of column names to use for ordering changes (e.g., timestamps)
             apply_as_truncates: Expression for identifying truncate operations (optional)
+            apply_as_deletes: Expression for identifying delete operations (optional)
             except_column_list: Columns to exclude from target (e.g., ["operation", "sequenceNum"])
             stored_as_scd_type: 1 for SCD Type 1 (default), 2 for SCD Type 2
             **kwargs: Additional arguments to pass to streaming pipeline
@@ -155,6 +157,9 @@ class StreamingTableBuilder:
 
         if apply_as_truncates:
             cdc_params["apply_as_truncates"] = expr(apply_as_truncates)
+
+        if apply_as_deletes:
+            cdc_params["apply_as_deletes"] = expr(apply_as_deletes)
 
         if except_column_list:
             cdc_params["except_column_list"] = except_column_list
