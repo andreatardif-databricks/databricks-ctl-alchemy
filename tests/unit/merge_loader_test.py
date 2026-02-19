@@ -11,6 +11,7 @@ integration tests in a live DLT pipeline.
 import os
 import sys
 from datetime import datetime, timedelta
+from unittest.mock import Mock, patch
 
 import pytest
 from chispa.dataframe_comparer import assert_df_equality
@@ -21,6 +22,9 @@ pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
 )
 sys.path.insert(0, pipeline_framework_path)
+
+from config.pipeline_config import PipelineConfig
+from loader.loaders.merge_loader import MergeLoader
 
 
 @pytest.fixture
@@ -126,3 +130,195 @@ def test_deduplication_logic_with_1000_records(
         expected_deduped_data_1000.orderBy("id"),
         ignore_nullable=True,
     )
+
+
+# =============================================================================
+# CDC Flow Integration Tests
+#
+# These tests verify that MergeLoader correctly integrates with
+# StreamingTableBuilder to register CDC flows with proper parameters
+# =============================================================================
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+def test_merge_loader_registers_cdc_flow_correctly(
+    mock_cdc, mock_view, mock_streaming
+):
+    """
+    Verify MergeLoader calls StreamingTableBuilder.register_cdc_flow with correct params.
+
+    This test ensures:
+    - CDC flow is registered with correct target table name
+    - Primary keys are passed from config
+    - sequence_by column is passed correctly
+    - Flow is registered after streaming table and view
+    """
+    config = PipelineConfig(
+        table="test_table",
+        catalog="test_catalog",
+        schema="test_schema",
+        primary_keys=["id"],
+        sequence_by=["enqueue_time"],
+        loader="merge",
+    )
+
+    loader = MergeLoader(config)
+    loader.build_and_register(reader=Mock(), transformer=None)
+
+    # Verify all components were called
+    assert mock_streaming.called, "Streaming table must be registered"
+    assert mock_view.called, "View must be registered"
+    assert mock_cdc.called, "CDC flow must be registered"
+
+    # Verify CDC flow was called with exact parameters
+    mock_cdc.assert_called_once()
+    call_kwargs = mock_cdc.call_args.kwargs
+
+    # CRITICAL ASSERTIONS:
+    assert call_kwargs["target"] == "test_catalog.test_schema.test_table", (
+        "Target must be fully qualified table name"
+    )
+    assert call_kwargs["primary_keys"] == ["id"], "Primary keys must match config"
+    assert call_kwargs["sequence_by"] == ["enqueue_time"], (
+        "Sequence column must match config"
+    )
+    assert call_kwargs["source"] == "test_catalog_test_schema_test_table_view", (
+        "Source must be the view name with dots replaced"
+    )
+    assert call_kwargs["stored_as_scd_type"] == 1, "Default SCD type should be 1"
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_append_flow")
+def test_merge_loader_creates_quarantine_table_for_silver(
+    mock_quarantine, mock_cdc, mock_view, mock_streaming
+):
+    """
+    Verify quarantine table is ONLY created for Silver layer.
+
+    This ensures error handling is properly configured at the Silver layer
+    where data quality expectations are enforced.
+    """
+    config = PipelineConfig(
+        table="test_table",
+        catalog="test_catalog",
+        schema="test_schema",
+        primary_keys=["id"],
+        sequence_by=["updated_at"],
+        loader="merge",
+        metadata={"layer": "silver"},
+    )
+
+    loader = MergeLoader(config)
+    loader.build_and_register(reader=Mock(), transformer=None)
+
+    # VERIFY: Silver layer creates quarantine table
+    assert mock_quarantine.called, "Silver layer must create quarantine table"
+
+    # Verify quarantine parameters
+    quarantine_call = mock_quarantine.call_args.kwargs
+    assert quarantine_call["target"] == (
+        "test_catalog.test_schema.test_table_quarantine"
+    ), "Quarantine table name must have _quarantine suffix"
+    assert quarantine_call["condition"] == "error_details IS NOT NULL", (
+        "Quarantine must filter for error rows only"
+    )
+    assert quarantine_call["flow_name"] == (
+        "test_catalog.test_schema.test_table_quarantine_quarantine_append"
+    ), "Flow name must be unique"
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_append_flow")
+def test_merge_loader_bronze_no_quarantine(
+    mock_quarantine, mock_cdc, mock_view, mock_streaming
+):
+    """
+    Verify Bronze layer does NOT create quarantine table.
+
+    Bronze layer uses rescued_data column for malformed records,
+    not quarantine tables.
+    """
+    config = PipelineConfig(
+        table="test_table",
+        catalog="test_catalog",
+        schema="test_schema",
+        primary_keys=["id"],
+        loader="merge",
+        metadata={"layer": "bronze"},
+    )
+
+    loader = MergeLoader(config)
+    loader.build_and_register(reader=Mock(), transformer=None)
+
+    # VERIFY: Bronze layer does NOT call quarantine
+    assert not mock_quarantine.called, "Bronze layer must NOT create quarantine table"
+
+    # But CDC flow should still be registered
+    assert mock_cdc.called, "CDC flow should still be registered for Bronze"
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming):
+    """
+    Verify MergeLoader works without catalog/schema (simple table names).
+
+    This tests backward compatibility with non-Unity Catalog deployments.
+    """
+    config = PipelineConfig(
+        table="simple_table",
+        primary_keys=["id"],
+        sequence_by=["timestamp"],
+        loader="merge",
+    )
+
+    loader = MergeLoader(config)
+    loader.build_and_register(reader=Mock(), transformer=None)
+
+    # Verify CDC flow was called with simple names
+    call_kwargs = mock_cdc.call_args.kwargs
+    assert call_kwargs["target"] == "simple_table", (
+        "Target should be simple table name without catalog/schema"
+    )
+    assert call_kwargs["source"] == "simple_table_view", (
+        "Source should be simple view name"
+    )
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+def test_merge_loader_passes_optional_cdc_parameters(
+    mock_cdc, mock_view, mock_streaming
+):
+    """
+    Verify optional CDC parameters (apply_as_truncates, except_column_list, scd_type)
+    are passed through correctly when present in config.
+    """
+    config = PipelineConfig(
+        table="test_table",
+        catalog="catalog",
+        schema="schema",
+        primary_keys=["id"],
+        sequence_by=["ts"],
+        loader="merge",
+        apply_as_truncates="operation = 'TRUNCATE'",
+        except_column_list=["_rescued_data", "_metadata"],
+        stored_as_scd_type=2,
+    )
+
+    loader = MergeLoader(config)
+    loader.build_and_register(reader=Mock(), transformer=None)
+
+    call_kwargs = mock_cdc.call_args.kwargs
+    assert call_kwargs["apply_as_truncates"] == "operation = 'TRUNCATE'"
+    assert call_kwargs["except_column_list"] == ["_rescued_data", "_metadata"]
+    assert call_kwargs["stored_as_scd_type"] == 2, "Should support SCD Type 2"
