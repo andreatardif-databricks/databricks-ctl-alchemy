@@ -79,29 +79,29 @@ class TestCDCDeleteSuppression:
     @patch("pipeline_framework.loader.streaming_table_builder.dp")
     @patch("pipeline_framework.loader.streaming_table_builder.col")
     @patch("pipeline_framework.loader.streaming_table_builder.expr")
-    def test_delete_suppression_cannot_be_overridden(self, mock_expr, mock_col, mock_dp):
-        """Verify config (apply_as_deletes='true') can be passed but should be 'false' in merge_loader"""
+    def test_apply_as_deletes_parameter_accepts_any_value(
+        self, mock_expr, mock_col, mock_dp
+    ):
+        """Verify that apply_as_deletes parameter accepts any value at the StreamingTableBuilder level"""
         # Arrange
         mock_dp.create_auto_cdc_flow = MagicMock()
         mock_col.return_value = Mock()
         mock_expr.return_value = Mock(name="expr_value")
 
-        # Act - attempt to override with "true" (this should work at StreamingTableBuilder level,
-        # but merge_loader.py will always pass "false")
+        # Act - pass "true" to verify the parameter is flexible at this level
         StreamingTableBuilder.register_cdc_flow(
             target="test_table",
             source="test_view",
             primary_keys=["id"],
-            apply_as_deletes="true",  # Attempting override
+            apply_as_deletes="true",
         )
 
-        # Assert - verify the parameter is actually passed as provided
-        # (The defense is in merge_loader.py which hardcodes "false")
+        # Assert
         mock_dp.create_auto_cdc_flow.assert_called_once()
         call_kwargs = mock_dp.create_auto_cdc_flow.call_args[1]
 
         assert "apply_as_deletes" in call_kwargs
-        # At this level, it would pass "true", but merge_loader will always pass "false"
+        # Verify the parameter value is passed through
         mock_expr.assert_any_call("true")
 
     @patch("pipeline_framework.loader.streaming_table_builder.dp")
