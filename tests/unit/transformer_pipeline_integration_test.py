@@ -38,8 +38,10 @@ def test_transformer_pipeline_preserves_all_columns(spark: SparkSession):
 
     Each transformer should only ADD or MODIFY columns, never drop them
     (unless explicitly configured to do so).
+    
+    Uses 10,000 records to simulate realistic data volumes.
     """
-    # Create test data
+    # Create test data with 10,000 records
     schema = StructType(
         [
             StructField("id", StringType()),  # Will be type cast to long
@@ -47,7 +49,7 @@ def test_transformer_pipeline_preserves_all_columns(spark: SparkSession):
             StructField("value", StringType()),  # Will be type cast to int
         ]
     )
-    data = [("1", "Alice", "100"), ("2", "Bob", "200"), ("3", "Charlie", "300")]
+    data = [(str(i), f"name_{i % 100}", str(i * 10)) for i in range(10000)]
     df = spark.createDataFrame(data, schema)
 
     original_columns = set(df.columns)
@@ -90,9 +92,11 @@ def test_transformer_order_affects_output(spark: SparkSession):
 
     For example, type casting before/after adding new columns could produce
     different results if the new column needs casting.
+    
+    Uses 10,000 records to simulate realistic data volumes.
     """
     schema = StructType([StructField("id", StringType())])
-    data = [("1",), ("2",), ("3",)]
+    data = [(str(i),) for i in range(10000)]
     df = spark.createDataFrame(data, schema)
 
     config = PipelineConfig(
@@ -132,6 +136,8 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
 
     Transformers should handle null values gracefully without crashing
     or producing unexpected results.
+    
+    Uses 10,000 records with ~10% null values to simulate realistic data volumes.
     """
     schema = StructType(
         [
@@ -140,11 +146,19 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
             StructField("name", StringType()),
         ]
     )
-    data = [
-        ("1", "100", "Alice"),
-        ("2", None, "Bob"),  # Null value
-        (None, "300", "Charlie"),  # Null id
-    ]
+    # Generate 10,000 records with some nulls (every 10th record has nulls)
+    data = []
+    for i in range(10000):
+        if i % 10 == 0:
+            # Null value
+            data.append((str(i), None, f"user_{i}"))
+        elif i % 10 == 5:
+            # Null id
+            data.append((None, str(i * 100), f"user_{i}"))
+        else:
+            # Normal record
+            data.append((str(i), str(i * 100), f"user_{i}"))
+    
     df = spark.createDataFrame(data, schema)
 
     config = PipelineConfig(
@@ -163,11 +177,13 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
     result = load_ts.transform()(result)
 
     # ASSERTION: Nulls should remain null after transformations
-    null_value_row = result.filter("name = 'Bob'").select("nullable_value").collect()[0]
-    assert null_value_row[0] is None, "Null should remain null after type cast"
-
-    null_id_row = result.filter("name = 'Charlie'").select("id").collect()[0]
-    assert null_id_row[0] is None, "Null id should remain null"
+    # Check records with null values (every 10th record)
+    null_value_rows = result.filter("nullable_value IS NULL").count()
+    assert null_value_rows == 1000, f"Expected 1000 null values, got {null_value_rows}"
+    
+    # Check records with null ids (every 10th record starting at 5)
+    null_id_rows = result.filter("id IS NULL").count()
+    assert null_id_rows == 1000, f"Expected 1000 null ids, got {null_id_rows}"
 
     # ASSERTION: load_ts should be added for all rows (even those with nulls)
     assert result.filter("load_ts IS NULL").count() == 0, (
@@ -217,9 +233,12 @@ def test_multiple_transformers_with_same_column(spark: SparkSession):
     Verify behavior when multiple transformers modify the same column.
 
     Last transformer should win when transformations conflict.
+    
+    Uses 10,000 records to simulate realistic data volumes.
     """
     schema = StructType([StructField("status", StringType())])
-    data = [("active",), ("inactive",), ("pending",)]
+    # Generate 10,000 records with different status values
+    data = [(f"status_{i % 3}",) for i in range(10000)]
     df = spark.createDataFrame(data, schema)
 
     # First transformer: cast status to string (no-op in this case)
@@ -246,7 +265,7 @@ def test_multiple_transformers_with_same_column(spark: SparkSession):
     result = t2.transform()(result)
 
     # Should complete without error
-    assert result.count() == 3
+    assert result.count() == 10000
     assert result.schema["status"].dataType == StringType()
 
 
@@ -255,6 +274,8 @@ def test_transformer_pipeline_integration_with_actual_use_case(spark: SparkSessi
     Integration test simulating a real Bronze -> Silver transformation.
 
     This tests the actual pattern used in production pipelines.
+    
+    Uses 10,000 records to simulate realistic data volumes.
     """
     # Simulate Bronze layer data (strings from JSON)
     bronze_schema = StructType(
@@ -266,10 +287,10 @@ def test_transformer_pipeline_integration_with_actual_use_case(spark: SparkSessi
         ]
     )
 
+    # Generate 10,000 realistic bronze records
     bronze_data = [
-        ("12345", "5", "Alice", "2024-01-01"),
-        ("12346", "3", "Bob", "2024-01-02"),
-        ("12347", "10", "Charlie", "2024-01-03"),
+        (str(10000 + i), str(i % 20 + 1), f"user_{i % 500}", f"2024-{(i % 12) + 1:02d}-{(i % 28) + 1:02d}")
+        for i in range(10000)
     ]
 
     bronze_df = spark.createDataFrame(bronze_data, bronze_schema)
@@ -306,10 +327,10 @@ def test_transformer_pipeline_integration_with_actual_use_case(spark: SparkSessi
     assert "load_ts" in silver_df.columns
 
     # 4. All rows preserved
-    assert silver_df.count() == 3
+    assert silver_df.count() == 10000
 
-    # 5. Data values correct
-    first_row = silver_df.filter("user_name = 'Alice'").collect()[0]
-    assert first_row["conversation_id"] == 12345
-    assert first_row["message_count"] == 5
-    assert first_row["load_ts"] is not None
+    # 5. Data values correct - verify a sample
+    sample_row = silver_df.filter("conversation_id = 10000").collect()[0]
+    assert sample_row["conversation_id"] == 10000
+    assert sample_row["message_count"] == 1
+    assert sample_row["load_ts"] is not None
