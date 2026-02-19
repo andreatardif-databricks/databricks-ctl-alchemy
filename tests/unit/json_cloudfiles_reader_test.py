@@ -37,7 +37,7 @@ def test_rescued_data_column_with_default_config():
         schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
-        reader_type="json",
+        reader="json",
     )
 
     # Create reader
@@ -99,7 +99,7 @@ def test_rescued_data_column_with_explicit_schema():
         schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
-        reader_type="json",
+        reader="json",
         table_schema=schema,
     )
 
@@ -153,7 +153,7 @@ def test_rescued_data_column_with_custom_options():
         schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
-        reader_type="json",
+        reader="json",
         json_spec=json_spec,
     )
 
@@ -210,7 +210,7 @@ def test_schema_evolution_mode_compatibility():
         schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
-        reader_type="json",
+        reader="json",
     )
 
     reader = JSONCloudFilesReader(config)
@@ -271,7 +271,7 @@ def test_rescued_data_column_cannot_be_overridden():
         schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
-        reader_type="json",
+        reader="json",
         json_spec=json_spec,
     )
 
@@ -328,7 +328,7 @@ def test_source_path_is_used():
         schema="test_schema",
         table="test_table",
         source_path=source_path,
-        reader_type="json",
+        reader="json",
     )
 
     reader = JSONCloudFilesReader(config)
