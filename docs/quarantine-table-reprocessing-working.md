@@ -58,10 +58,10 @@ Quarantine ─────┤                                                   
 **Phase 2: Manual Fix (Manual Intervention)**
 - Data engineers review quarantine records
 - Apply fixes directly to quarantine table
-- Update `error_details` to null when ready for replay and set `recovery_status` = "ready"
+- when ready for replay set `recovery_status` = "ready"
 
 **Phase 3: Replay & Merge (Bronze Pipeline)**
-- if quarantine table exists -> Quarantine ready records → Bronze CDC Merge
+- if quarantine table exists -> Quarantine ready records → set  Update `error_details` to null (to capture new error else if transformations are successfull merge it with silver later) -> Bronze CDC Merge
 - merge raw data as well
 
 **Phase 4: Quarantine Update (Silver Pipeline)**
@@ -81,7 +81,6 @@ Data corruption is detected at the **silver layer** during transformation and va
 **Trigger Points:**
 - **Transformation Errors**: Any exception raised during transformer execution
 - **Validation Failures**: When data fails business logic validations
-- **Schema Mismatches**: When incoming data doesn't match expected structure
 - **Type Conversion Failures**: Invalid data type conversions
 - **Null/Not-Null Violations**: When required fields are null
 
@@ -424,49 +423,6 @@ Affected Field: salary
 Action: Correct to valid numeric value "75000"
 ```
 
-### Step 3: Apply Fixes
-
-**Recommended Approach: Direct SQL Update**
-
-```sql
--- Fix individual records with specific corrections
-UPDATE ctl_external_contractors_v4c_silver.chimeradb.employee_quarantine
-SET 
-    email = 'john.doe@company.com',
-    last_fix_timestamp = current_timestamp(),
-    quarantine_status = 'FIXING'
-WHERE id = 'EMP123' AND quarantine_status = 'READY';
-```
-
-**Batch Fix Example:**
-
-```sql
--- Fix multiple records with the same issue
-UPDATE ctl_external_contractors_v4c_silver.chimeradb.employee_quarantine
-SET 
-    department_id = 10,
-    last_fix_timestamp = current_timestamp(),
-    quarantine_status = 'FIXING',
-    error_details = CONCAT(error_details, ' | FIXED: department_id corrected to 10')
-WHERE 
-    error_details LIKE '%Foreign key violation%'
-    AND quarantine_status = 'READY'
-    AND error_timestamp > date_sub(current_date(), 7);  -- Last 7 days
-```
-
-### Step 4: Update Quarantine Status
-
-After manual fixes are applied:
-
-```sql
-UPDATE ctl_external_contractors_v4c_silver.chimeradb.employee_quarantine
-SET quarantine_status = 'READY_FOR_REPLAY'
-WHERE id IN ('EMP123', 'EMP456')
-  AND quarantine_status = 'FIXING';
-```
-
----
-
 ## Data Replay and Recovery
 
 ### Two-Pipeline Architecture (Avoiding DLT Cyclic Dependencies)
@@ -487,9 +443,9 @@ SILVER PIPELINE                      BRONZE PIPELINE
    (Stores failed records)
    
                                      4. Quarantine Ready View
-                                        (BRONZE PIPELINE reads from Silver)
-                                        ├─ Filters: error_details IS NULL
-                                        ├─ Drops: quarantine tracking columns
+                                        (BRONZE PIPELINE reads from Silver where recovery_status = "ready")
+                                        ├─ set: error_details IS NULL
+                                        ├─ set: recovery_status = "reprocessing"
                                         └─ Outputs: ready-to-merge format
                                         ↓
                                      5. CDC Merge to Bronze Table
@@ -507,7 +463,7 @@ SILVER PIPELINE                      BRONZE PIPELINE
    └─ Failure → Quarantine
        └─ Quarantine Update: Keep reprocessing_id,
            error_details→NEW_ERROR,
-           error_count++, status→FAILED
+           status→FAILED
 ```
 
 **Why This Works:**
