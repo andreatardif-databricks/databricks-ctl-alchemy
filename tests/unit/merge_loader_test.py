@@ -25,7 +25,6 @@ sys.path.insert(0, pipeline_framework_path)
 
 from config.pipeline_config import PipelineConfig
 from loader.loaders.merge_loader import MergeLoader
-from loader.streaming_table_builder import StreamingTableBuilder
 
 
 @pytest.fixture
