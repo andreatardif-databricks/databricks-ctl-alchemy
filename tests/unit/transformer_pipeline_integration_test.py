@@ -9,7 +9,6 @@ and edge cases are handled throughout the pipeline.
 # ruff: noqa: S101, E402
 import os
 import sys
-from datetime import datetime
 from unittest.mock import Mock, patch
 
 import pytest
