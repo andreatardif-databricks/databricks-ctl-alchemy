@@ -11,10 +11,9 @@ This document provides a comprehensive guide to understanding, troubleshooting, 
 1. [Architecture Overview](#architecture-overview)
 2. [How Corrupted Data is Captured](#how-corrupted-data-is-captured)
 3. [Quarantine Table Structure](#quarantine-table-structure)
-4. [Manual Data Fix Process](#manual-data-fix-process)
-5. [Data Replay and Recovery](#data-replay-and-recovery)
-6. [Implementation Details](#implementation-details)
-7. [Troubleshooting Guide](#troubleshooting-guide)
+4. [Data Replay and Recovery](#data-replay-and-recovery)
+5. [Implementation Details](#implementation-details)
+6. [Troubleshooting Guide](#troubleshooting-guide)
 
 ---
 
