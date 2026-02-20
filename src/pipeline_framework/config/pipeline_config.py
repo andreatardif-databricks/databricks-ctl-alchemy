@@ -10,6 +10,10 @@ try:
     # When imported from within pipeline_framework
     from config.config_loader import ConfigLoader
     from config.config_merger import ConfigMerger
+    from config.pipeline_config_validation import (
+        validate_required_reader_and_loader,
+        warn_for_inconsistent_redaction_conditions,
+    )
     from config.source_path_builder import SourcePathBuilder
     from config.spec_factory import create_spec
     from config.specs.json_spec import JSONSpec
@@ -18,6 +22,10 @@ except ImportError:
     # When imported as a package
     from .config_loader import ConfigLoader
     from .config_merger import ConfigMerger
+    from .pipeline_config_validation import (
+        validate_required_reader_and_loader,
+        warn_for_inconsistent_redaction_conditions,
+    )
     from .source_path_builder import SourcePathBuilder
     from .spec_factory import create_spec
     from .specs.json_spec import JSONSpec
@@ -85,81 +93,8 @@ class PipelineConfig:
     spark: Any | None = None  # SparkSession
 
     def __post_init__(self) -> None:
-        self._validate_required_reader_and_loader()
-        self._warn_for_inconsistent_redaction_conditions()
-
-    def _validate_required_reader_and_loader(self) -> None:
-        if not self.reader:
-            msg = f"Table '{self.table}' must specify a reader."
-            raise ValueError(msg)
-        if not self.loader:
-            msg = f"Table '{self.table}' must specify a loader."
-            raise ValueError(msg)
-
-    def _warn_for_inconsistent_redaction_conditions(self) -> None:
-        for redaction_entry in self.redaction_config:
-            if not isinstance(redaction_entry, dict):
-                continue
-
-            for redaction_field, rule in redaction_entry.items():
-                if not isinstance(rule, dict):
-                    continue
-
-                condition = rule.get("condition")
-                if not isinstance(condition, str):
-                    continue
-
-                if condition.count("==") != 1 or "f.col" not in condition.lower():
-                    continue
-
-                left, right = condition.split("==", 1)
-                left_norm = self._extract_condition(left)
-                right_norm = self._extract_condition(right)
-
-                issues: list[str] = []
-                if not left_norm["has_trim"] or not right_norm["has_trim"]:
-                    issues.append("trim() must be applied on both sides")
-
-                left_case = (
-                    "lower"
-                    if left_norm["has_lower"]
-                    else "upper"
-                    if left_norm["has_upper"]
-                    else None
-                )
-                right_case = (
-                    "lower"
-                    if right_norm["has_lower"]
-                    else "upper"
-                    if right_norm["has_upper"]
-                    else None
-                )
-
-                if not left_case or not right_case:
-                    issues.append(
-                        "case normalization (lower/upper) must be applied on both sides"
-                    )
-                elif left_case != right_case:
-                    issues.append(
-                        f"case normalization mismatch: left uses {left_case}(), right uses {right_case}()"
-                    )
-
-                if issues:
-                    warnings.warn(
-                        f"Redaction string comparison for '{redaction_field}' is not consistently normalized: "
-                        + "; ".join(issues)
-                        + f". Condition: {condition}",
-                        stacklevel=2,
-                    )
-
-    @staticmethod
-    def _extract_condition(expr: str) -> dict[str, bool]:
-        expr = expr.lower()
-        return {
-            "has_trim": "trim(" in expr,
-            "has_lower": "lower(" in expr,
-            "has_upper": "upper(" in expr,
-        }
+        validate_required_reader_and_loader(self.table, self.reader, self.loader)
+        warn_for_inconsistent_redaction_conditions(self.redaction_config)
 
     @classmethod
     def from_unified_yaml(
