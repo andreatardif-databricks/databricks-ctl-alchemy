@@ -416,6 +416,7 @@ tables:
                 table="test_table",
                 reader="",
                 loader="merge",
+                strict_validation=True,
             )
 
         with pytest.raises(ValueError, match="must specify a loader"):
@@ -423,4 +424,29 @@ tables:
                 table="test_table",
                 reader="json",
                 loader="",
+                strict_validation=True,
             )
+
+    def test_pipeline_config_accepts_legacy_reader_and_type_cast_aliases(self):
+        """Test backward compatibility for legacy constructor arguments."""
+        config = PipelineConfig(
+            table="test_table",
+            reader_type="json",
+            type_cast={"id": "long"},
+        )
+
+        assert config.reader == "json"
+        assert config.type_cast_config == {"id": "long"}
+
+    def test_pipeline_config_prefers_canonical_fields_over_legacy_aliases(self):
+        """Test canonical fields take precedence when both canonical and legacy are set."""
+        config = PipelineConfig(
+            table="test_table",
+            reader="streaming_table",
+            reader_type="json",
+            type_cast={"id": "long"},
+            type_cast_config={"id": "int"},
+        )
+
+        assert config.reader == "streaming_table"
+        assert config.type_cast_config == {"id": "int"}

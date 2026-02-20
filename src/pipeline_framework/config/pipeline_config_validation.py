@@ -6,7 +6,11 @@ import warnings
 from typing import Any
 
 
-def validate_required_reader_and_loader(table: str, reader: str, loader: str) -> None:
+def validate_required_reader_and_loader(
+    table: str, reader: str, loader: str, enforce: bool = True
+) -> None:
+    if not enforce:
+        return
     if not reader:
         msg = f"Table '{table}' must specify a reader."
         raise ValueError(msg)

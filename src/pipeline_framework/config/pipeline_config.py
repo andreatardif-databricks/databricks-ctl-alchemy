@@ -54,6 +54,7 @@ class PipelineConfig:
 
     # Reader configuration - simplified to just the type name
     reader: str = ""
+    reader_type: str = ""
 
     # Source path for readers that need it
     source_path: str = ""
@@ -66,6 +67,7 @@ class PipelineConfig:
 
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
+    type_cast: dict[str, str] = field(default_factory=dict)
     type_cast_config: dict[str, str] = field(default_factory=dict)
     batch_privateai_scrubber: dict[str, Any] = field(default_factory=dict)
     redaction_config: list[Any] = field(default_factory=list)
@@ -91,9 +93,20 @@ class PipelineConfig:
     # Additional configuration
     metadata: dict[str, Any] = field(default_factory=dict)
     spark: Any | None = None  # SparkSession
+    strict_validation: bool = False
 
     def __post_init__(self) -> None:
-        validate_required_reader_and_loader(self.table, self.reader, self.loader)
+        if not self.reader and self.reader_type:
+            self.reader = self.reader_type
+        if not self.type_cast_config and self.type_cast:
+            self.type_cast_config = self.type_cast
+
+        validate_required_reader_and_loader(
+            self.table,
+            self.reader,
+            self.loader,
+            enforce=self.strict_validation,
+        )
         warn_for_inconsistent_redaction_conditions(self.redaction_config)
 
     @classmethod
@@ -277,4 +290,5 @@ class PipelineConfig:
             stored_as_scd_type=merged_config.get("stored_as_scd_type", 1),
             metadata=metadata,
             spark=spark,
+            strict_validation=True,
         )
