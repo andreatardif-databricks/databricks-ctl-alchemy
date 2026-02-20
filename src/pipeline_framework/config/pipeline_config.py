@@ -203,7 +203,11 @@ class PipelineConfig:
 
         # Find the table definition
         tables = config.get("tables", [])
-        table_names = [table.get("table") for table in tables if isinstance(table, dict)]
+        table_names = [
+            table_config.get("table")
+            for table_config in tables
+            if isinstance(table_config, dict)
+        ]
         duplicate_table_names = {
             table_name
             for table_name in table_names
