@@ -104,7 +104,7 @@ class PipelineConfig:
                 if not isinstance(condition, str):
                     continue
 
-                if "==" not in condition or "f.col" not in condition.lower():
+                if condition.count("==") != 1 or "f.col" not in condition.lower():
                     continue
 
                 left, right = condition.split("==", 1)

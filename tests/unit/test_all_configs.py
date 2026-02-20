@@ -38,7 +38,7 @@ def _config_cases() -> list[tuple[str, str, str]]:
 @pytest.mark.parametrize(
     ("yaml_path", "table_name", "layer"),
     _config_cases(),
-    ids=lambda c: c,
+    ids=lambda case: f"{case[1]}_{case[2]}",
 )
 def test_all_pipeline_configs_load(yaml_path: str, table_name: str, layer: str):
     """Ensure all discovered table/layer configs instantiate cleanly."""
@@ -48,7 +48,7 @@ def test_all_pipeline_configs_load(yaml_path: str, table_name: str, layer: str):
             table_name=table_name,
             layer=layer,
         )
-    except Exception as exc:  # pragma: no cover - failure path only
+    except ValueError as exc:
         pytest.fail(
             f"Invalid config for {yaml_path} table={table_name} layer={layer}: {exc}"
         )

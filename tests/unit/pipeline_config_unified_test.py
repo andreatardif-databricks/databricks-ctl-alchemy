@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
+
 # Add src directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
@@ -294,8 +296,6 @@ tables:
             temp_path = f.name
 
         try:
-            import pytest
-
             with pytest.raises(ValueError, match="Table 'nonexistent' not found"):
                 PipelineConfig.from_unified_yaml(
                     yaml_path=temp_path,
@@ -400,8 +400,6 @@ tables:
             temp_path = f.name
 
         try:
-            import pytest
-
             with pytest.raises(ValueError, match="Duplicate table names detected"):
                 PipelineConfig.from_unified_yaml(
                     yaml_path=temp_path,
@@ -413,8 +411,6 @@ tables:
 
     def test_pipeline_config_requires_reader_and_loader(self):
         """Test __post_init__ requires reader and loader."""
-        import pytest
-
         with pytest.raises(ValueError, match="must specify a reader"):
             PipelineConfig(
                 table="test_table",
