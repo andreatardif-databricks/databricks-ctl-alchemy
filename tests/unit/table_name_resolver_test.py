@@ -57,13 +57,13 @@ class TestTableNameResolver:
         """Test applying user prefix with username"""
         resolver = TableNameResolver()
         # apply_user_prefix now concatenates the provided prefix directly
-        result = resolver.apply_user_prefix("callers", "john")
+        result = resolver.apply_user_prefix("callers", "john_")
         assert result == "john_callers"
 
     def test_apply_user_prefix_with_simple_email(self):
         """Test applying user prefix with simple email"""
         resolver = TableNameResolver()
-        result = resolver.apply_user_prefix("callers", "surya")
+        result = resolver.apply_user_prefix("callers", "surya_")
         assert result == "surya_callers"
 
     def test_apply_user_prefix_none(self):
@@ -83,6 +83,6 @@ class TestTableNameResolver:
         resolver = TableNameResolver()
         tables = ["callers", "counselors", "follow_ups"]
         for table in tables:
-            result = resolver.apply_user_prefix(table, "test@example.com")
+            result = resolver.apply_user_prefix(table, "test_")
             assert result.endswith(f"_{table}")
             assert result.startswith("test_")
