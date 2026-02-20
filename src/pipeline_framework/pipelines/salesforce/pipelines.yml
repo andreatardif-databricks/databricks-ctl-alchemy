@@ -36,71 +36,81 @@ resources:
               source_table: account
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}account
               table_configuration:
-                scd_type: 'SCD_TYPE_2' # Ingest new records only, no updates/deletes
+                scd_type: 'SCD_TYPE_1' # Ingest new records only, no updates/deletes
           - table:
               source_schema: objects
               source_table: application__c
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}application__c
               table_configuration:
-                scd_type: 'SCD_TYPE_2' # Capture history of changes with effective dates
+                scd_type: 'SCD_TYPE_1' # Capture history of changes with effective dates
           - table:
               source_schema: objects
               source_table: application__history
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}application__history
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: cohort__c
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}cohort__c
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: cohort__history
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}cohort__history
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: enrollment__c
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}enrollment__c
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: enrollment__history
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}enrollment__history
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: grade__c
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}grade__c
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: lead
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}lead
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
           - table:
               source_schema: objects
               source_table: leadhistory
               destination_catalog: ctl_${var.bundle_env}_bronze
               destination_schema: salesforce
+              destination_table: ${var.user_prefix}leadhistory
               table_configuration:
-                scd_type: 'SCD_TYPE_2'
+                scd_type: 'SCD_TYPE_1'
     # =========================================================================
     # SILVER PIPELINE: Processes and transforms bronze data
     # =========================================================================

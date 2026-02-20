@@ -34,8 +34,8 @@ class TableNameResolver:
             return table_name
 
         # Extract firstname from email/identifier
-        firstname = self.extract_firstname(user_prefix)
-        return f"{firstname}_{table_name}"
+        # firstname = self.extract_firstname(user_prefix)
+        return f"{user_prefix}{table_name}"
 
     def extract_firstname(self, identifier: str) -> str:
         """

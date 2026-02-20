@@ -152,7 +152,7 @@ tables:
                 table_name="test_table",
                 layer="bronze",
                 env="dev",
-                user_prefix="john.doe@example.com",
+                user_prefix="john",
             )
 
             assert config.table == "john_test_table"
