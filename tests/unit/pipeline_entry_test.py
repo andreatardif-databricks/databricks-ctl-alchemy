@@ -173,14 +173,15 @@ layer_defaults:
     identity: [id]  # Default has identity
 
 tables:
-  - table: raw_kafka
+  - table: raw_json
     bronze:
       loader: append
-      reader: kafka
+      reader: json
       identity: []  # Explicitly empty for append
       otherproperties:
-        kafka:
-          topic: test-topic
+        json:
+          options:
+            multiLine: true
 """
         with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
@@ -188,7 +189,7 @@ tables:
 
         try:
             config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="raw_kafka", layer="bronze"
+                yaml_path=temp_path, table_name="raw_json", layer="bronze"
             )
 
             # Should use the explicit empty identity from config, not defaults

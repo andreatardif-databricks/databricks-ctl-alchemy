@@ -94,7 +94,7 @@ coordinator.run()
 ```
 
 **What happens inside `coordinator.run()`:**
-1. **Reader**: Reads data from source (S3, Kafka, Delta, etc.)
+1. **Reader**: Reads data from source (S3, Delta, Streaming Tables, etc.)
 2. **Transformer Pipeline**: Applies transformations in sequence
 3. **Loader**: Writes data to target (merge/append to Delta)
 
@@ -646,22 +646,7 @@ tables:
         age: integer
 ```
 
-### Pattern 3: Append-Only Kafka Stream
-
-```yaml
-tables:
-  - table: kafka_raw
-    bronze:
-      reader: kafka
-      loader: append
-      identity: []  # No primary keys for append
-      otherproperties:
-        kafka:
-          topic: my-topic
-          bootstrap_servers: [localhost:9092]
-```
-
-### Pattern 4: Silver with Data Redaction
+### Pattern 3: Silver with Data Redaction
 
 ```yaml
 tables:
@@ -866,7 +851,7 @@ A: Yes! Add your transformer to the transformer factory and reference it in YAML
 A: Yes! Add layer-specific logic to SourcePathBuilder and update your YAML.
 
 **Q: Can I use different readers?**  
-A: Yes! JSON, Kafka, and Streaming Table are built-in. Add more via ReaderFactory.
+A: Yes! JSON and Streaming Table are built-in. Add more via ReaderFactory.
 
 **Q: How do I handle schema evolution?**  
 A: Use Delta's schema evolution features. Set `mergeSchema=true` in loader config.
