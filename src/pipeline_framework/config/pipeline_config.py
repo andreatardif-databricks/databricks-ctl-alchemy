@@ -85,6 +85,10 @@ class PipelineConfig:
     spark: Any | None = None  # SparkSession
 
     def __post_init__(self) -> None:
+        self._validate_required_reader_and_loader()
+        self._warn_for_inconsistent_redaction_conditions()
+
+    def _validate_required_reader_and_loader(self) -> None:
         if not self.reader:
             msg = f"Table '{self.table}' must specify a reader."
             raise ValueError(msg)
@@ -92,6 +96,7 @@ class PipelineConfig:
             msg = f"Table '{self.table}' must specify a loader."
             raise ValueError(msg)
 
+    def _warn_for_inconsistent_redaction_conditions(self) -> None:
         for redaction_entry in self.redaction_config:
             if not isinstance(redaction_entry, dict):
                 continue
@@ -198,10 +203,14 @@ class PipelineConfig:
 
         # Find the table definition
         tables = config.get("tables", [])
-        names = [t.get("table") for t in tables if isinstance(t, dict)]
-        dupes = {n for n in names if names.count(n) > 1}
-        if dupes:
-            msg = f"Duplicate table names detected: {sorted(dupes)}"
+        table_names = [table.get("table") for table in tables if isinstance(table, dict)]
+        duplicate_table_names = {
+            table_name
+            for table_name in table_names
+            if table_names.count(table_name) > 1
+        }
+        if duplicate_table_names:
+            msg = f"Duplicate table names detected: {sorted(duplicate_table_names)}"
             raise ValueError(msg)
         table_def = next((t for t in tables if t["table"] == table_name), None)
 
