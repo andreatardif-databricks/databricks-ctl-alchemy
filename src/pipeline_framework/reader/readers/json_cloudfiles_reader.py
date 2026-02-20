@@ -50,9 +50,16 @@ class JSONCloudFilesReader(BaseReader):
                 "cloudFiles.schemaEvolutionMode", "addNewColumns"
             )
 
-        # Add any additional options
+        # Add any additional options (but filter out rescuedDataColumn to prevent override)
         for key, value in self.options.items():
-            reader = reader.option(key, value)
+            # Skip rescuedDataColumn - we'll set it last to ensure it can't be overridden
+            if key != "cloudFiles.rescuedDataColumn":
+                reader = reader.option(key, value)
+
+        # CRITICAL: Enable rescued data column to prevent silent data loss
+        # This captures malformed records instead of dropping them
+        # Set this LAST to ensure it cannot be accidentally overridden by custom options
+        reader = reader.option("cloudFiles.rescuedDataColumn", "_rescued_data")
 
         # Load the data
         df = reader.load(self.source_path)

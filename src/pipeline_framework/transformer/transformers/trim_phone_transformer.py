@@ -6,12 +6,20 @@ import sys
 import phonenumbers  # type: ignore
 import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
-from phonenumbers import NumberParseException, geocoder  # type: ignore
+from phonenumbers import geocoder  # type: ignore
 from pyspark.sql.types import StringType
 from transformer.base_transformer import BaseTransformer
 
-# sys.path.append(os.path.abspath(".."))
-# from utils.exception_handler import flag_invalid_record
+# Handle __file__ potentially not being defined in DLT/notebook context
+try:
+    src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+    if src_path not in sys.path:
+        sys.path.insert(0, src_path)
+except NameError:
+    # __file__ not defined, imports will work via installed wheel package
+    pass
+
+from utils.exception_handler import append_errors, ensure_error_column  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -59,56 +67,77 @@ class TrimPhoneTransformer(BaseTransformer):
         # Bind as UDF
         self.mask_phone_udf = F.udf(mask_phone, StringType())
 
-    def _create_geocode_udf(self, pattern: str, region: str, locale: str):
+    def _create_geocode_udf(
+        self, col_name: str, pattern: str, region: str, locale: str
+    ):
         """
         per-column UDF for 'geocode' mode so it can close over
         pattern/region/locale from configuration.
         """
+        try:
+            worker_src_path = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "../../..")
+            )
+            if worker_src_path not in sys.path:
+                sys.path.insert(0, worker_src_path)
+        except NameError:
+            # __file__ not defined in DLT context, imports work via wheel
+            pass
+        from utils.exception_handler import result_struct
 
         # geocode UDF
         def geocode_phone(value: str):
-            src_path = os.path.abspath(
-                os.path.join(os.path.dirname(__file__), "../../..")
-            )
-            if src_path not in sys.path:
-                sys.path.insert(0, src_path)
-
-            from utils.exception_handler import flag_invalid_record
-
-            if not value:
-                return None
             try:
-                phone_str = str(value)
-            except (TypeError, ValueError):
-                flag_invalid_record()
+                worker_src_path = os.path.abspath(
+                    os.path.join(os.path.dirname(__file__), "../../..")
+                )
+                if worker_src_path not in sys.path:
+                    sys.path.insert(0, worker_src_path)
+            except NameError:
+                # __file__ not defined in DLT context, imports work via wheel
+                pass
 
-            # Keep digits, alphabets and '+' for international format; drop others
-            digits_only = re.sub(r"[^0-9\+]", "", phone_str)
-
-            # Validate against configured pattern
-            if not re.match(pattern, digits_only):
-                return None
+            from utils.exception_handler import build_error_dict
 
             try:
-                # If digits_only does not start with '+', parse with region
+                if not value:
+                    return {"value": None, "errors": []}
+                try:
+                    phone_str = str(value)
+                except (TypeError, ValueError) as e:
+                    err = build_error_dict(
+                        error_code="GEOCODE_ERROR",
+                        transformer="TrimPhoneTransformer",
+                        field=col_name,
+                        error_message=str(e),
+                        exception=e,
+                    )
+                    return {"value": value, "errors": [err]}
+
+                # Keep digits, alphabets and '+' for international format; drop others
+                digits_only = re.sub(r"[^0-9\+]", "", phone_str)
+
+                # Validate against configured pattern
+                if not re.match(pattern, digits_only):
+                    return {"value": None, "errors": []}
+
                 parsed_phone = phonenumbers.parse(
                     digits_only, region if digits_only[:1] != "+" else None
                 )
                 location_name = geocoder.description_for_number(parsed_phone, locale)
-                return location_name or None
-            except NumberParseException as e:
-                logger.info(
-                    f"Failed to parse phone number '{digits_only}': {e.args[0]}"
-                )
-                flag_invalid_record()
+                final_val = location_name or None
+                return {"value": final_val, "errors": []}
             except Exception as e:
-                logger.error(
-                    f"Unexpected error geocoding phone number '{digits_only}': {str(e)}",
-                    exc_info=True,
+                err = build_error_dict(
+                    error_code="GEOCODE_ERROR",
+                    transformer="TrimPhoneTransformer",
+                    field=col_name,
+                    error_message=str(e),
+                    exception=e,
                 )
-                flag_invalid_record()
+                return {"value": value, "errors": [err]}
 
-        return F.udf(geocode_phone, StringType())
+        return F.udf(geocode_phone, result_struct(StringType()))
 
     def _transform(self, df):
         rules = self.phone_trim_config.get("columns", [])
@@ -116,6 +145,8 @@ class TrimPhoneTransformer(BaseTransformer):
             if self.enable_logging:
                 logger.info("No columns configured for TrimPhoneTransformer.")
             return df
+
+        df = ensure_error_column(df)
 
         for rule in rules:
             col = rule.get("column") or rule.get("name")
@@ -142,8 +173,19 @@ class TrimPhoneTransformer(BaseTransformer):
                         f"(region={region}, locale={locale}, regex={pattern})"
                     )
 
-                force_udf = self._create_geocode_udf(pattern, region, locale)
-                df = df.withColumn(col, force_udf(F.col(col)))
+                force_udf = self._create_geocode_udf(col, pattern, region, locale)
+
+                temp_col = f"{col}_result"
+                df = df.withColumn(temp_col, force_udf(F.col(col)))
+
+                df = df.withColumn(
+                    "error_details",
+                    append_errors(F.col("error_details"), F.col(f"{temp_col}.errors")),
+                )
+
+                df = df.withColumn(col, F.col(f"{temp_col}.value"))
+
+                df = df.drop(temp_col)
 
             else:
                 if self.enable_logging:

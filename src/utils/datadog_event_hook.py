@@ -3,8 +3,15 @@ import json
 import requests
 from databricks.sdk.runtime import dbutils
 from pyspark import pipelines as dp
+from pyspark.sql import SparkSession
 
 from utils.secret_manager import get_secret_from_databricks_secret_manager
+
+spark = SparkSession.builder.getOrCreate()
+try:
+    env = spark.conf.get("env")
+except Exception:
+    env = "dev"
 
 DD_API_KEY = get_secret_from_databricks_secret_manager(
     secret_scope="datadog",  # noqa: S106
@@ -39,8 +46,10 @@ def send_to_datadog(event: dict):
     payload = {
         "message": json.dumps(event),
         "ddsource": "databricks",
-        "service": pipeline_id,
+        "service": "Alchemy",
+        "pipeline_id": pipeline_id,
         "hostname": workspace_id,
+        "env": env,
         "tags": [],
     }
 

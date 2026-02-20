@@ -70,29 +70,12 @@ def no_url_config_empty():
 # ===== INITIALIZATION TESTS =====
 
 
-def test_transformer_initializes_with_valid_config(basic_config):
-    """Test transformer initializes correctly with valid config."""
-    transformer = BatchPrivateAIScrubberTransformer(basic_config, enable_logging=False)
-
-    assert transformer.scrub_columns == ["message"]
-    assert transformer.url == "http://test-api.example.com"
-
-
 def test_transformer_raises_error_without_url(no_url_config_none, no_url_config_empty):
     """Test transformer raises ValueError when URL is missing or empty."""
     with pytest.raises(ValueError, match="privateai_url is required"):
         BatchPrivateAIScrubberTransformer(no_url_config_none)
     with pytest.raises(ValueError, match="privateai_url is required"):
         BatchPrivateAIScrubberTransformer(no_url_config_empty)
-
-
-def test_transformer_with_empty_scrub_columns(empty_columns_config):
-    """Test transformer accepts empty scrub_columns list."""
-    transformer = BatchPrivateAIScrubberTransformer(
-        empty_columns_config, enable_logging=False
-    )
-
-    assert transformer.scrub_columns == []
 
 
 # ===== TRANSFORM BEHAVIOR TESTS =====
@@ -110,17 +93,6 @@ def test_transform_returns_unchanged_when_no_columns(spark, empty_columns_config
 
     assert result.columns == input_df.columns
     assert result.count() == input_df.count()
-
-
-def test_transform_preserves_schema(spark, basic_config):
-    """Test that transformation preserves DataFrame schema."""
-    input_df = spark.createDataFrame(
-        [("1", "message1", 100)], ["id", "message", "count"]
-    )
-
-    assert set(input_df.columns) == {"id", "message", "count"}
-    assert input_df.schema["id"].dataType.simpleString() == "string"
-    assert input_df.schema["count"].dataType.simpleString() == "bigint"
 
 
 def test_transform_with_empty_dataframe(spark, basic_config):

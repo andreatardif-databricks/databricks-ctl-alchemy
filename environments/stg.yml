@@ -3,36 +3,38 @@ targets:
     mode: production
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      root_path: /Workspace/Shared/DABs/${bundle.name}
-    run_as:
-      service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+      root_path: ${var.bundle_source_path}
+    
     variables:
       bundle_env: stg  # This is actually used as the target for deployment
+      bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
+      serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment
-    permissions:
-      - group_name: users
-        level: CAN_MANAGE
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_group: users
+      run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+
+    run_as:
+      service_principal_name: ${var.run_as_sp}
+    
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
           permissions:
-            - level: CAN_MANAGE
-              group_name: users
-            - level: CAN_RUN
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_RUN
         chimeradb_silver_dlt_pipeline:
           permissions:
-            - level: CAN_MANAGE
-              group_name: users
-            - level: CAN_RUN
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
-      jobs:
-        chimeradb_etl_job:
-          permissions:
-            - level: CAN_MANAGE_RUN
-              group_name: users
-            - level: CAN_MANAGE_RUN
-              service_principal_name: '97658637-38e6-4dd8-a891-af56d1c3c91c'
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_RUN
+    
     presets:
       artifacts_dynamic_version: true
       name_prefix: '[stg]'

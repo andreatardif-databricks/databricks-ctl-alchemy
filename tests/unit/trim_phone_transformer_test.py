@@ -6,7 +6,7 @@ import pyspark.sql.functions as F
 import pytest
 from chispa.dataframe_comparer import assert_df_equality
 from pyspark.sql import SparkSession
-from pyspark.sql.types import StringType, StructField, StructType
+from pyspark.sql.types import ArrayType, StringType, StructField, StructType
 
 #  Make pipeline_framework importable
 pipeline_framework_path = os.path.join(
@@ -18,14 +18,30 @@ from config.pipeline_config import PipelineConfig
 from transformer.transformers.trim_phone_transformer import TrimPhoneTransformer
 
 
+def _get_error_details_schema():
+    """Helper function to create error_details array schema"""
+    return ArrayType(
+        StructType(
+            [
+                StructField("error_code", StringType(), nullable=True),
+                StructField("transformer", StringType(), nullable=True),
+                StructField("field", StringType(), nullable=True),
+                StructField("error_message", StringType(), nullable=True),
+                StructField("exception", StringType(), nullable=True),
+                StructField("timestamp", StringType(), nullable=True),
+            ]
+        )
+    )
+
+
 @pytest.fixture
 def sample_config():
     return PipelineConfig(
         table="test_table",
         catalog="test_catalog",
         schema="test_schema",
-        reader="json",
-        loader="append",
+        reader="streaming_table",
+        loader="merge",
     )
 
 
@@ -35,11 +51,17 @@ def sample_config():
 def test_no_trim_rules_configured(spark: SparkSession, sample_config: PipelineConfig):
     """When no trim rules configured, DataFrame should be unchanged"""
     data = [
-        ("1234567890",),
-        ("9876543210",),
-        (None,),
+        ("1234567890", None),
+        ("9876543210", None),
+        (None, None),
     ]
-    df = spark.createDataFrame(data, ["phone"])
+    schema = StructType(
+        [
+            StructField("phone", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {}
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
@@ -52,15 +74,21 @@ def test_no_trim_rules_configured(spark: SparkSession, sample_config: PipelineCo
 def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfig):
     """Verify DEFAULT mode trimming behavior for various phone values"""
     data = [
-        ("1234567890",),  # length 10 -> last 6: 567890
-        ("001234567890",),  # length 12 -> last 6: 567890
-        ("0012345678901",),  # length 13 -> last 6: 678901
-        ("123456789",),  # length 9  -> NA
-        ("",),  # empty     -> NA
-        (None,),  # None      -> NA
-        ("12345678901234",),  # length 14 -> NA
+        ("1234567890", None),  # length 10 -> last 6: 567890
+        ("001234567890", None),  # length 12 -> last 6: 567890
+        ("0012345678901", None),  # length 13 -> last 6: 678901
+        ("123456789", None),  # length 9  -> NA
+        ("", None),  # empty     -> NA
+        (None, None),  # None      -> NA
+        ("12345678901234", None),  # length 14 -> NA
     ]
-    df = spark.createDataFrame(data, ["phone"])
+    schema = StructType(
+        [
+            StructField("phone", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {"columns": [{"column": "phone", "mode": "mask"}]}
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
@@ -68,15 +96,15 @@ def test_default_mode_behavior(spark: SparkSession, sample_config: PipelineConfi
     result_df = transformer._transform(df)
 
     expected = [
-        "567890",
-        "567890",
-        "678901",
-        "NA",
-        "NA",
-        "NA",
-        "NA",
+        ("567890", None),
+        ("567890", None),
+        ("678901", None),
+        ("NA", None),
+        ("NA", None),
+        ("NA", None),
+        ("NA", None),
     ]
-    expected_df = spark.createDataFrame(expected, ["phone"])
+    expected_df = spark.createDataFrame(expected, schema=schema)
     assert_df_equality(result_df, expected_df)
 
 
@@ -88,9 +116,17 @@ def test_multiple_columns_mixed_modes(
         (
             "1234567890",
             "+1-202-555-0147",
+            None,
         ),  # mask -> masked; geocode -> location (non-None)
     ]
-    df = spark.createDataFrame(data, ["phone1", "phone2"])
+    schema = StructType(
+        [
+            StructField("phone1", StringType(), nullable=True),
+            StructField("phone2", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {
         "columns": [
@@ -130,12 +166,18 @@ def test_force_mode_valid_us_numbers(
 ):
     """Valid US phone numbers should return location name in FORCE mode"""
     data = [
-        ("2025551234",),  # DC area code
-        ("2125550000",),  # NYC area code
-        ("2136210000",),  # Los Angeles area code
-        ("+1-312-222-0000",),  # Chicago with +1
+        ("2025551234", None),  # DC area code
+        ("2125550000", None),  # NYC area code
+        ("2136210000", None),  # Los Angeles area code
+        ("+1-312-222-0000", None),  # Chicago with +1
     ]
-    df = spark.createDataFrame(data, ["phone"])
+    schema = StructType(
+        [
+            StructField("phone", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {
         "columns": [
@@ -161,10 +203,16 @@ def test_force_mode_valid_us_numbers(
 def test_force_mode_invalid_lengths(spark: SparkSession, sample_config: PipelineConfig):
     """Phone numbers with invalid lengths should return None in FORCE mode"""
     data = [
-        ("123456",),  # 6 digits -> too short -> None
-        ("12345678901234",),  # 14 digits -> too long -> None
+        ("123456", None),  # 6 digits -> too short -> None
+        ("12345678901234", None),  # 14 digits -> too long -> None
     ]
-    df = spark.createDataFrame(data, ["phone"])
+    schema = StructType(
+        [
+            StructField("phone", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {
         "columns": [
@@ -175,9 +223,7 @@ def test_force_mode_invalid_lengths(spark: SparkSession, sample_config: Pipeline
     transformer = TrimPhoneTransformer(sample_config, enable_logging=False)
 
     result = transformer._transform(df)
-
-    schema = StructType([StructField("phone", StringType(), nullable=True)])
-    expected_df = spark.createDataFrame([(None,), (None,)], schema=schema)
+    expected_df = spark.createDataFrame([(None, None), (None, None)], schema=schema)
 
     assert_df_equality(result, expected_df)
 
@@ -187,11 +233,17 @@ def test_force_mode_special_characters_cleaned(
 ):
     """Phone numbers with special characters should be cleaned and validated in FORCE mode"""
     data = [
-        ("(202) 555-1234",),  # parentheses and dashes removed -> valid -> location
-        ("202.555.1234",),  # dots removed -> valid -> location
-        ("+1 (202) 555-1234",),  # plus and spaces -> valid -> location
+        ("(202) 555-1234", None),  # parentheses and dashes removed -> valid -> location
+        ("202.555.1234", None),  # dots removed -> valid -> location
+        ("+1 (202) 555-1234", None),  # plus and spaces -> valid -> location
     ]
-    df = spark.createDataFrame(data, ["phone"])
+    schema = StructType(
+        [
+            StructField("phone", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {
         "columns": [
@@ -219,10 +271,16 @@ def test_force_mode_leading_letters_rejected(
 ):
     """Phone numbers starting with letters should be rejected by regex in FORCE mode"""
     data = [
-        ("ABC1234567",),  # starts with letters -> regex rejects -> None
-        ("1ABC234567",),  # has letters inside -> regex rejects -> None
+        ("ABC1234567", None),  # starts with letters -> regex rejects -> None
+        ("1ABC234567", None),  # has letters inside -> regex rejects -> None
     ]
-    df = spark.createDataFrame(data, ["phone"])
+    schema = StructType(
+        [
+            StructField("phone", StringType(), nullable=True),
+            StructField("error_details", _get_error_details_schema()),
+        ]
+    )
+    df = spark.createDataFrame(data, schema=schema)
 
     sample_config.phone_trim_config = {
         "columns": [{"column": "phone", "mode": "geocode"}]
@@ -231,6 +289,5 @@ def test_force_mode_leading_letters_rejected(
 
     result = transformer._transform(df)
 
-    schema = StructType([StructField("phone", StringType(), nullable=True)])
-    expected_df = spark.createDataFrame([(None,), (None,)], schema=schema)
+    expected_df = spark.createDataFrame([(None, None), (None, None)], schema=schema)
     assert_df_equality(result, expected_df)

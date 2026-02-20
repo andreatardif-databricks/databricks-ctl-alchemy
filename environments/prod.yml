@@ -4,27 +4,29 @@ targets:
     workspace:
       host: https://dbc-e9387fef-8cf9.cloud.databricks.com
       # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
-      root_path: /Workspace/Users/aschnorr@crisistextline.org/.bundle/${bundle.name}/${bundle.target}
+      root_path: ${var.bundle_source_path}
+    
     variables:
       bundle_env: prod    # This is actually used as the target for deployment
+      bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
+      serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for production environment
-    permissions:
-      - user_name: aschnorr@crisistextline.org
-        level: CAN_MANAGE
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_user: aschnorr@crisistextline.org
+    
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
           permissions:
-            - level: CAN_MANAGE
-              user_name: aschnorr@crisistextline.org
+            - user_name: ${var.admin_user}
+              level: CAN_MANAGE
         chimeradb_silver_dlt_pipeline:
           permissions:
-            - level: CAN_MANAGE
-              user_name: aschnorr@crisistextline.org
-      jobs:
-        chimeradb_etl_job:
-          permissions:
-            - level: CAN_MANAGE_RUN
-              user_name: aschnorr@crisistextline.org
+            - user_name: ${var.admin_user}
+              level: CAN_MANAGE
+    
     git:
       branch: main

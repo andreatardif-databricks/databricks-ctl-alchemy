@@ -8,6 +8,7 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "phonenumbers" },
+    { name = "pycryptodome" },
     { name = "pyyaml" },
 ]
 
@@ -32,6 +33,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "phonenumbers", specifier = ">=9.0.19" },
+    { name = "pycryptodome", specifier = ">=3.23.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 

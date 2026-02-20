@@ -8,11 +8,34 @@ on:
     branches:
       - dev                       # Validate for PRs to dev
   workflow_dispatch:              # Allow manual deployment
-
+  
 jobs:
+  publish-public-wheels:
+    name: Publish Public Wheels
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-external-contractors
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-external-contractors
+      project_packages_group: external_contractors_v4c
+    secrets: inherit
+
+  publish-private-wheel:
+    name: Publish Private Wheel
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: ctl-external-contractors
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-external-contractors
+      project_packages_group: external_contractors_v4c
+    secrets: inherit
+
   test:
     name: Run Tests
+    needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-external-contractors
     secrets: inherit
 
   deploy-external-contractors:
