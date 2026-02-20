@@ -202,6 +202,18 @@ def main(
     table_configs = create_table_configs(config, layer, user_prefix, privateai_config)
     logger.info("Found %d tables to process for %s layer", len(table_configs), layer)
 
+    # Register generic quarantine table for silver layer
+    if layer == "silver" and table_configs:
+        # Get catalog from first table config to determine quarantine table location
+        first_table_config = table_configs[0]
+        catalog = first_table_config.get("catalog")
+        if catalog:
+            from loader.streaming_table_builder import StreamingTableBuilder
+
+            quarantine_table = f"{catalog}.system.quarantine_records"
+            logger.info("Registering generic quarantine table: %s", quarantine_table)
+            StreamingTableBuilder.register_generic_quarantine_table(catalog, "system")
+
     # Execute each table pipeline
     for idx, table_config in enumerate(table_configs):
         table_name = table_config.get("table", "unknown")

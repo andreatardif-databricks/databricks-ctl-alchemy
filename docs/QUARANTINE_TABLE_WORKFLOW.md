@@ -112,18 +112,18 @@ One more merge with quarantine table is done with a condition error_details is n
 
 ### 3. Quarantine Table Creation
 
-The quarantine table is automatically created in the **Silver catalog** with the following pattern:
+**NEW ARCHITECTURE**: Instead of creating one quarantine table per source table, we now use a single generic quarantine table for all pipelines:
 
 ```
-ctl_dev_silver.<schema>.<table_name>_quarantine
+ctl_<env>_silver.system.quarantine_records
 ```
 
 **Example:**
 ```
-ctl_dev_silver.chimeradb.callers_quarantine
+ctl_dev_silver.system.quarantine_records
 ```
 
-> ⚠️ **Important**: The quarantine table ALWAYS lives in the **Silver catalog**, regardless of which catalog the input data comes from (Bronze or Silver).
+> ⚠️ **Important**: All quarantined records from all tables now go to this single generic table in the system schema.
 
 ---
 
@@ -131,21 +131,39 @@ ctl_dev_silver.chimeradb.callers_quarantine
 
 ### Schema Definition
 
-The quarantine table extends the original table schema with tracking columns for failure and recovery management:
+The generic quarantine table uses a schema-agnostic approach with JSON serialization:
 
 ```
-Original Columns:
-├── id (PK)
-├── name
-├── email
-├── salary
-└── department_id
+Generic Quarantine Table Schema:
+├── source_table (STRING, NOT NULL)      # Which table the record came from
+├── source_catalog (STRING)              # Source catalog name
+├── source_schema (STRING)               # Source schema name
+├── record_data (STRING, NOT NULL)       # JSON-serialized original record
+├── error_details (ARRAY<STRUCT<...>>)   # Error details array
+├── recovery_status (STRING)             # READY, FIXING, REPROCESSING, SUCCESS, FAILED
+├── reprocessing_id (STRING)             # Surrogate key for tracking replay attempts
+├── last_modified_time (TIMESTAMP)       # For CDC merge sequencing
+├── pipeline_name (STRING)               # Pipeline name for observability
+├── job_run_id (STRING)                  # Databricks job run ID
+├── pipeline_id (STRING)                 # DLT pipeline ID
+└── environment (STRING)                 # dev/stg/prod
 
-Quarantine-Specific Columns:
-├── error_details (STRING)              # Exact error message (NULL = ready for replay)
-├── recovery_status (STRING)            # READY, FIXING, REPROCESSING, SUCCESS, FAILED
-├── reprocessing_id (STRING, NULLABLE)  # Surrogate key for tracking replay attempts
-└── last_modified_time (TIMESTAMP)      # For CDC merge sequencing
+PRIMARY KEY: (source_table, reprocessing_id)
+```
+
+**Example Record:**
+```json
+{
+  "source_table": "callers",
+  "source_catalog": "ctl_dev_silver", 
+  "source_schema": "chimeradb",
+  "record_data": "{\"id\": 123, \"name\": \"John Doe\", \"phone\": \"invalid\"}",
+  "error_details": [{"error_code": "PHONE_VALIDATION_ERROR", "field": "phone", "error_message": "Invalid phone format"}],
+  "recovery_status": "failed",
+  "reprocessing_id": "550e8400-e29b-41d4-a716-446655440000",
+  "pipeline_name": "callers_silver_pipeline",
+  "environment": "dev"
+}
 ```
 
 ### Reprocessing ID (Surrogate Key)
@@ -388,15 +406,31 @@ This enables:
 
 ```sql
 SELECT 
-    *,
+    source_table,
+    from_json(record_data, 'STRUCT<id: BIGINT, name: STRING, email: STRING>') as parsed_record,
     error_details,
-    error_timestamp,
-    quarantine_status,
-    error_count
-FROM ctl_external_contractors_v4c_silver.chimeradb.employee_quarantine
-WHERE quarantine_status = 'READY'
-ORDER BY error_timestamp DESC
+    recovery_status,
+    reprocessing_id,
+    last_modified_time,
+    pipeline_name,
+    environment
+FROM ctl_dev_silver.system.quarantine_records
+WHERE recovery_status = 'failed'
+  AND source_table = 'employees'  -- Filter by specific table if needed
+ORDER BY last_modified_time DESC
 LIMIT 100;
+```
+
+**To inspect the JSON record data:**
+```sql
+SELECT 
+    source_table,
+    record_data,
+    json_extract(record_data, '$.name') as name,
+    json_extract(record_data, '$.email') as email,
+    error_details[0].error_message as first_error
+FROM ctl_dev_silver.system.quarantine_records
+WHERE recovery_status = 'failed';
 ```
 
 ### Step 2: Analyze the Error
@@ -406,22 +440,39 @@ LIMIT 100;
 #### Example 1: Invalid Email Format
 ```
 Error: Invalid email format: "john.doe@invalid"
-Affected Field: email
-Action: Correct to valid format "john.doe@company.com"
+Affected Field: email (in record_data JSON)
+Action: Update the record_data JSON with corrected email
 ```
 
 #### Example 2: Department ID Not Found
 ```
 Error: Foreign key violation: department_id=999 not found in dim_department
-Affected Field: department_id
+Affected Field: department_id (in record_data JSON)
 Action: Verify correct department_id or create missing dimension record
 ```
 
 #### Example 3: Type Conversion Failure
 ```
 Error: Cannot convert "ABC123" to INT
-Affected Field: salary
-Action: Correct to valid numeric value "75000"
+Affected Field: salary (in record_data JSON)
+Action: Correct to valid numeric value "75000" in JSON
+```
+
+### Step 3: Fix the Data (JSON-based)
+
+**Update quarantined record:**
+```sql
+-- Mark record as being fixed
+UPDATE ctl_dev_silver.system.quarantine_records
+SET recovery_status = 'fixing'
+WHERE reprocessing_id = '550e8400-e29b-41d4-a716-446655440000';
+
+-- Update the JSON record_data with corrected values
+UPDATE ctl_dev_silver.system.quarantine_records
+SET record_data = json_set(record_data, '$.email', '"john.doe@company.com"'),
+    recovery_status = 'ready',
+    last_modified_time = current_timestamp()
+WHERE reprocessing_id = '550e8400-e29b-41d4-a716-446655440000';
 ```
 
 ### Step 3: Apply Fixes

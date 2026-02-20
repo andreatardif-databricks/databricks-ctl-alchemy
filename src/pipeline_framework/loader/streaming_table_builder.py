@@ -57,6 +57,25 @@ class StreamingTableBuilder:
     """Class-based utilities for building and registering streaming tables"""
 
     @classmethod
+    def register_generic_quarantine_table(cls, catalog: str, schema: str = "system"):
+        """
+        Register the generic quarantine table for all pipelines
+        Args:
+            catalog: The catalog name (e.g., ctl_dev_silver)
+            schema: The schema name (default: system)
+        """
+        quarantine_table_name = f"{catalog}.{schema}.quarantine_records"
+
+        # Create the generic quarantine table with the new schema
+        dp.create_streaming_table(
+            name=quarantine_table_name,
+            table_properties={
+                "pipelines.autoOptimize.managed": "true",
+                "pipelines.autoOptimize.zOrderCols": "source_table,reprocessing_id",
+            },
+        )
+
+    @classmethod
     def register_streaming_table(cls, config: PipelineConfig):
         """
         Register a streaming table in the pipeline
@@ -67,15 +86,14 @@ class StreamingTableBuilder:
         # Construct full table name if catalog/schema are provided
         if config.catalog and config.schema:
             table_name = f"{config.catalog}.{config.schema}.{config.table}"
-            q_table_name = f"{config.catalog}.{config.schema}.{config.table}_quarantine"
         else:
             table_name = config.table
-            q_table_name = f"{config.table}_quarantine"
 
         table_properties = config.table_properties
 
         layer = getattr(config, "metadata", {}).get("layer") if config else None
         if layer == "silver":
+            # For silver layer, only create the main table (no per-table quarantine)
             dp.create_streaming_table(
                 name=table_name,
                 table_properties=table_properties,
@@ -83,8 +101,6 @@ class StreamingTableBuilder:
                     "Cleaned": "error_details IS NULL",
                 },
             )
-            # dp.create_streaming_table(name=q_table_name)
-            dp.create_streaming_table(name=q_table_name)
         else:
             dp.create_streaming_table(
                 name=table_name,
@@ -230,26 +246,28 @@ class StreamingTableBuilder:
     @classmethod
     def quarantine_merge_flow(
         cls,
-        target: str,
+        generic_quarantine_table: str,
         source: str,
         config: "PipelineConfig",
-        # keys: list,  # Primary keys needed for the merge
         transformer: "BaseTransformer" = None,
         condition: str | None = None,
         flow_name: str | None = None,
     ):
         """
-        Builds a merge flow that updates recovery_status based on reprocessing success/failure and inserts new records.
+        Builds a merge flow that serializes failed records to the generic quarantine table.
+        This replaces the per-table quarantine approach with a single generic table.
         """
-        if not target or not source:
-            raise ValueError("Target and source cannot be empty")
+        if not generic_quarantine_table or not source:
+            raise ValueError("Generic quarantine table and source cannot be empty")
 
-        proposed_name = flow_name or f"{target}_merge_from_{source}"
+        proposed_name = flow_name or f"quarantine_merge_from_{config.table}"
         safe_name = re.sub(r"[^A-Za-z0-9_]", "_", proposed_name)
 
         # Note: Using dlt.apply_changes is the DLT way to perform Upserts
         @dp.view(name=f"{safe_name}_prepared")
         def prepare_data():
+            from pyspark.sql.functions import struct, to_json
+
             spark = (
                 SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
             )
@@ -262,8 +280,11 @@ class StreamingTableBuilder:
             # 2. Apply Transformer and Filter
             if transformer:
                 df = transformer.transform()(df)
-            # if condition and condition.strip():
-            #     df = df.filter(condition)
+
+            if condition and condition.strip():
+                df = df.filter(condition)
+
+            # Generate reprocessing_id for new failures
             df = df.withColumn(
                 "reprocessing_id",
                 when(
@@ -272,15 +293,13 @@ class StreamingTableBuilder:
                 ).otherwise(col("reprocessing_id")),
             )
 
-            # 2. UPDATE THE FILTER CONDITION
-            # We must allow rows where reprocessing_id exists, even if error_details is now NULL
-            # This ensures "Success" updates reach the quarantine table.
+            # Filter to only include records that should go to quarantine
             quarantine_filter = (
                 "(error_details IS NOT NULL) OR (reprocessing_id IS NOT NULL)"
             )
             df = df.filter(quarantine_filter)
 
-            # 3. Now apply the status logic
+            # Apply recovery status logic
             df = df.withColumn(
                 "recovery_status",
                 when(
@@ -291,6 +310,59 @@ class StreamingTableBuilder:
                 .otherwise(lit("initial")),
             ).withColumn("last_modified_time", current_timestamp())
 
+            # Serialize the entire record to JSON for schema-agnostic storage
+            # Get all columns except quarantine-specific ones for the record_data
+            all_columns = df.columns
+            quarantine_columns = [
+                "error_details",
+                "recovery_status",
+                "reprocessing_id",
+                "last_modified_time",
+            ]
+            record_columns = [
+                col for col in all_columns if col not in quarantine_columns
+            ]
+
+            # Create the record_data JSON from all non-quarantine columns
+            if record_columns:
+                record_struct = struct(*[col(c) for c in record_columns])
+                df = df.withColumn("record_data", to_json(record_struct))
+            else:
+                df = df.withColumn("record_data", lit("{}"))
+
+            # Add source identification columns
+            df = df.withColumn("source_table", lit(config.table))
+            df = df.withColumn("source_catalog", lit(config.catalog or ""))
+            df = df.withColumn("source_schema", lit(config.schema or ""))
+
+            # Add pipeline execution context
+            df = df.withColumn("pipeline_name", lit(f"{config.table}_pipeline"))
+            df = df.withColumn(
+                "job_run_id", lit("")
+            )  # To be populated from DLT context
+            df = df.withColumn(
+                "pipeline_id", lit("")
+            )  # To be populated from DLT context
+            df = df.withColumn("environment", lit(getattr(config, "env", "dev")))
+
+            # Select only the columns for the generic quarantine table
+            quarantine_columns_final = [
+                "source_table",
+                "source_catalog",
+                "source_schema",
+                "record_data",
+                "error_details",
+                "recovery_status",
+                "reprocessing_id",
+                "last_modified_time",
+                "pipeline_name",
+                "job_run_id",
+                "pipeline_id",
+                "environment",
+            ]
+
+            df = df.select(*quarantine_columns_final)
+
             # Cleanup reserved columns
             reserved = ["_change_type", "_commit_version", "_commit_timestamp"]
             cols_to_remove = [c for c in reserved if c in df.columns]
@@ -300,12 +372,11 @@ class StreamingTableBuilder:
             return df
 
         # 4. DLT Apply Changes (The Upsert)
-        # Important: We must include 'reprocessing_id' in the keys to ensure
-        # the merge closes the loop correctly.
+        # Important: We must include both source_table and reprocessing_id in the keys
         dlt.apply_changes(
-            target=target,
+            target=generic_quarantine_table,
             source=f"{safe_name}_prepared",
-            keys=["reprocessing_id"],  # This is now our primary join key for Quarantine
+            keys=["source_table", "reprocessing_id"],  # Composite key for generic table
             sequence_by=col("last_modified_time"),
             stored_as_scd_type=1,
         )
@@ -329,17 +400,15 @@ class StreamingTableBuilder:
         The resulting view can be used as the 'source' for a CDC flow that merges into silver.
         """
 
-        # Derive quarantine table name if not explicitly provided
+        # Derive quarantine table name - use generic table for new architecture
         if q_table_override:
             q_source = q_table_override
         else:
-            if config.catalog and config.schema:
-                q_source = f"ctl_external_contractors_v4c_silver.{config.schema}.{config.table}_quarantine"
+            # Use generic quarantine table
+            if config.catalog:
+                q_source = f"{config.catalog}.system.quarantine_records"
             else:
-                q_source = f"{config.table}_quarantine"
-        q_source = (
-            f"ctl_external_contractors_v4c_silver.chimeradb.{config.table}_quarantine"
-        )
+                q_source = "system.quarantine_records"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)
 
         try:
@@ -348,41 +417,53 @@ class StreamingTableBuilder:
             def quarantine_ready_view():
                 from utils.quarantine_manager import QuarantineManager
 
+                # For generic quarantine table, we need to filter by source_table
+                source_condition = f"source_table = '{config.table}'"
+                if extra_condition:
+                    combined_condition = f"({source_condition}) AND ({extra_condition})"
+                else:
+                    combined_condition = source_condition
+
                 df = QuarantineManager.build_ready_replay_df(
                     source=q_source,
                     transformer=transformer,
-                    extra_condition=extra_condition,
+                    extra_condition=combined_condition,
                     streaming=True,  # continuous replay
                 )
-                # if df is None:
-                #     spark = SparkSession.getActiveSession()
-                #     # Use the schema of the table we are eventually merging into
-                #     target_schema = spark.table(f"{config.catalog}.{config.schema}.{config.table}").schema
-                #     return spark.createDataFrame([], schema=target_schema)
 
-                ready_df = (
-                    df.filter("lower(recovery_status) = 'ready'")
-                    .withColumn("recovery_status", lit("reprocessing"))
-                    .withColumn("reprocessed_flag", lit(True))
-                )
+                if df is not None:
+                    ready_df = df.withColumn(
+                        "recovery_status", lit("reprocessing")
+                    ).withColumn("reprocessed_flag", lit(True))
 
-                if "enqueue_time" in ready_df.columns:
-                    ready_df = ready_df.withColumn(
-                        "enqueue_time", col("enqueue_time").cast("string")
-                    )
+                    if "enqueue_time" in ready_df.columns:
+                        ready_df = ready_df.withColumn(
+                            "enqueue_time", col("enqueue_time").cast("string")
+                        )
 
-                # if transformer:
-                #     ready_df = transformer.transform()(ready_df)
-
-                return ready_df
+                    return ready_df
+                else:
+                    # Return empty dataframe with correct schema
+                    spark = SparkSession.getActiveSession()
+                    target_schema = spark.table(
+                        f"{config.catalog}.{config.schema}.{config.table}"
+                    ).schema
+                    return spark.createDataFrame([], schema=target_schema)
 
         except Exception:
             from utils.quarantine_manager import QuarantineManager
 
+            # For generic quarantine table, we need to filter by source_table
+            source_condition = f"source_table = '{config.table}'"
+            if extra_condition:
+                combined_condition = f"({source_condition}) AND ({extra_condition})"
+            else:
+                combined_condition = source_condition
+
             df = QuarantineManager.build_ready_replay_df(
                 source=q_source,
                 transformer=transformer,
-                extra_condition=extra_condition,
+                extra_condition=combined_condition,
                 streaming=False,  # temp view works in batch mode
             )
             if df is None:
@@ -392,10 +473,8 @@ class StreamingTableBuilder:
                     f"{config.catalog}.{config.schema}.{config.table}"
                 ).schema
                 return spark.createDataFrame([], schema=target_schema)
-            ready_df = (
-                df.filter("lower(recovery_status) = 'ready'")
-                .withColumn("recovery_status", lit("reprocessing"))
-                .withColumn("reprocessed_flag", lit(True))
+            ready_df = df.withColumn("recovery_status", lit("reprocessing")).withColumn(
+                "reprocessed_flag", lit(True)
             )
             ready_df.createOrReplaceTempView(safe_view_name)
             if transformer:

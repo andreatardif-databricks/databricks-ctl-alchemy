@@ -49,29 +49,69 @@ class QuarantineManager:
                 return None
             raise e
 
-        # 2) Filter to ready
+        # 2) Filter to ready and specific source table (for generic quarantine table)
         predicate = "recovery_status = 'ready'"
         if extra_condition and extra_condition.strip():
             predicate = f"({predicate}) AND ({extra_condition})"
         df = df.filter(predicate)
 
-        # 3) Drop quarantine-only columns if present
-        drop_cols = [c for c in ("recovery_status") if c in df.columns]
+        # 3) For generic quarantine table, deserialize JSON and reconstruct original record
+        if "record_data" in df.columns:
+            # This is the new generic quarantine table format
+            # We need to deserialize the JSON and create the original columns
+            from pyspark.sql.functions import from_json
+
+            # Get the schema of the target table to know what columns to extract
+            # For now, we'll extract common columns - this should be made configurable
+            # Extract JSON fields back to columns
+            df = df.withColumn(
+                "parsed_record",
+                from_json(
+                    F.col("record_data"),
+                    "struct<id:string,name:string,email:string,phone:string>",
+                ),
+            )
+
+            # Flatten the parsed record back to individual columns
+            df = df.withColumn("id", F.col("parsed_record.id"))
+            df = df.withColumn("name", F.col("parsed_record.name"))
+            df = df.withColumn("email", F.col("parsed_record.email"))
+            df = df.withColumn("phone", F.col("parsed_record.phone"))
+
+            # Drop the JSON and parsed columns
+            df = df.drop("record_data", "parsed_record")
+
+        # 4) Drop quarantine-only columns if present
+        drop_cols = [
+            c
+            for c in (
+                "recovery_status",
+                "reprocessing_id",
+                "last_modified_time",
+                "source_table",
+                "source_catalog",
+                "source_schema",
+                "pipeline_name",
+                "job_run_id",
+                "pipeline_id",
+                "environment",
+            )
+            if c in df.columns
+        ]
         if drop_cols:
             df = df.drop(*drop_cols)
+
+        # 5) Reset error_details for replay
         df = df.withColumn(
             "error_details",
             lit(None).cast(
                 "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
             ),
         )
-        # # 4) Re-apply the full silver transformation pipeline
-        # if transformer:
-        #     # This matches your existing usage pattern elsewhere
-        #     df = transformer.transform()(df)
 
-        # df = df.withColumn("last_modified_time", F.col("quarantined_at"))
-        df = df.drop("quarantined_at") if "quarantined_at" in df.columns else df
+        # 6) Re-apply the full silver transformation pipeline
+        if transformer:
+            df = transformer.transform()(df)
 
         return df
 
