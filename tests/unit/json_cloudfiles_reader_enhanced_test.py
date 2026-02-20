@@ -306,7 +306,12 @@ def test_cloudfiles_format_specified(mock_spark_reader_chain):
         mock_read_stream.format.assert_called_once_with("cloudFiles")
 
         # Verify cloudFiles.format option set to json
-        option_calls = mock_spark_reader_chain.option.call_args_list
+        # In this test setup, the first option() call is made on format.return_value,
+        # while subsequent option() calls are chained on mock_spark_reader_chain.
+        option_calls = (
+            mock_read_stream.format.return_value.option.call_args_list
+            + mock_spark_reader_chain.option.call_args_list
+        )
         format_calls = [
             call for call in option_calls if len(call[0]) >= 2 and call[0][0] == "cloudFiles.format"
         ]
