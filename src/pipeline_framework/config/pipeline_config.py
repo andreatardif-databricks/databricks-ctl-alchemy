@@ -2,6 +2,7 @@
 Configuration dataclass for DLT pipeline
 """
 
+import warnings
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -83,6 +84,78 @@ class PipelineConfig:
     metadata: dict[str, Any] = field(default_factory=dict)
     spark: Any | None = None  # SparkSession
 
+    def __post_init__(self) -> None:
+        if not self.reader:
+            msg = f"Table '{self.table}' must specify a reader."
+            raise ValueError(msg)
+        if not self.loader:
+            msg = f"Table '{self.table}' must specify a loader."
+            raise ValueError(msg)
+
+        for redaction_entry in self.redaction_config:
+            if not isinstance(redaction_entry, dict):
+                continue
+
+            for redaction_field, rule in redaction_entry.items():
+                if not isinstance(rule, dict):
+                    continue
+
+                condition = rule.get("condition")
+                if not isinstance(condition, str):
+                    continue
+
+                if "==" not in condition or "f.col" not in condition.lower():
+                    continue
+
+                left, right = condition.split("==", 1)
+                left_norm = self._extract_condition(left)
+                right_norm = self._extract_condition(right)
+
+                issues: list[str] = []
+                if not left_norm["has_trim"] or not right_norm["has_trim"]:
+                    issues.append("trim() must be applied on both sides")
+
+                left_case = (
+                    "lower"
+                    if left_norm["has_lower"]
+                    else "upper"
+                    if left_norm["has_upper"]
+                    else None
+                )
+                right_case = (
+                    "lower"
+                    if right_norm["has_lower"]
+                    else "upper"
+                    if right_norm["has_upper"]
+                    else None
+                )
+
+                if not left_case or not right_case:
+                    issues.append(
+                        "case normalization (lower/upper) must be applied on both sides"
+                    )
+                elif left_case != right_case:
+                    issues.append(
+                        f"case normalization mismatch: left uses {left_case}(), right uses {right_case}()"
+                    )
+
+                if issues:
+                    warnings.warn(
+                        f"Redaction string comparison for '{redaction_field}' is not consistently normalized: "
+                        + "; ".join(issues)
+                        + f". Condition: {condition}",
+                        stacklevel=2,
+                    )
+
+    @staticmethod
+    def _extract_condition(expr: str) -> dict[str, bool]:
+        expr = expr.lower()
+        return {
+            "has_trim": "trim(" in expr,
+            "has_lower": "lower(" in expr,
+            "has_upper": "upper(" in expr,
+        }
+
     @classmethod
     def from_unified_yaml(
         cls,
@@ -125,6 +198,11 @@ class PipelineConfig:
 
         # Find the table definition
         tables = config.get("tables", [])
+        names = [t.get("table") for t in tables if isinstance(t, dict)]
+        dupes = {n for n in names if names.count(n) > 1}
+        if dupes:
+            msg = f"Duplicate table names detected: {sorted(dupes)}"
+            raise ValueError(msg)
         table_def = next((t for t in tables if t["table"] == table_name), None)
 
         if table_def is None:
@@ -134,6 +212,18 @@ class PipelineConfig:
                 f"Available tables: {available_tables}"
             )
             raise ValueError(msg)
+
+        defaults = config.get("layer_defaults", {})
+        bronze_identity_def = (defaults.get("bronze", {}) or {}).get("identity")
+        silver_identity_def = (defaults.get("silver", {}) or {}).get("identity")
+        if table_def.get("identity") is None and (
+            not bronze_identity_def or not silver_identity_def
+        ):
+            warnings.warn(
+                f"Table '{table_def.get('table')}' relies on defaults for identity, "
+                "but one of the layer defaults is missing 'identity'.",
+                stacklevel=2,
+            )
 
         # Get layer-specific configurations
         layer_defaults = config.get("layer_defaults", {}).get(layer, {})

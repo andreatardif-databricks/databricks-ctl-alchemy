@@ -380,3 +380,51 @@ tables:
             assert config2.sequence_by == ["created_at"]
         finally:
             Path(temp_path).unlink()
+
+    def test_from_unified_yaml_duplicate_table_names(self):
+        """Test duplicate table names fail fast."""
+        yaml_content = """
+layer_defaults:
+  bronze:
+    reader: json
+    loader: merge
+
+tables:
+  - table: test_table
+    bronze: {}
+  - table: test_table
+    bronze: {}
+"""
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+            f.write(yaml_content)
+            temp_path = f.name
+
+        try:
+            import pytest
+
+            with pytest.raises(ValueError, match="Duplicate table names detected"):
+                PipelineConfig.from_unified_yaml(
+                    yaml_path=temp_path,
+                    table_name="test_table",
+                    layer="bronze",
+                )
+        finally:
+            Path(temp_path).unlink()
+
+    def test_pipeline_config_requires_reader_and_loader(self):
+        """Test __post_init__ requires reader and loader."""
+        import pytest
+
+        with pytest.raises(ValueError, match="must specify a reader"):
+            PipelineConfig(
+                table="test_table",
+                reader="",
+                loader="merge",
+            )
+
+        with pytest.raises(ValueError, match="must specify a loader"):
+            PipelineConfig(
+                table="test_table",
+                reader="json",
+                loader="",
+            )
