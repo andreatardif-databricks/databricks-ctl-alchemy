@@ -8,7 +8,7 @@ This document describes the git workflow and deployment strategy for the Alchemy
 
 - **`main`** - Production branch (protected, represents production state)
 - **`dev`** - Development/integration branch (auto-deploys to dev environments)
-- **`feature/*`** - Feature branches (created from `main`, merged to `dev` via PR)
+- **`feature/*`** - Feature branches (created from `dev`, merged to `dev` via PR)
 
 ## Environments
 
@@ -29,12 +29,12 @@ git clone <repository-url>
 cd alchemy
 ```
 
-### Step 2: Create Feature Branch from Main
+### Step 2: Create Feature Branch from Dev
 
 ```bash
-# Start from main branch
-git checkout main
-git pull origin main
+# Start from dev branch
+git checkout dev
+git pull origin dev
 
 # Create feature branch
 git checkout -b feature/DATA-1234-add-new-pipeline
@@ -154,7 +154,7 @@ We follow [Semantic Versioning](https://semver.org/) with the format: `vMAJOR.MI
 If a critical bug is found in production:
 
 ```bash
-# Create hotfix branch from main
+# Create hotfix branch from main (production code)
 git checkout main
 git pull origin main
 git checkout -b hotfix/v1.0.1-fix-critical-bug
@@ -168,9 +168,19 @@ git push origin hotfix/v1.0.1-fix-critical-bug
 1. **Create PR** from `hotfix/v1.0.1-fix-critical-bug` → `main`
 2. **Code Review** (can be expedited for critical issues)
 3. **Merge to `main`**
-4. **Create Release** `v1.0.1` from `main` → automatically deploys to staging
+4. **Create Release** `v1.0.1` from `main` → deploys to staging automatically
 5. **Validate** in staging (expedited testing)
-6. **Deploy to Production** using same `v1.0.1` version via manual workflow trigger
+6. **Approve** tai-prod and ctl-prod deployments via GitHub Actions UI
+7. **Cherry-pick to dev** so dev doesn't regress:
+
+```bash
+git checkout dev
+git pull origin dev
+git cherry-pick <hotfix-commit-sha>
+git push origin dev
+```
+
+This ensures dev stays up to date with the fix without pulling in all of main.
 
 ## GitHub Actions Workflows
 
@@ -234,7 +244,7 @@ Deploying on PR creation allows you to test your changes in the dev environments
 No. Each staging deployment should have a unique version. If you need to redeploy, create `v1.0.1`.
 
 **Q: What if staging tests fail?**
-Fix the issues in `main`, create a new release `v1.0.1`, and retest in staging.
+Fix the issues in `dev`, create a new release with a bumped version (e.g., `v1.0.1`), and retest in staging.
 
 **Q: Can I skip staging and deploy directly to prod?**
 No. All production deployments must be validated in staging first.

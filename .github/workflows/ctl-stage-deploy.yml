@@ -39,7 +39,7 @@ jobs:
     uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-stage
-      dab_target: stage
+      dab_target: stg
       aws_region: us-east-1
       git_ref: ${{ github.event.release.tag_name || github.ref }}
       github_environment: ctl-databricks/ctl-stage
