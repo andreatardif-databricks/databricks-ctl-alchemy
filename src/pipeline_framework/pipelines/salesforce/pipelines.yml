@@ -38,7 +38,8 @@ resources:
               destination_schema: salesforce
               destination_table: ${var.user_prefix}account
               table_configuration:
-                scd_type: 'SCD_TYPE_1' # Ingest new records only, no updates/deletes
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]  # Use systemmodstamp for incremental loading
           - table:
               source_schema: objects
               source_table: application__c
@@ -46,7 +47,8 @@ resources:
               destination_schema: salesforce
               destination_table: ${var.user_prefix}application__c
               table_configuration:
-                scd_type: 'SCD_TYPE_1' # Capture history of changes with effective dates
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: application__history
@@ -55,6 +57,7 @@ resources:
               destination_table: ${var.user_prefix}application__history
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: cohort__c
@@ -63,6 +66,7 @@ resources:
               destination_table: ${var.user_prefix}cohort__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: cohort__history
@@ -71,6 +75,7 @@ resources:
               destination_table: ${var.user_prefix}cohort__history
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: enrollment__c
@@ -79,6 +84,7 @@ resources:
               destination_table: ${var.user_prefix}enrollment__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: enrollment__history
@@ -87,6 +93,7 @@ resources:
               destination_table: ${var.user_prefix}enrollment__history
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: grade__c
@@ -95,6 +102,7 @@ resources:
               destination_table: ${var.user_prefix}grade__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: lead
@@ -103,6 +111,7 @@ resources:
               destination_table: ${var.user_prefix}lead
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
           - table:
               source_schema: objects
               source_table: leadhistory
@@ -111,6 +120,7 @@ resources:
               destination_table: ${var.user_prefix}leadhistory
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
     # =========================================================================
     # SILVER PIPELINE: Processes and transforms bronze data
     # =========================================================================
