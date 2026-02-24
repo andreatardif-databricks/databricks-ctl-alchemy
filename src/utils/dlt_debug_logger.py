@@ -51,12 +51,7 @@ class DLTDebugLogger:
 
             df = self.spark.createDataFrame([Row(**payload)])
 
-            (
-                df.write
-                .format("delta")
-                .mode("append")
-                .saveAsTable(self.table_name)
-            )
+            (df.write.format("delta").mode("append").saveAsTable(self.table_name))
 
             self._log_count += 1
 
