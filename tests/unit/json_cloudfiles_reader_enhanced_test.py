@@ -53,9 +53,7 @@ def test_rescued_data_column_is_final_option(mock_spark_reader_chain):
     reader = JSONCloudFilesReader(config)
 
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
-        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = (
-            mock_spark_reader_chain
-        )
+        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = mock_spark_reader_chain
 
         reader.read()
 
@@ -120,9 +118,7 @@ def test_rescued_data_column_override_prevented(mock_spark_reader_chain):
     reader = JSONCloudFilesReader(config)
 
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
-        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = (
-            mock_spark_reader_chain
-        )
+        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = mock_spark_reader_chain
 
         reader.read()
 
@@ -147,7 +143,9 @@ def test_rescued_data_column_override_prevented(mock_spark_reader_chain):
 
         # Verify other custom options were preserved
         multiline_calls = [
-            call for call in option_calls if len(call[0]) >= 2 and call[0][0] == "multiLine"
+            call
+            for call in option_calls
+            if len(call[0]) >= 2 and call[0][0] == "multiLine"
         ]
         assert len(multiline_calls) == 1, "Custom multiLine option should be preserved"
         assert multiline_calls[0][0][1] == "true"
@@ -170,16 +168,16 @@ def test_rescued_data_column_with_schema_evolution(mock_spark_reader_chain):
     reader = JSONCloudFilesReader(config)
 
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
-        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = (
-            mock_spark_reader_chain
-        )
+        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = mock_spark_reader_chain
 
         reader.read()
 
         option_calls = mock_spark_reader_chain.option.call_args_list
 
         # Extract all option keys and values
-        options_dict = {call[0][0]: call[0][1] for call in option_calls if len(call[0]) >= 2}
+        options_dict = {
+            call[0][0]: call[0][1] for call in option_calls if len(call[0]) >= 2
+        }
 
         # VERIFY: Both safety features present
         assert "cloudFiles.rescuedDataColumn" in options_dict, (
@@ -221,9 +219,7 @@ def test_rescued_data_column_with_explicit_schema(mock_spark_reader_chain):
     reader = JSONCloudFilesReader(config)
 
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
-        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = (
-            mock_spark_reader_chain
-        )
+        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = mock_spark_reader_chain
 
         reader.read()
 
@@ -270,9 +266,7 @@ def test_source_path_passed_to_load(mock_spark_reader_chain):
     reader = JSONCloudFilesReader(config)
 
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
-        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = (
-            mock_spark_reader_chain
-        )
+        mock_spark.builder.getOrCreate.return_value.readStream.format.return_value.option.return_value = mock_spark_reader_chain
 
         reader.read()
 
@@ -296,7 +290,9 @@ def test_cloudfiles_format_specified(mock_spark_reader_chain):
 
     with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
-        mock_read_stream.format.return_value.option.return_value = mock_spark_reader_chain
+        mock_read_stream.format.return_value.option.return_value = (
+            mock_spark_reader_chain
+        )
 
         mock_spark.builder.getOrCreate.return_value.readStream = mock_read_stream
 
@@ -313,7 +309,9 @@ def test_cloudfiles_format_specified(mock_spark_reader_chain):
             + mock_spark_reader_chain.option.call_args_list
         )
         format_calls = [
-            call for call in option_calls if len(call[0]) >= 2 and call[0][0] == "cloudFiles.format"
+            call
+            for call in option_calls
+            if len(call[0]) >= 2 and call[0][0] == "cloudFiles.format"
         ]
         assert len(format_calls) == 1
         assert format_calls[0][0][1] == "json"
