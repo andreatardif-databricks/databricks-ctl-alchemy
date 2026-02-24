@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - dev                      # Auto-deploy to ctl-dev when code is pushed to dev
-  pull_request:
-    branches:
-      - dev                      # Validate for PRs to dev
   workflow_dispatch:             # Allow manual deployment
 
 jobs:
