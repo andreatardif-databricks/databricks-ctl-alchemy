@@ -64,23 +64,17 @@ As part of our modern data architecture, we are evaluating **Redpanda** (a Kafka
 * **Legacy Filtering:** Surveys with IDs < 4,500,000 are skipped as they are archival and slow down the API.
 * **Timeouts:** A hard 60s timeout per batch is implemented to prevent "Zombie Threads" from hanging the entire job.
 
-To make the README more impactful for your team and stakeholders, we should highlight the **technical optimizations** that solved the previous performance bottlenecks.
-
-Here is the updated **Key Improvements** section to add to your README.
-
----
-
-### 🛡️ Key Performance & Stability Improvements
+### Key Performance & Stability Improvements
 
 The Stage 1 pipeline was re-engineered to move away from basic loops to a production-grade ETL process. Key improvements include:
 
-#### 1. Combined API Payload (The "Efficiency Win")
+#### 1. Combined API Payload 
 
 * **Old Way:** Two separate API calls—one for Response headers and one for Response Details (answers). This doubled the network latency and API credit consumption.
 * **New Way:** Utilizing the `survey_data` object within the `/surveyresponse` endpoint. We now perform a **single call** to fetch the header and then use a Python "Dual-Extraction" logic to split the data into two separate internal accumulators.
 * **Impact:** 50% reduction in API calls and significantly faster execution for high-volume surveys.
 
-#### 2. Smart Watermarking
+#### 2. Watermarking
 
 * **Optimization:** The script is no longer a "Full Load" every time. It queries the Silver Delta table to find the latest `date_submitted` per survey ID.
 * **Impact:** The API only returns "Delta" data (new responses since the last run), drastically reducing the volume of data moved across the network daily.
@@ -92,7 +86,7 @@ The Stage 1 pipeline was re-engineered to move away from basic loops to a produc
 
 ---
 
-### 📂 Folder Structure within Volumes
+### Folder Structure within Volumes
 
 The data is landed in a hierarchical structure to support the **JSON Reader (Auto Loader)**:
 
@@ -111,7 +105,7 @@ alchemer/
 
 ---
 
-### 🚀 Next Steps
+### Next Steps
 
 * **S3 to Delta:** The PR for the `json_reader` is active. This will use `cloudFiles` to move this data into the Bronze layer.
 * **Redpanda Integration:** Exploring the use of Redpanda as a buffer for high-frequency survey webhooks to move toward a real-time "Streaming" architecture.
