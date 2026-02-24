@@ -143,9 +143,7 @@ def test_deduplication_logic_with_1000_records(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-def test_merge_loader_registers_cdc_flow_correctly(
-    mock_cdc, mock_view, mock_streaming
-):
+def test_merge_loader_registers_cdc_flow_correctly(mock_cdc, mock_view, mock_streaming):
     """
     Verify MergeLoader calls StreamingTableBuilder.register_cdc_flow with correct params.
 
