@@ -1,0 +1,57 @@
+# DLT Pipelines for ChimeraDB data processing
+# Bronze and Silver layers defined as separate, independent DLT pipelines
+
+# =========================================================================
+# Shared Configuration (define once, reference everywhere with *alias)
+# =========================================================================
+_shared:
+  dependencies: &common_dependencies
+    - "pycryptodome==3.23.0"
+    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+  
+  libraries: &common_libraries
+    - file:
+        path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+  
+  base_configuration: &base_configuration
+    bundle.sourcePath: ${workspace.file_path}
+    config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/alchemer/tables.conf
+    env: ${var.bundle_env}
+    user_prefix: ${var.user_prefix}
+
+resources:
+  pipelines:
+    # =========================================================================
+    # BRONZE PIPELINE: Ingests raw data from S3
+    # =========================================================================
+    alchemer_bronze_dlt_pipeline:
+      name: alchemer-bronze-dlt-pipeline
+      catalog: ctl_${var.bundle_env}_bronze
+      schema: alchemer
+      serverless: ${var.serverless}
+      edition: ADVANCED
+      continuous: true
+      environment:
+        dependencies: *common_dependencies
+      libraries: *common_libraries
+      configuration:
+        <<: *base_configuration
+        layer: bronze
+
+    # =========================================================================
+    # SILVER PIPELINE: Processes and transforms bronze data
+    # =========================================================================
+    alchemer_silver_dlt_pipeline:
+      name: alchemer-silver-dlt-pipeline
+      catalog: ctl_${var.bundle_env}_silver
+      schema: alchemer
+      serverless: ${var.serverless}
+      edition: ADVANCED
+      continuous: true
+      environment:
+        dependencies: *common_dependencies
+      libraries: *common_libraries
+      configuration:
+        <<: *base_configuration
+        layer: silver
