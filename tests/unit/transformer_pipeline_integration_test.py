@@ -9,10 +9,7 @@ and edge cases are handled throughout the pipeline.
 # ruff: noqa: S101, E402
 import os
 import sys
-from unittest.mock import Mock, patch
 
-import pytest
-from chispa.dataframe_comparer import assert_df_equality
 from pyspark.sql import SparkSession
 from pyspark.sql.types import IntegerType, LongType, StringType, StructField, StructType
 
@@ -26,7 +23,6 @@ utils_path = os.path.join(os.path.dirname(__file__), "..", "..", "src")
 sys.path.insert(0, utils_path)
 
 from config.pipeline_config import PipelineConfig
-from transformer.transformer_pipeline import TransformerPipeline
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 
@@ -37,7 +33,7 @@ def test_transformer_pipeline_preserves_all_columns(spark: SparkSession):
 
     Each transformer should only ADD or MODIFY columns, never drop them
     (unless explicitly configured to do so).
-    
+
     Uses 10,000 records to simulate realistic data volumes.
     """
     # Create test data with 10,000 records
@@ -91,7 +87,7 @@ def test_transformer_order_affects_output(spark: SparkSession):
 
     For example, type casting before/after adding new columns could produce
     different results if the new column needs casting.
-    
+
     Uses 10,000 records to simulate realistic data volumes.
     """
     schema = StructType([StructField("id", StringType())])
@@ -135,7 +131,7 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
 
     Transformers should handle null values gracefully without crashing
     or producing unexpected results.
-    
+
     Uses 10,000 records with ~10% null values to simulate realistic data volumes.
     """
     schema = StructType(
@@ -157,7 +153,7 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
         else:
             # Normal record
             data.append((str(i), str(i * 100), f"user_{i}"))
-    
+
     df = spark.createDataFrame(data, schema)
 
     config = PipelineConfig(
@@ -179,7 +175,7 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
     # Check records with null values (every 10th record)
     null_value_rows = result.filter("nullable_value IS NULL").count()
     assert null_value_rows == 1000, f"Expected 1000 null values, got {null_value_rows}"
-    
+
     # Check records with null ids (every 10th record starting at 5)
     null_id_rows = result.filter("id IS NULL").count()
     assert null_id_rows == 1000, f"Expected 1000 null ids, got {null_id_rows}"
@@ -232,7 +228,7 @@ def test_multiple_transformers_with_same_column(spark: SparkSession):
     Verify behavior when multiple transformers modify the same column.
 
     Last transformer should win when transformations conflict.
-    
+
     Uses 10,000 records to simulate realistic data volumes.
     """
     schema = StructType([StructField("status", StringType())])
@@ -273,7 +269,7 @@ def test_transformer_pipeline_integration_with_actual_use_case(spark: SparkSessi
     Integration test simulating a real Bronze -> Silver transformation.
 
     This tests the actual pattern used in production pipelines.
-    
+
     Uses 10,000 records to simulate realistic data volumes.
     """
     # Simulate Bronze layer data (strings from JSON)
@@ -282,13 +278,20 @@ def test_transformer_pipeline_integration_with_actual_use_case(spark: SparkSessi
             StructField("conversation_id", StringType()),  # Should be long
             StructField("message_count", StringType()),  # Should be int
             StructField("user_name", StringType()),  # Keep as string
-            StructField("created_date", StringType()),  # Keep as string (timestamp cast tested separately)
+            StructField(
+                "created_date", StringType()
+            ),  # Keep as string (timestamp cast tested separately)
         ]
     )
 
     # Generate 10,000 realistic bronze records
     bronze_data = [
-        (str(10000 + i), str(i % 20 + 1), f"user_{i % 500}", f"2024-{(i % 12) + 1:02d}-{(i % 28) + 1:02d}")
+        (
+            str(10000 + i),
+            str(i % 20 + 1),
+            f"user_{i % 500}",
+            f"2024-{(i % 12) + 1:02d}-{(i % 28) + 1:02d}",
+        )
         for i in range(10000)
     ]
 
