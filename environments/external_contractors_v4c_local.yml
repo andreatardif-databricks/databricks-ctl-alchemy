@@ -39,3 +39,19 @@ targets:
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_sp}
               level: CAN_MANAGE
+        alchemer_bronze_dlt_pipeline:
+          permissions:
+            - group_name: ${var.admin_group_v4c}
+              level: CAN_MANAGE
+            - group_name: ${var.admin_group_data_eng}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_MANAGE
+        alchemer_silver_dlt_pipeline:
+          permissions:
+            - group_name: ${var.admin_group_v4c}
+              level: CAN_MANAGE
+            - group_name: ${var.admin_group_data_eng}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_MANAGE

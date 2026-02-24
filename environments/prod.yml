@@ -27,6 +27,13 @@ targets:
           permissions:
             - user_name: ${var.admin_user}
               level: CAN_MANAGE
-    
+        alchemer_bronze_dlt_pipeline:
+          permissions:
+            - user_name: ${var.admin_user}
+              level: CAN_MANAGE
+        alchemer_silver_dlt_pipeline:
+          permissions:
+            - user_name: ${var.admin_user}
+              level: CAN_MANAGE
     git:
       branch: main
