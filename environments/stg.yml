@@ -34,6 +34,18 @@ targets:
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_sp}
               level: CAN_RUN
+        salesforce_bronze_dlt_pipeline:
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_MANAGE
+        salesforce_silver_dlt_pipeline:
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_sp}
+              level: CAN_MANAGE
     
     presets:
       artifacts_dynamic_version: true
