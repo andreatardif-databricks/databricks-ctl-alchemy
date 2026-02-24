@@ -48,18 +48,12 @@ class TestTableNameResolver:
         with pytest.raises(ValueError, match="Identifier cannot be empty"):
             resolver.extract_firstname("")
 
-    def test_apply_user_prefix_with_email(self):
+    def test_apply_user_prefix_with_name(self):
         """Test applying user prefix with username"""
         resolver = TableNameResolver()
         # apply_user_prefix now concatenates the provided prefix directly
         result = resolver.apply_user_prefix("callers", "john_")
         assert result == "john_callers"
-
-    def test_apply_user_prefix_with_simple_email(self):
-        """Test applying user prefix with simple email"""
-        resolver = TableNameResolver()
-        result = resolver.apply_user_prefix("callers", "surya_")
-        assert result == "surya_callers"
 
     def test_apply_user_prefix_none(self):
         """Test that None prefix returns original table name"""
