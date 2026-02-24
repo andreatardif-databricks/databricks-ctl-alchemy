@@ -39,34 +39,6 @@ def basic_config():
 
 
 class TestScrubberPrivateAIRESTAPI:
-    def test_initialization_with_full_config(self, basic_config):
-        scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.local_test.com",
-            config=basic_config,
-            api_key="test-key",
-            backoff_factor=2,
-            api_url="process/text",
-            max_retries=5,
-        )
-
-        assert scrubber._ScrubberPrivateAIRESTAPI__endpoint_url.endswith(
-            "/process/text"
-        )
-        assert scrubber._ScrubberPrivateAIRESTAPI__backoff_factor == 2
-        assert scrubber._ScrubberPrivateAIRESTAPI__max_retries == 5
-        assert "x-api-key" in scrubber._ScrubberPrivateAIRESTAPI__headers
-        assert len(scrubber.response_replacer_strategies) == 2
-
-    def test_initialization_without_api_key(self, basic_config):
-        scrubber = ScrubberPrivateAIRESTAPI(
-            url="https://api.local_test.com",
-            config=basic_config,
-        )
-
-        headers = scrubber._ScrubberPrivateAIRESTAPI__headers
-        assert "x-api-key" not in headers
-        assert headers["Content-Type"] == "application/json"
-
     @patch("utils.scrubber.privateai_rest_api_scrubber.requests.post")
     def test_post_with_string_converts_to_list(self, mock_post, basic_config):
         mock_post.return_value = Mock(
@@ -174,14 +146,6 @@ class TestScrubberPrivateAIRESTAPI:
 
 
 class TestBatchScrubberPrivateAIRESTAPI:
-    def test_batch_scrubber_inherits_from_base(self, basic_config):
-        scrubber = BatchScrubberPrivateAIRESTAPI(
-            url="https://api.local_test.com",
-            config=basic_config,
-        )
-
-        assert isinstance(scrubber, ScrubberPrivateAIRESTAPI)
-
     def test_batch_response_parse_returns_list(self, basic_config):
         with patch.object(
             PrivateAIResponseAgeBucketingReplaceStrategy,

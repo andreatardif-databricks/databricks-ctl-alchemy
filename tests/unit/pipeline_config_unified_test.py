@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
+
 # Add src directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
@@ -294,8 +296,6 @@ tables:
             temp_path = f.name
 
         try:
-            import pytest
-
             with pytest.raises(ValueError, match="Table 'nonexistent' not found"):
                 PipelineConfig.from_unified_yaml(
                     yaml_path=temp_path,
@@ -380,3 +380,73 @@ tables:
             assert config2.sequence_by == ["created_at"]
         finally:
             Path(temp_path).unlink()
+
+    def test_from_unified_yaml_duplicate_table_names(self):
+        """Test duplicate table names fail fast."""
+        yaml_content = """
+layer_defaults:
+  bronze:
+    reader: json
+    loader: merge
+
+tables:
+  - table: test_table
+    bronze: {}
+  - table: test_table
+    bronze: {}
+"""
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+            f.write(yaml_content)
+            temp_path = f.name
+
+        try:
+            with pytest.raises(ValueError, match="Duplicate table names detected"):
+                PipelineConfig.from_unified_yaml(
+                    yaml_path=temp_path,
+                    table_name="test_table",
+                    layer="bronze",
+                )
+        finally:
+            Path(temp_path).unlink()
+
+    def test_pipeline_config_requires_reader_and_loader(self):
+        """Test __post_init__ requires reader and loader."""
+        with pytest.raises(ValueError, match="must specify a reader"):
+            PipelineConfig(
+                table="test_table",
+                reader="",
+                loader="merge",
+                strict_validation=True,
+            )
+
+        with pytest.raises(ValueError, match="must specify a loader"):
+            PipelineConfig(
+                table="test_table",
+                reader="json",
+                loader="",
+                strict_validation=True,
+            )
+
+    def test_pipeline_config_accepts_legacy_reader_and_type_cast_aliases(self):
+        """Test backward compatibility for legacy constructor arguments."""
+        config = PipelineConfig(
+            table="test_table",
+            reader_type="json",
+            type_cast={"id": "long"},
+        )
+
+        assert config.reader == "json"
+        assert config.type_cast_config == {"id": "long"}
+
+    def test_pipeline_config_prefers_canonical_fields_over_legacy_aliases(self):
+        """Test canonical fields take precedence when both canonical and legacy are set."""
+        config = PipelineConfig(
+            table="test_table",
+            reader="streaming_table",
+            reader_type="json",
+            type_cast={"id": "long"},
+            type_cast_config={"id": "int"},
+        )
+
+        assert config.reader == "streaming_table"
+        assert config.type_cast_config == {"id": "int"}

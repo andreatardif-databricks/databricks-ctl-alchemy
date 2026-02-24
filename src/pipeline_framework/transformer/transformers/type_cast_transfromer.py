@@ -3,7 +3,7 @@ Typecasting Transformer - casts specified columns to target data types
 """
 
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import col
+from pyspark.sql.functions import expr
 from transformer.base_transformer import BaseTransformer
 
 
@@ -39,7 +39,8 @@ class TypeCastTransformer(BaseTransformer):
                 continue
 
             result_df = result_df.withColumn(
-                column_name, col(column_name).cast(target_type)
+                column_name,
+                expr(f"try_cast(`{column_name}` as {target_type})"),
             )
 
         return result_df

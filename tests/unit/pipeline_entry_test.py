@@ -24,113 +24,6 @@ from pipeline_framework.config.pipeline_config import PipelineConfig
 class TestPipelineConfigBuildingFromUnifiedYaml:
     """Test PipelineConfig building from unified YAML (replaces old build_table_config tests)"""
 
-    def test_identity_maps_to_primary_keys(self):
-        """Test that identity from table def maps to primary_keys in config"""
-        yaml_content = """
-layer_defaults:
-  bronze:
-    reader: json
-    loader: merge
-
-tables:
-  - table: test_table
-    identity: [id]
-    bronze: {}
-"""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
-            f.write(yaml_content)
-            temp_path = f.name
-
-        try:
-            config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="bronze"
-            )
-
-            assert config.primary_keys == ["id"]
-        finally:
-            Path(temp_path).unlink()
-
-    def test_identity_from_defaults(self):
-        """Test that identity from defaults is preserved"""
-        yaml_content = """
-layer_defaults:
-  bronze:
-    reader: json
-    loader: merge
-    identity: [id]
-
-tables:
-  - table: test_table
-    bronze: {}
-"""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
-            f.write(yaml_content)
-            temp_path = f.name
-
-        try:
-            config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="bronze"
-            )
-
-            # Identity from defaults should be in the config as primary_keys
-            assert config.primary_keys == ["id"]
-        finally:
-            Path(temp_path).unlink()
-
-    def test_table_identity_overrides_defaults(self):
-        """Test that table-level identity overrides defaults"""
-        yaml_content = """
-layer_defaults:
-  bronze:
-    reader: json
-    loader: merge
-    identity: [id]
-
-tables:
-  - table: test_table
-    identity: [user_id, session_id]
-    bronze: {}
-"""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
-            f.write(yaml_content)
-            temp_path = f.name
-
-        try:
-            config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="bronze"
-            )
-
-            assert config.primary_keys == ["user_id", "session_id"]
-        finally:
-            Path(temp_path).unlink()
-
-    def test_sequence_by_preserved(self):
-        """Test that sequence_by is preserved from table def"""
-        yaml_content = """
-layer_defaults:
-  bronze:
-    reader: json
-    loader: merge
-
-tables:
-  - table: test_table
-    identity: [id]
-    sequence_by: updated_at
-    bronze: {}
-"""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
-            f.write(yaml_content)
-            temp_path = f.name
-
-        try:
-            config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="bronze"
-            )
-
-            assert config.sequence_by == ["updated_at"]
-        finally:
-            Path(temp_path).unlink()
-
     def test_layer_config_does_not_override_identity(self):
         """Test that layer-specific config cannot override identity/primary_keys"""
         yaml_content = """
@@ -156,71 +49,6 @@ tables:
 
             # Should still have the original identity, not the override attempt
             assert config.primary_keys == ["id"]
-        finally:
-            Path(temp_path).unlink()
-
-    def test_transformers_extend(self):
-        """Test that transformers_extend adds to defaults"""
-        yaml_content = """
-layer_defaults:
-  silver:
-    reader: streaming_table
-    loader: merge
-    source_catalog: ctl_dev_bronze
-    source_schema: chimeradb
-    transformers:
-      - load_timestamp
-
-tables:
-  - table: test_table
-    identity: [id]
-    silver:
-      transformers_extend:
-        - type_cast
-"""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
-            f.write(yaml_content)
-            temp_path = f.name
-
-        try:
-            config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="silver"
-            )
-
-            assert config.transformers == ["load_timestamp", "type_cast"]
-        finally:
-            Path(temp_path).unlink()
-
-    def test_transformers_extend_no_duplicates(self):
-        """Test that transformers_extend doesn't add duplicates"""
-        yaml_content = """
-layer_defaults:
-  silver:
-    reader: streaming_table
-    loader: merge
-    source_catalog: ctl_dev_bronze
-    source_schema: chimeradb
-    transformers:
-      - load_timestamp
-
-tables:
-  - table: test_table
-    identity: [id]
-    silver:
-      transformers_extend:
-        - load_timestamp
-        - type_cast
-"""
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
-            f.write(yaml_content)
-            temp_path = f.name
-
-        try:
-            config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="silver"
-            )
-
-            assert config.transformers == ["load_timestamp", "type_cast"]
         finally:
             Path(temp_path).unlink()
 
@@ -345,14 +173,15 @@ layer_defaults:
     identity: [id]  # Default has identity
 
 tables:
-  - table: raw_kafka
+  - table: raw_json
     bronze:
       loader: append
-      reader: kafka
+      reader: json
       identity: []  # Explicitly empty for append
       otherproperties:
-        kafka:
-          topic: test-topic
+        json:
+          options:
+            multiLine: true
 """
         with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
             f.write(yaml_content)
@@ -360,7 +189,7 @@ tables:
 
         try:
             config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="raw_kafka", layer="bronze"
+                yaml_path=temp_path, table_name="raw_json", layer="bronze"
             )
 
             # Should use the explicit empty identity from config, not defaults

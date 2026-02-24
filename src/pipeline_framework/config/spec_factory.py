@@ -6,14 +6,12 @@ Routes to appropriate spec builder based on reader type
 try:
     # When imported from within pipeline_framework
     from config.specs.json_spec import JSONSpec
-    from config.specs.kafka_spec import KafkaSpec
 except ImportError:
     # When imported as a package
     from .specs.json_spec import JSONSpec
-    from .specs.kafka_spec import KafkaSpec
 
 # Type alias for all possible specs
-SourceSpec = JSONSpec | KafkaSpec
+SourceSpec = JSONSpec
 
 
 def create_spec(reader_type: str, otherproperties: dict) -> SourceSpec | None:
@@ -21,7 +19,7 @@ def create_spec(reader_type: str, otherproperties: dict) -> SourceSpec | None:
     Create appropriate spec based on reader type
 
     Args:
-        reader_type: Type of reader ('json', 'kafka', 'snowflake', etc.)
+        reader_type: Type of reader ('json', 'snowflake', etc.)
         otherproperties: The 'otherproperties' section from YAML config
 
     Returns:
@@ -36,11 +34,6 @@ def create_spec(reader_type: str, otherproperties: dict) -> SourceSpec | None:
         >>> isinstance(spec, JSONSpec)
         True
 
-        >>> # Kafka reader
-        >>> spec = create_spec('kafka', {'kafka': {'topic': 'my-topic'}})
-        >>> isinstance(spec, KafkaSpec)
-        True
-
         >>> # Streaming table (no spec needed)
         >>> spec = create_spec('streaming_table', {})
         >>> spec is None
@@ -51,7 +44,6 @@ def create_spec(reader_type: str, otherproperties: dict) -> SourceSpec | None:
     # Map reader types to spec builder methods
     spec_builders = {
         "json": JSONSpec.from_config,
-        "kafka": KafkaSpec.from_config,
         # Future additions:
         # 'snowflake': SnowflakeSpec.from_config,
         # 'delta': DeltaSpec.from_config,

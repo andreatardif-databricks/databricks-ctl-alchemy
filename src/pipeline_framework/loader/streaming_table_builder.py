@@ -46,6 +46,16 @@ class StreamingTableBuilder:
                     "Cleaned": "error_details IS NULL",
                 },
             )
+        elif layer == "bronze":
+            # Bronze layer: Add expectation to monitor for rescued data
+            # This alerts when malformed records are captured but doesn't drop them
+            dp.create_streaming_table(
+                name=table_name,
+                table_properties=table_properties,
+                expect_all={
+                    "no_rescued_data": "_rescued_data IS NULL",
+                },
+            )
         else:
             dp.create_streaming_table(
                 name=table_name,
@@ -94,6 +104,7 @@ class StreamingTableBuilder:
         primary_keys: list,
         sequence_by: list = None,
         apply_as_truncates: str = None,
+        apply_as_deletes: str | None = None,
         except_column_list: list = None,
         stored_as_scd_type: int = 1,
         **kwargs,
@@ -112,6 +123,7 @@ class StreamingTableBuilder:
             primary_keys: List of primary key column names for deduplication
             sequence_by: List of column names to use for ordering changes (e.g., timestamps)
             apply_as_truncates: Expression for identifying truncate operations (optional)
+            apply_as_deletes: Expression for identifying delete operations (optional)
             except_column_list: Columns to exclude from target (e.g., ["operation", "sequenceNum"])
             stored_as_scd_type: 1 for SCD Type 1 (default), 2 for SCD Type 2
             **kwargs: Additional arguments to pass to streaming pipeline
@@ -145,6 +157,9 @@ class StreamingTableBuilder:
 
         if apply_as_truncates:
             cdc_params["apply_as_truncates"] = expr(apply_as_truncates)
+
+        if apply_as_deletes:
+            cdc_params["apply_as_deletes"] = expr(apply_as_deletes)
 
         if except_column_list:
             cdc_params["except_column_list"] = except_column_list

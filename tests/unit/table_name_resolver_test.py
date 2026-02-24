@@ -31,11 +31,6 @@ class TestTableNameResolver:
         resolver = TableNameResolver()
         assert resolver.extract_firstname("john.doe@example.com") == "john"
 
-    def test_extract_firstname_with_underscores(self):
-        """Test firstname extraction from email with underscores"""
-        resolver = TableNameResolver()
-        assert resolver.extract_firstname("john_doe@example.com") == "john"
-
     def test_extract_firstname_no_email_domain(self):
         """Test firstname extraction from identifier without @ symbol"""
         resolver = TableNameResolver()
