@@ -1,12 +1,12 @@
 targets:
-  stg:
+  stage:
     mode: production
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
+      host: https://dbc-36c5863a-d602.cloud.databricks.com
       root_path: ${var.bundle_source_path}
-    
+
     variables:
-      bundle_env: stg  # This is actually used as the target for deployment
+      bundle_env: stage
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment
@@ -19,7 +19,7 @@ targets:
 
     run_as:
       service_principal_name: ${var.run_as_sp}
-    
+
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
@@ -34,7 +34,7 @@ targets:
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_sp}
               level: CAN_RUN
-    
+
     presets:
       artifacts_dynamic_version: true
-      name_prefix: '[stg]'
+      name_prefix: '[stage]'
