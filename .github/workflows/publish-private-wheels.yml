@@ -119,11 +119,14 @@ jobs:
             ls -la dist >&2
             exit 1
           fi
-          TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
-          echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
-          databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
+          # upload to both chimera and salesforce by default
+          for src in chimera salesforce; do
+            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${src}/external_libraries"
+            echo "Ensuring target directory exists: $TARGET_DIR"
+            databricks fs mkdirs "$TARGET_DIR" || true
+            echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
+            databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
+          done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
