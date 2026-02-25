@@ -6,6 +6,30 @@
 
 ---
 
+## Pipeline configuration overview 🧩
+The end‑to‑end Salesforce workflow is split across **two YAML configurations**
+within the bundle:
+
+1. **Salesforce‑to‑Bronze ingestion** – defined in the first YAML file, this
+   section uses Databricks *Lakeflow Connect* (Unity Catalog connection type
+   `SALESFORCE`) to pull raw Salesforce objects directly into a Bronze table.
+   The connection name, catalog/schema targets, and object list are specified
+   here, and each ingestion job executes under the pipeline's `run_as` service
+   principal.
+2. **Bronze‑to‑Silver transformation/load** – handled by the second YAML file,
+   which describes schema transformation, redaction, deduplication, and any
+   type changes required to promote raw records to Silver.  This config points
+   the pipeline at the Bronze tables produced by the first step and defines the
+   merge logic.
+
+These files are packaged with the pipeline code and are evaluated by the
+framework at runtime.  Keeping the two concerns separate makes it easy to
+reconfigure ingestion without touching downstream logic, and vice‑versa.
+
+---
+
+---
+
 ## How creation is intended to work (automation) 🔁
 - CI/Deploy uses the Databricks REST API (via the `databricks` CLI) to create/update a Unity Catalog connection:
 
@@ -68,6 +92,40 @@ Below is the essential snippet used by CI to create/update the Unity Catalog con
 ## Where the pipeline references the connection 🔗
 - Pipeline config: `src/pipeline_framework/pipelines/salesforce/pipelines.yml` — look for `connection_name:` under the `ingestion_definition` block.  The pipeline uses that connection to run the Salesforce reader/ingestion.
 - Table selection and ingestion behavior (SCD type, destination catalog/schema) are defined in the same YAML under `ingestion_definition.objects`.
+
+### Pipeline configuration details 🛠
+The Salesforce pipeline is driven by two YAML files pulled from the bundle, as
+outlined above:
+
+1. **`pipelines/salesforce/pipelines.yml`** – defines the DLT pipelines themselves.
+   * Each pipeline (bronze & silver) points to `src/pipeline_framework/pipeline_entry.py` as
+     the entrypoint and specifies the `config_path` to the tables.conf file.
+   * Runtime variables such as `salesforce_table_prefix` or `user_prefix` are
+     injected via the Databricks bundle and made available through Spark
+     configuration (e.g. `${env:salesforce_table_prefix}`).
+   * The `salesforce_table_prefix` is normally computed from the `user_prefix`
+     (set in the environment YAML) and is used by the framework to namespace
+     bronze/silver table names per user or deployment.
+   * Catalog targets (`catalog`/`destination_catalog`) and `scd_type` values are
+     also configured here; the bronze pipeline typically uses
+     `SCd_TYPE_APPEND_ONLY` for raw data, while silver tables may use
+     `SCd_TYPE_SNAPSHOT`/`CDC` as appropriate.
+
+2. **`pipelines/salesforce/tables.conf`** – holds the unified table definition
+   for both pipelines.
+   * The `bronze` section lists the Salesforce objects to ingest and any
+     redaction rules (`redact_columns` or the new inline mappings).
+   * The `silver` section contains transformations applied to the bronze tables,
+     including column redactions, `lowercase_columns` (enabled by default), and
+     `primary_keys`/`incremental_columns` used to drive merges.
+   * When `salesforce_table_prefix` or `user_prefix` is non-empty, the
+     `TableNameResolver` prepends this prefix to every destination table name,
+     ensuring isolation between concurrent developers.
+
+> Tip: you can inspect the generated `PipelineConfig` by running the pipeline
+> entry locally with `--dry-run` which simply prints the resolved configuration
+> to the notebook output. This is handy for debugging prefix or connection
+> name issues.
 
 ---
 
