@@ -119,17 +119,22 @@ jobs:
             ls -la dist >&2
             exit 1
           fi
-          CHIMERA_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $CHIMERA_DIR"
-          databricks fs mkdirs "$CHIMERA_DIR" || true
-          echo "Uploading $(basename "$WHEEL") to $CHIMERA_DIR/"
-          databricks fs cp --overwrite "$WHEEL" "$CHIMERA_DIR/$(basename "$WHEEL")"
+          
+          # Define the data sources (targets) in a loop
+          TARGETS=("chimeradb" "alchemerdb")
 
-          ALCHMER_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchmerdb/external_libraries"
-          echo "Ensuring target directory exists: $ALCHMER_DIR"
-          databricks fs mkdirs "$ALCHMER_DIR" || true
-          echo "Uploading $(basename "$WHEEL") to $ALCHMER_DIR/"
-          databricks fs cp --overwrite "$WHEEL" "$ALCHMER_DIR/$(basename "$WHEEL")"
+          for DB in "${TARGETS[@]}"; do
+            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${DB}/external_libraries"
+            
+            echo "-------------------------------------------"
+            echo "Target: ${DB}"
+            echo "Ensuring directory exists: $TARGET_DIR"
+            databricks fs mkdirs "$TARGET_DIR" || true
+            
+            echo "Uploading $WHEEL_NAME to $TARGET_DIR/"
+            databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$WHEEL_NAME"
+          done
+
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
@@ -137,4 +142,4 @@ jobs:
           echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
           echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
           echo "- UC Volume Chimera dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
-          echo "- UC Volume Alchemer dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchemerdb/external_libraries/\`" >> $GITHUB_STEP_SUMMARY
+          echo "- UC Volume Alchemer dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchemerdb/external_libraries" >> $GITHUB_STEP_SUMMARY
