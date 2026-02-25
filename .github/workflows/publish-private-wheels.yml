@@ -120,7 +120,7 @@ jobs:
             exit 1
           fi
           # upload to both chimera and salesforce by default
-          for src in chimera salesforce; do
+          for src in chimeradb salesforcedb; do
             TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${src}/external_libraries"
             echo "Ensuring target directory exists: $TARGET_DIR"
             databricks fs mkdirs "$TARGET_DIR" || true
