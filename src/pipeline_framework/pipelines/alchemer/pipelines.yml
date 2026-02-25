@@ -7,8 +7,8 @@
 _shared:
   dependencies: &common_dependencies
     - "pycryptodome==3.23.0"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/alchemerdb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/alchemerdb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
   
   libraries: &common_libraries
     - file:
@@ -28,7 +28,7 @@ resources:
     alchemer_bronze_dlt_pipeline:
       name: alchemer-bronze-dlt-pipeline
       catalog: ctl_${var.bundle_env}_bronze
-      schema: alchemer
+      schema: alchemerdb
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
@@ -45,7 +45,7 @@ resources:
     alchemer_silver_dlt_pipeline:
       name: alchemer-silver-dlt-pipeline
       catalog: ctl_${var.bundle_env}_silver
-      schema: alchemer
+      schema: alchemerdb
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
