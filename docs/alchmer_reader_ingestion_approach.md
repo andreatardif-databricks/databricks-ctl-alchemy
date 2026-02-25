@@ -62,7 +62,7 @@ As part of our modern data architecture, we are evaluating **Redpanda** (a Kafka
 ### Maintenance Notes
 
 * **Legacy Filtering:** Surveys with IDs < 4,500,000 are skipped as they are archival and slow down the API.
-* **Timeouts:** A hard 60s timeout per batch is implemented to prevent "Zombie Threads" from hanging the entire job.
+* **Timeouts:** A hard 60s timeout per batch is implemented to prevent "Zombie Threads" from hanging the entire job. 
 
 ### Key Performance & Stability Improvements
 
@@ -75,9 +75,24 @@ The Stage 1 pipeline was re-engineered to move away from basic loops to a produc
 * **Impact:** 50% reduction in API calls and significantly faster execution for high-volume surveys.
 
 #### 2. Watermarking
+We use a Dynamic Watermarking strategy for the initial load from the API to Bronze tables(Volume). - Lower Bound (last_datesubmitted):
+This is dynamically retrieved by running SELECT MAX(date_submitted) FROM response_bronze_table for the specific survey.
+Fallback: If the table is empty or the survey is new, it defaults to 1970-01-01 00:00:00.
 
-* **Optimization:** The script is no longer a "Full Load" every time. It queries the Silver Delta table to find the latest `date_submitted` per survey ID.
+- Upper Bound (time_now)
+This is captured at the exact start of the script execution.
+It ensures a fixed window for the duration of the job, preventing data overlap or skipping records that might be submitted while the script is actively running.
+
+API Filtering
+
+These values are injected into the Alchemer API request parameters.
+
+Upper Filter: filter[operator][0] is set to < using the time_now value.
+
+Lower Filter: filter[operator][1] is set to > using the last_datesubmitted value.
+
 * **Impact:** The API only returns "Delta" data (new responses since the last run), drastically reducing the volume of data moved across the network daily.
+note: Watermarking only for response and response_detail tables 
 
 #### 3. Intelligent Legacy Filtering
 
