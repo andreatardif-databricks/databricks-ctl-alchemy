@@ -55,6 +55,14 @@ variables:
     description: "Service principal to run pipelines as"
     default: ""
 
+  run_as_sp_chimera:
+    description: "Service principal to run Chimera pipelines as"
+    default: ""
+
+  run_as_sp_alchemer:
+    description: "Service principal to run Alchemer pipelines as"
+    default: ""
+
 # =============================================================================
 # BUILD ARTIFACTS
 # =============================================================================

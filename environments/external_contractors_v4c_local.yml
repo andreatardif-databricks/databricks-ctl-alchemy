@@ -16,10 +16,10 @@ targets:
       # =========================================================================
       admin_group_v4c: databricks-ctl-external-contractors-us-east-1-v4c
       admin_group_data_eng: databricks-ctl-external-contractors-us-east-1-data-eng
-      run_as_sp: 492e838a-370b-475f-938a-a177eb6cdd9f
-
+      run_as_sp_chimera: 492e838a-370b-475f-938a-a177eb6cdd9f
+      run_as_sp_alchemer: 8810a5a3-5c81-488a-978f-e15bf6cf93b0
     run_as:
-      service_principal_name: ${var.run_as_sp}
+      service_principal_name: ${var.run_as_sp_chimera}
     
     resources:
       pipelines:
@@ -29,7 +29,7 @@ targets:
               level: CAN_MANAGE
             - group_name: ${var.admin_group_data_eng}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_sp_chimera}
               level: CAN_MANAGE
         chimeradb_silver_dlt_pipeline:
           permissions:
@@ -37,21 +37,25 @@ targets:
               level: CAN_MANAGE
             - group_name: ${var.admin_group_data_eng}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_sp_chimera}
               level: CAN_MANAGE
         alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_sp_alchemer}
           permissions:
             - group_name: ${var.admin_group_v4c}
               level: CAN_MANAGE
             - group_name: ${var.admin_group_data_eng}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_sp_alchemer}
               level: CAN_MANAGE
         alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_sp_alchemer}
           permissions:
             - group_name: ${var.admin_group_v4c}
               level: CAN_MANAGE
             - group_name: ${var.admin_group_data_eng}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_sp_alchemer}
               level: CAN_MANAGE
