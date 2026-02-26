@@ -8,7 +8,8 @@ This document provides a comprehensive guide to understanding, troubleshooting, 
 
 ## Table of Contents
 
-1. [Architecture Overview](#architecture-overview)
+1. [NEW ARCHITECTURE: Universal Quarantine Table](#Executive_Summary)
+2. [Architecture Overview](#architecture-overview)
 2. [How Corrupted Data is Captured](#how-corrupted-data-is-captured)
 3. [Quarantine Table Structure](#quarantine-table-structure)
 4. [Data Replay and Recovery](#data-replay-and-recovery)
@@ -16,8 +17,281 @@ This document provides a comprehensive guide to understanding, troubleshooting, 
 6. [Troubleshooting Guide](#troubleshooting-guide)
 
 ---
+---
 
-## Architecture Overview
+## NEW ARCHITECTURE: Universal Quarantine Table (Current Approach)
+
+### Executive Summary
+
+The pipeline framework has transitioned from a **per-table quarantine architecture** to a **single universal quarantine table** approach. This new design significantly simplifies management, reduces table sprawl, and improves observability across all pipelines.
+
+**Key Change**: Replace multiple table-specific quarantine tables with ONE generic quarantine table: `{catalog}.system.quarantine_records`
+
+### New Approach: Single Universal Quarantine Table
+
+#### What Changed
+
+| Aspect | Old Approach | New Approach |
+|--------|-------------|--------------|
+| **Quarantine Storage** | One table per source table (e.g., `callers_quarantine`, `counselors_quarantine`) | Single generic table for ALL sources: `ctl_dev_silver.system.quarantine_records` |
+| **Table Count** | 100 source tables = 100 quarantine tables | 100 source tables = 1 quarantine table |
+| **Schema Definition** | Table-specific schema matching source structure | Schema-agnostic with JSON serialization |
+| **Record Identification** | Implicit (table name) | Explicit (columns: `source_table`, `source_catalog`, `source_schema`) |
+| **Record Data Storage** | Full columns (same as source) | JSON-serialized in `record_data` column |
+| **Discovery Mechanism** | Query specific table | Query single table, filter by `source_table` |
+| **Operational Overhead** | High (manage many table-specific flows) | Low (centralized management) |
+| **Scalability** | Limited (each table needs its own infrastructure) | Unlimited (add tables without creating new tables) |
+
+#### New Universal Quarantine Table Schema
+
+```sql
+CREATE TABLE ctl_dev_silver.system.quarantine_records (
+  -- Source Identification
+  source_table          STRING NOT NULL,      -- Table name (e.g., "callers", "counselors")
+  source_catalog        STRING,               -- Source catalog (e.g., "ctl_dev_silver")
+  source_schema         STRING,               -- Source schema (e.g., "chimeradb")
+  
+  -- Record Data
+  record_data           STRING NOT NULL,      -- JSON-serialized original record
+  
+  -- Error Tracking
+  error_details         ARRAY<STRUCT<
+    error_code: STRING,                       -- Error category
+    field: STRING,                            -- Affected field name
+    error_message: STRING,                    -- Error description
+    exception: STRING                         -- Stack trace
+  >>,
+  
+  -- Recovery Management
+  recovery_status       STRING,               -- READY, FIXING, REPROCESSING, SUCCESS, FAILED
+  reprocessing_id       STRING,               -- Surrogate key for tracking replay attempts
+  last_modified_time    TIMESTAMP,            -- For CDC merge sequencing
+  
+  -- Observability
+  pipeline_name         STRING,               -- Pipeline name (e.g., "callers_silver_pipeline")
+  job_run_id            STRING,               -- Databricks job run ID
+  pipeline_id           STRING,               -- DLT pipeline ID
+  environment           STRING,               -- dev/stg/prod
+  
+  -- Constraints
+  PRIMARY KEY (source_table, reprocessing_id)
+);
+```
+
+#### Example: New vs Old Quarantine Table Structure
+
+**OLD APPROACH:**
+```sql
+-- MANY tables created per source:
+CREATE TABLE ctl_dev_silver.chimeradb.callers_quarantine (
+  id BIGINT,
+  name STRING,
+  email STRING,
+  error_details ARRAY<...>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+
+CREATE TABLE ctl_dev_silver.chimeradb.counselors_quarantine (
+  id BIGINT,
+  name STRING,
+  department_id INT,
+  error_details ARRAY<...>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+-- ... plus one per table
+```
+
+**NEW APPROACH:**
+```sql
+-- ONE table for everything:
+CREATE TABLE ctl_dev_silver.system.quarantine_records (
+  source_table STRING,           -- "callers" or "counselors"
+  source_schema STRING,          -- "chimeradb"
+  record_data STRING,            -- JSON: {"id": 123, "name": "John", "email": "..."}
+  error_details ARRAY<...>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  pipeline_name STRING,              
+  job_run_id STRING,               
+  pipeline_id STRING
+  last_modified_time TIMESTAMP,
+  environment STRING
+);
+
+-- Query for specific source table:
+SELECT * FROM ctl_dev_silver.system.quarantine_records 
+WHERE source_table = 'callers' AND recovery_status = 'failed';
+```
+
+### Migration Path: Why Universal Quarantine?
+
+#### Problem with Old Approach
+1. **Table Sprawl**: 100 tables = 100 quarantine tables (200 total tables)
+2. **Maintenance Burden**: Each table needs its own DLT flow configuration
+3. **Discovery Friction**: Data engineers must know exact quarantine table names
+4. **Schema Lock-in**: If source schema changes, quarantine schema must change too
+5. **Operational Overhead**: 2x the pipeline registration boilerplate
+
+#### Solution: Universal Quarantine Table
+1. **Unified Storage**: All errors in one place regardless of source
+2. **Schema Agnostic**: Record data stored as JSON, survives schema changes
+3. **Centralized Queries**: Single point to check for failures across all tables
+4. **Simpler Operations**: One flow registration per table (not two)
+5. **Clear Tracking**: Every record knows its origin via `source_table`, `source_catalog`, `source_schema`
+
+### Implementation: Code Changes
+
+#### MergeLoader: Building the Universal Quarantine
+
+**Location**: [src/pipeline_framework/loader/loaders/merge_loader.py](src/pipeline_framework/loader/loaders/merge_loader.py)
+
+```python
+def build_and_register(self, reader, transformer, quarantine_name):
+    # OLD: target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
+    # NEW: Use generic quarantine table in system schema
+    generic_quarantine_table = f"{self.config.catalog}.system.quarantine_records"
+    
+    # Register the universal quarantine merge flow
+    if layer == "silver":
+        StreamingTableBuilder.quarantine_merge_flow(
+            generic_quarantine_table=generic_quarantine_table,
+            source=full_view_name,
+            config=self.config,
+            condition="error_details IS NOT NULL",
+            flow_name=f"quarantine_merge_{self.config.table}",
+        )
+```
+
+#### StreamingTableBuilder: Universal Merge Flow
+
+**Location**: [src/pipeline_framework/loader/streaming_table_builder.py](src/pipeline_framework/loader/streaming_table_builder.py)
+
+```python
+@classmethod
+def quarantine_merge_flow(cls, generic_quarantine_table, source, config, ...):
+    """
+    Builds a merge flow that serializes failed records to the GENERIC quarantine table.
+    This replaces the per-table quarantine approach with a single generic table.
+    """
+    
+    @dp.view(name=f"{safe_name}_prepared")
+    def prepare_data():
+        df = spark.sql(src) if is_sql else dlt.read_stream(src)
+        
+        # Generate reprocessing_id for new failures
+        df = df.withColumn(
+            "reprocessing_id",
+            when(
+                col("error_details").isNotNull() & col("reprocessing_id").isNull(),
+                expr("uuid()"),  # NEW: Generate unique ID
+            ).otherwise(col("reprocessing_id")),
+        )
+        
+        # Serialize entire record to JSON (schema-agnostic)
+        record_columns = [c for c in df.columns if c not in quarantine_columns]
+        record_struct = struct(*[col(c) for c in record_columns])
+        df = df.withColumn("record_data", to_json(record_struct))  # NEW: JSON serialization
+        
+        # Add source identification (NEW)
+        df = df.withColumn("source_table", lit(config.table))
+        df = df.withColumn("source_catalog", lit(config.catalog))
+        df = df.withColumn("source_schema", lit(config.schema))
+        
+        return df
+```
+
+### Catalog Architecture: Before and After
+
+#### OLD: Multiple Quarantine Tables
+```
+Silver Catalog (ctl_external_contractors_v4c_silver)
+└── chimeradb
+    ├── employee (main table)
+    ├── employee_quarantine (quarantine)
+    ├── department (main table)
+    ├── department_quarantine (quarantine)
+    ├── job_title (main table)
+    ├── job_title_quarantine (quarantine)
+    └── ... [one per source table]
+```
+
+#### NEW: Single Universal Quarantine Table
+```
+Silver Catalog (ctl_external_contractors_v4c_silver)
+├── chimeradb
+│   ├── employee (main table)
+│   ├── department (main table)
+│   ├── job_title (main table)
+│   └── ... [main tables only]
+└── system (NEW schema)
+    └── quarantine_records (universal quarantine)
+```
+
+### Querying the Universal Quarantine
+
+#### Find Failed Records for Specific Table
+
+```sql
+SELECT 
+    reprocessing_id,
+    from_json(record_data, 'STRUCT<id: BIGINT, name: STRING>') as parsed_record,
+    error_details,
+    recovery_status,
+    last_modified_time,
+    environment
+FROM ctl_dev_silver.system.quarantine_records
+WHERE source_table = 'callers'
+  AND recovery_status = 'failed'
+  AND environment = 'dev'
+ORDER BY last_modified_time DESC;
+```
+
+#### Find All Failed Records Across All Tables
+
+```sql
+SELECT 
+    source_table,
+    COUNT(*) as failure_count,
+    MAX(last_modified_time) as last_failed_at
+FROM ctl_dev_silver.system.quarantine_records
+WHERE recovery_status = 'failed'
+GROUP BY source_table
+ORDER BY failure_count DESC;
+```
+
+#### Check Recovery Success Rate (NEW Visibility)
+
+```sql
+SELECT 
+    source_table,
+    recovery_status,
+    COUNT(*) as count,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY source_table), 2) as percentage
+FROM ctl_dev_silver.system.quarantine_records
+WHERE environment = 'dev'
+GROUP BY source_table, recovery_status
+ORDER BY source_table, recovery_status;
+```
+
+### Benefits Summary
+
+| Benefit | Impact |
+|---------|--------|
+| **Single Source of Truth** | All quarantine data in one place reduces operational confusion |
+| **Scalable** | Add 1000 tables without increasing quarantine infrastructure |
+| **Schema Evolution** | JSON storage survives source schema changes gracefully |
+| **Cross-Table Queries** | Unified queries across all pipelines for observability |
+| **Simpler Operations** | Fewer DLT flows, fewer table registrations, fewer permissions to manage |
+| **Improved Debugging** | One place to check for failures across entire platform |
+| **Audit Trail** | Centralized logging with pipeline context (environment, job_run_id, pipeline_id) |
+
+---
+
+## Old Architecture Overview
 
 The quarantine table workflow consists of three main phases across **two separate pipelines** (Bronze and Silver) to avoid DLT cyclic dependency issues:
 
@@ -52,7 +326,7 @@ Quarantine ─────┤                                                   
 **Phase 1: Initial Processing (Silver Pipeline)**
 - Raw data → Bronze Table
 - Transformations applied
-- Failures → Capture to Quarantine Table with `error_details`and `recovery_status` = "failed"
+- Failures → Capture to Quarantine Table append to `error_details`and `recovery_status` = "failed" (if multiple fails occur in one run , all the errors are appended in error_details as it an array)
 
 **Phase 2: Manual Fix (Manual Intervention)**
 - Data engineers review quarantine records
@@ -103,7 +377,7 @@ except Exception as e:
     return {"value": value, "errors": [err]}
 
 ```
-this error data is appended in the error_details column.
+this error data is appended in the error_details column( won't loose any error for that run and doesn't crash the pipeline).
 Once all the transformations have been completed, this transformed data is merged with silver table which has a check error_details is NULL hence filtering the error causing data.
 
 One more merge with quarantine table is done with a condition error_details is not null. Further conditions are covered in the recovery and replay part of documentation.
