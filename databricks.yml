@@ -85,5 +85,5 @@ include:
   # Pipeline definitions (bronze, silver, jobs, etc.)
   - src/pipeline_framework/pipelines/**/*.yml
 
-  # Environment-specific configurations (dev, stg, prod, etc.)
+  # Environment-specific configurations (dev, stage, prod, etc.)
   - environments/*.yml
