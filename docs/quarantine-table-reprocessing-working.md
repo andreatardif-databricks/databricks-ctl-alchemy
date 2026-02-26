@@ -289,6 +289,10 @@ ORDER BY source_table, recovery_status;
 | **Improved Debugging** | One place to check for failures across entire platform |
 | **Audit Trail** | Centralized logging with pipeline context (environment, job_run_id, pipeline_id) |
 
+
+## Data reprocessing 
+
+While the core merge logic remains unchanged from the original architecture, the data ingestion layer has been consolidated. Records are now retrieved from a centralized quarantine table, where the record_data JSON payload is parsed into its constituent columns. Implementation details can be cross-referenced in the Old Approach section.
 ---
 
 ## Old Architecture Overview
