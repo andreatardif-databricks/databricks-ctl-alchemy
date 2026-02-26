@@ -80,6 +80,7 @@ tables:
 def create_reader(config):
     reader_map = {
         'json': JSONCloudFilesReader,      # JSON Assembly Station
+        'parquet': ParquetCloudFilesReader,  # Parquet Assembly Station (new)
         'streaming_table': StreamingTableReader,  # Streaming Station ← Activated!
     }
     return reader_map[config.reader](config)  # Returns the specialized station
@@ -354,7 +355,7 @@ create_config_builder(config) -> BaseConfigBuilder
 **PipelineConfig Dataclass**: Contains all structured configuration:
 - Table metadata (catalog, schema, table name)
 - Reader/loader configuration
-- Source specs (`json_spec`)
+- Source specs (`json_spec`, `parquet_spec`)
 - CDC configuration (primary_keys, sequence_by)
 - Spark session reference
 
@@ -379,6 +380,13 @@ Reads JSON from cloud storage using Auto Loader (cloudFiles format)
 - Supports schema inference and evolution
 - Reads from `source_path` (S3/cloud storage)
 - Uses `json_spec.options` for additional configuration
+
+#### ParquetCloudFilesReader
+Reads Parquet files from cloud storage using Auto Loader (cloudFiles format)
+- Automatically sets `cloudFiles.format` to `parquet`
+- Enables schema evolution and rescued data column by default
+- Reads from `source_path`
+- Uses `parquet_spec.options` for additional configuration (e.g. mergeSchema)
 
 #### StreamingTableReader
 Reads from DLT streaming tables

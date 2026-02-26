@@ -6,12 +6,15 @@ Routes to appropriate spec builder based on reader type
 try:
     # When imported from within pipeline_framework
     from config.specs.json_spec import JSONSpec
+    from config.specs.parquet_spec import ParquetSpec
 except ImportError:
     # When imported as a package
     from .specs.json_spec import JSONSpec
+    from .specs.parquet_spec import ParquetSpec
 
 # Type alias for all possible specs
-SourceSpec = JSONSpec
+# currently only json and parquet specs exist
+SourceSpec = JSONSpec | ParquetSpec
 
 
 def create_spec(reader_type: str, otherproperties: dict) -> SourceSpec | None:
@@ -44,6 +47,7 @@ def create_spec(reader_type: str, otherproperties: dict) -> SourceSpec | None:
     # Map reader types to spec builder methods
     spec_builders = {
         "json": JSONSpec.from_config,
+        "parquet": ParquetSpec.from_config,
         # Future additions:
         # 'snowflake': SnowflakeSpec.from_config,
         # 'delta': DeltaSpec.from_config,
