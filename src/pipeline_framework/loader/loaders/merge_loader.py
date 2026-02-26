@@ -34,7 +34,7 @@ def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
 
         # Note: For quarantine tables, always check in silver catalog (not input catalog which may be bronze)
         silver_catalog = "ctl_external_contractors_v4c_silver"
-        schema = "chimeradb"
+        schema = "system"
         table = fqtn
         logger.info(
             f"Checking quarantine table: catalog={silver_catalog}, schema={schema}, table={table}"
@@ -125,22 +125,31 @@ class MergeLoader(BaseLoader):
 
         # Register quarantine replay flow for bronze layer (reads from generic quarantine table)
         if layer != "silver" and generic_quarantine_exists:
-            # Register quarantine ready view
-            full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
-            StreamingTableBuilder.register_quarantine_ready_view(
-                config=self.config,
-                transformer=transformer,
-                view_name=full_replay_view_name,
-                q_table_override=generic_quarantine_table,
+            quarantine_df = self.config.spark.table(
+                "ctl_external_contractors_v4c_silver.system.quarantine_records"
             )
-            StreamingTableBuilder.register_cdc_flow(
-                target=target_table,
-                source=full_replay_view_name,
-                primary_keys=self.config.primary_keys,
-                sequence_by=["last_modified_time"],
-                flow_name=f"{self.config.table}_replay_flow",
-                layer="bronze",
+            filtered_df = quarantine_df.filter(
+                (quarantine_df["source_table"] == self.config.table)
+                & (quarantine_df["recovery_status"] == "ready")
             )
+            if not filtered_df.isEmpty():
+                # Register quarantine ready view
+                full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
+                StreamingTableBuilder.register_quarantine_ready_view(
+                    config=self.config,
+                    transformer=transformer,
+                    view_name=full_replay_view_name,
+                    # q_table_override=generic_quarantine_table,
+                )
+
+                StreamingTableBuilder.register_cdc_flow(
+                    target=target_table,
+                    source=full_replay_view_name,
+                    primary_keys=self.config.primary_keys,
+                    sequence_by=["last_modified_time"],
+                    flow_name=f"{self.config.table}_replay_flow",
+                    layer="bronze",
+                )
 
         # Then register a view with the processed data
         StreamingTableBuilder.register_view(

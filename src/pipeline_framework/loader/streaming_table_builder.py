@@ -101,6 +101,7 @@ class StreamingTableBuilder:
                     "Cleaned": "error_details IS NULL",
                 },
             )
+
         else:
             dp.create_streaming_table(
                 name=table_name,
@@ -374,6 +375,7 @@ class StreamingTableBuilder:
         # 4. DLT Apply Changes (The Upsert)
         # Important: We must include both source_table and reprocessing_id in the keys
         dlt.apply_changes(
+            name=f"{safe_name}_cdc",
             target=generic_quarantine_table,
             source=f"{safe_name}_prepared",
             keys=["source_table", "reprocessing_id"],  # Composite key for generic table
@@ -405,10 +407,10 @@ class StreamingTableBuilder:
             q_source = q_table_override
         else:
             # Use generic quarantine table
-            if config.catalog:
-                q_source = f"{config.catalog}.system.quarantine_records"
-            else:
-                q_source = "system.quarantine_records"
+            # if config.catalog:
+            q_source = "ctl_external_contractors_v4c_silver.system.quarantine_records"
+            # else:
+            #     q_source = "system.quarantine_records"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)
 
         try:
@@ -445,9 +447,10 @@ class StreamingTableBuilder:
                 else:
                     # Return empty dataframe with correct schema
                     spark = SparkSession.getActiveSession()
-                    target_schema = spark.table(
-                        f"{config.catalog}.{config.schema}.{config.table}"
-                    ).schema
+                    target_table_fqn = (
+                        f"`{config.catalog}`.`{config.schema}`.`{config.table}`"
+                    )
+                    target_schema = spark.table(target_table_fqn).schema
                     return spark.createDataFrame([], schema=target_schema)
 
         except Exception:
@@ -469,9 +472,10 @@ class StreamingTableBuilder:
             if df is None:
                 spark = SparkSession.getActiveSession()
                 # Use the schema of the table we are eventually merging into
-                target_schema = spark.table(
-                    f"{config.catalog}.{config.schema}.{config.table}"
-                ).schema
+                target_table_fqn = (
+                    f"`{config.catalog}`.`{config.schema}`.`{config.table}`"
+                )
+                target_schema = spark.table(target_table_fqn).schema
                 return spark.createDataFrame([], schema=target_schema)
             ready_df = df.withColumn("recovery_status", lit("reprocessing")).withColumn(
                 "reprocessed_flag", lit(True)

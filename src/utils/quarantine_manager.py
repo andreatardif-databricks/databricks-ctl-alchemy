@@ -57,37 +57,45 @@ class QuarantineManager:
 
         # 3) For generic quarantine table, deserialize JSON and reconstruct original record
         if "record_data" in df.columns:
-            # This is the new generic quarantine table format
-            # We need to deserialize the JSON and create the original columns
-            from pyspark.sql.functions import from_json
+            # --- FIX START ---
+            # We cannot use .first() on the streaming 'df'.
+            # We must create a static/batch DataFrame to infer the schema.
+            spark = SparkSession.getActiveSession()
 
-            # Get the schema of the target table to know what columns to extract
-            # For now, we'll extract common columns - this should be made configurable
-            # Extract JSON fields back to columns
-            df = df.withColumn(
-                "parsed_record",
-                from_json(
-                    F.col("record_data"),
-                    "struct<id:string,name:string,email:string,phone:string>",
-                ),
+            # Use spark.table(src) to get a batch view of the quarantine table
+            # This is safe because it's only used for a one-time schema inference
+            batch_df = spark.table(src)
+            batch_df = batch_df.filter(predicate)
+
+            sample_row = (
+                batch_df.select("record_data")
+                .filter(F.col("record_data").isNotNull())
+                .first()
             )
 
-            # Flatten the parsed record back to individual columns
-            df = df.withColumn("id", F.col("parsed_record.id"))
-            df = df.withColumn("name", F.col("parsed_record.name"))
-            df = df.withColumn("email", F.col("parsed_record.email"))
-            df = df.withColumn("phone", F.col("parsed_record.phone"))
+            if sample_row:
+                json_sample = sample_row["record_data"]
 
-            # Drop the JSON and parsed columns
-            df = df.drop("record_data", "parsed_record")
+                # Infer schema from the sample string
+                json_schema = (
+                    spark.range(1)
+                    .select(F.schema_of_json(F.lit(json_sample)))
+                    .collect()[0][0]
+                )
+
+                # NOW apply that schema to the original STREAMING 'df'
+                df = df.withColumn(
+                    "parsed_record", F.from_json(F.col("record_data"), json_schema)
+                )
+                # --- FIX END ---
+
+                df = df.select("*", "parsed_record.*")
+                df = df.drop("record_data", "parsed_record")
 
         # 4) Drop quarantine-only columns if present
         drop_cols = [
             c
             for c in (
-                "recovery_status",
-                "reprocessing_id",
-                "last_modified_time",
                 "source_table",
                 "source_catalog",
                 "source_schema",

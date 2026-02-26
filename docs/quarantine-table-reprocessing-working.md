@@ -6,14 +6,404 @@ The Quarantine Table system is a sophisticated data recovery mechanism implement
 
 This document provides a comprehensive guide to understanding, troubleshooting, and managing the quarantine table workflow.
 
+---
+
+## 🆕 NEW ARCHITECTURE: Universal Quarantine Table (Current Approach)
+
+### Executive Summary
+
+The pipeline framework has transitioned from a **per-table quarantine architecture** to a **single universal quarantine table** approach. This new design significantly simplifies management, reduces table sprawl, and improves observability across all pipelines.
+
+**Key Change**: Replace multiple table-specific quarantine tables with ONE generic quarantine table: `{catalog}.system.quarantine_records`
+
+### New Approach: Single Universal Quarantine Table
+
+#### What Changed
+
+| Aspect | Old Approach | New Approach |
+|--------|-------------|--------------|
+| **Quarantine Storage** | One table per source table (e.g., `callers_quarantine`, `counselors_quarantine`) | Single generic table for ALL sources: `ctl_dev_silver.system.quarantine_records` |
+| **Table Count** | 100 source tables = 100 quarantine tables | 100 source tables = 1 quarantine table |
+| **Schema Definition** | Table-specific schema matching source structure | Schema-agnostic with JSON serialization |
+| **Record Identification** | Implicit (table name) | Explicit (columns: `source_table`, `source_catalog`, `source_schema`) |
+| **Record Data Storage** | Full columns (same as source) | JSON-serialized in `record_data` column |
+| **Discovery Mechanism** | Query specific table | Query single table, filter by `source_table` |
+| **Operational Overhead** | High (manage many table-specific flows) | Low (centralized management) |
+| **Scalability** | Limited (each table needs its own infrastructure) | Unlimited (add tables without creating new tables) |
+
+#### New Universal Quarantine Table Schema
+
+```sql
+CREATE TABLE ctl_dev_silver.system.quarantine_records (
+  -- Source Identification
+  source_table          STRING NOT NULL,      -- Table name (e.g., "callers", "counselors")
+  source_catalog        STRING,               -- Source catalog (e.g., "ctl_dev_silver")
+  source_schema         STRING,               -- Source schema (e.g., "chimeradb")
+  
+  -- Record Data
+  record_data           STRING NOT NULL,      -- JSON-serialized original record
+  
+  -- Error Tracking
+  error_details         ARRAY<STRUCT<
+    error_code: STRING,                       -- Error category
+    field: STRING,                            -- Affected field name
+    error_message: STRING,                    -- Error description
+    exception: STRING                         -- Stack trace
+  >>,
+  
+  -- Recovery Management
+  recovery_status       STRING,               -- READY, FIXING, REPROCESSING, SUCCESS, FAILED
+  reprocessing_id       STRING,               -- Surrogate key for tracking replay attempts
+  last_modified_time    TIMESTAMP,            -- For CDC merge sequencing
+  
+  -- Observability
+  pipeline_name         STRING,               -- Pipeline name (e.g., "callers_silver_pipeline")
+  job_run_id            STRING,               -- Databricks job run ID
+  pipeline_id           STRING,               -- DLT pipeline ID
+  environment           STRING,               -- dev/stg/prod
+  
+  -- Constraints
+  PRIMARY KEY (source_table, reprocessing_id)
+);
+```
+
+#### Example: New vs Old Quarantine Table Structure
+
+**OLD APPROACH:**
+```sql
+-- MANY tables created per source:
+CREATE TABLE ctl_dev_silver.chimeradb.callers_quarantine (
+  id BIGINT,
+  name STRING,
+  email STRING,
+  error_details ARRAY<...>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+
+CREATE TABLE ctl_dev_silver.chimeradb.counselors_quarantine (
+  id BIGINT,
+  name STRING,
+  department_id INT,
+  error_details ARRAY<...>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+-- ... plus one per table
+```
+
+**NEW APPROACH:**
+```sql
+-- ONE table for everything:
+CREATE TABLE ctl_dev_silver.system.quarantine_records (
+  source_table STRING,           -- "callers" or "counselors"
+  source_schema STRING,          -- "chimeradb"
+  record_data STRING,            -- JSON: {"id": 123, "name": "John", "email": "..."}
+  error_details ARRAY<...>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP,
+  environment STRING
+);
+
+-- Query for specific source table:
+SELECT * FROM ctl_dev_silver.system.quarantine_records 
+WHERE source_table = 'callers' AND recovery_status = 'failed';
+```
+
+### Migration Path: Why Universal Quarantine?
+
+#### Problem with Old Approach
+1. **Table Sprawl**: 100 tables = 100 quarantine tables (200 total tables)
+2. **Maintenance Burden**: Each table needs its own DLT flow configuration
+3. **Discovery Friction**: Data engineers must know exact quarantine table names
+4. **Schema Lock-in**: If source schema changes, quarantine schema must change too
+5. **Operational Overhead**: 2x the pipeline registration boilerplate
+
+#### Solution: Universal Quarantine Table
+1. **Unified Storage**: All errors in one place regardless of source
+2. **Schema Agnostic**: Record data stored as JSON, survives schema changes
+3. **Centralized Queries**: Single point to check for failures across all tables
+4. **Simpler Operations**: One flow registration per table (not two)
+5. **Clear Tracking**: Every record knows its origin via `source_table`, `source_catalog`, `source_schema`
+
+### Implementation: Code Changes
+
+#### MergeLoader: Building the Universal Quarantine
+
+**Location**: [src/pipeline_framework/loader/loaders/merge_loader.py](src/pipeline_framework/loader/loaders/merge_loader.py)
+
+```python
+def build_and_register(self, reader, transformer, quarantine_name):
+    # OLD: target_q_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
+    # NEW: Use generic quarantine table in system schema
+    generic_quarantine_table = f"{self.config.catalog}.system.quarantine_records"
+    
+    # Register the universal quarantine merge flow
+    if layer == "silver":
+        StreamingTableBuilder.quarantine_merge_flow(
+            generic_quarantine_table=generic_quarantine_table,
+            source=full_view_name,
+            config=self.config,
+            condition="error_details IS NOT NULL",
+            flow_name=f"quarantine_merge_{self.config.table}",
+        )
+```
+
+#### StreamingTableBuilder: Universal Merge Flow
+
+**Location**: [src/pipeline_framework/loader/streaming_table_builder.py](src/pipeline_framework/loader/streaming_table_builder.py)
+
+```python
+@classmethod
+def quarantine_merge_flow(cls, generic_quarantine_table, source, config, ...):
+    """
+    Builds a merge flow that serializes failed records to the GENERIC quarantine table.
+    This replaces the per-table quarantine approach with a single generic table.
+    """
+    
+    @dp.view(name=f"{safe_name}_prepared")
+    def prepare_data():
+        df = spark.sql(src) if is_sql else dlt.read_stream(src)
+        
+        # Generate reprocessing_id for new failures
+        df = df.withColumn(
+            "reprocessing_id",
+            when(
+                col("error_details").isNotNull() & col("reprocessing_id").isNull(),
+                expr("uuid()"),  # NEW: Generate unique ID
+            ).otherwise(col("reprocessing_id")),
+        )
+        
+        # Serialize entire record to JSON (schema-agnostic)
+        record_columns = [c for c in df.columns if c not in quarantine_columns]
+        record_struct = struct(*[col(c) for c in record_columns])
+        df = df.withColumn("record_data", to_json(record_struct))  # NEW: JSON serialization
+        
+        # Add source identification (NEW)
+        df = df.withColumn("source_table", lit(config.table))
+        df = df.withColumn("source_catalog", lit(config.catalog))
+        df = df.withColumn("source_schema", lit(config.schema))
+        
+        return df
+```
+
+### Catalog Architecture: Before and After
+
+#### OLD: Multiple Quarantine Tables
+```
+Silver Catalog (ctl_external_contractors_v4c_silver)
+└── chimeradb
+    ├── employee (main table)
+    ├── employee_quarantine (quarantine)
+    ├── department (main table)
+    ├── department_quarantine (quarantine)
+    ├── job_title (main table)
+    ├── job_title_quarantine (quarantine)
+    └── ... [one per source table]
+```
+
+#### NEW: Single Universal Quarantine Table
+```
+Silver Catalog (ctl_external_contractors_v4c_silver)
+├── chimeradb
+│   ├── employee (main table)
+│   ├── department (main table)
+│   ├── job_title (main table)
+│   └── ... [main tables only]
+└── system (NEW schema)
+    └── quarantine_records (universal quarantine)
+```
+
+### Querying the Universal Quarantine
+
+#### Find Failed Records for Specific Table
+
+```sql
+SELECT 
+    reprocessing_id,
+    from_json(record_data, 'STRUCT<id: BIGINT, name: STRING>') as parsed_record,
+    error_details,
+    recovery_status,
+    last_modified_time,
+    environment
+FROM ctl_dev_silver.system.quarantine_records
+WHERE source_table = 'callers'
+  AND recovery_status = 'failed'
+  AND environment = 'dev'
+ORDER BY last_modified_time DESC;
+```
+
+#### Find All Failed Records Across All Tables
+
+```sql
+SELECT 
+    source_table,
+    COUNT(*) as failure_count,
+    MAX(last_modified_time) as last_failed_at
+FROM ctl_dev_silver.system.quarantine_records
+WHERE recovery_status = 'failed'
+GROUP BY source_table
+ORDER BY failure_count DESC;
+```
+
+#### Check Recovery Success Rate (NEW Visibility)
+
+```sql
+SELECT 
+    source_table,
+    recovery_status,
+    COUNT(*) as count,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY source_table), 2) as percentage
+FROM ctl_dev_silver.system.quarantine_records
+WHERE environment = 'dev'
+GROUP BY source_table, recovery_status
+ORDER BY source_table, recovery_status;
+```
+
+### Benefits Summary
+
+| Benefit | Impact |
+|---------|--------|
+| **Single Source of Truth** | All quarantine data in one place reduces operational confusion |
+| **Scalable** | Add 1000 tables without increasing quarantine infrastructure |
+| **Schema Evolution** | JSON storage survives source schema changes gracefully |
+| **Cross-Table Queries** | Unified queries across all pipelines for observability |
+| **Simpler Operations** | Fewer DLT flows, fewer table registrations, fewer permissions to manage |
+| **Improved Debugging** | One place to check for failures across entire platform |
+| **Audit Trail** | Centralized logging with pipeline context (environment, job_run_id, pipeline_id) |
+
+---
+
 ## Table of Contents
 
-1. [Architecture Overview](#architecture-overview)
-2. [How Corrupted Data is Captured](#how-corrupted-data-is-captured)
-3. [Quarantine Table Structure](#quarantine-table-structure)
-4. [Data Replay and Recovery](#data-replay-and-recovery)
-5. [Implementation Details](#implementation-details)
-6. [Troubleshooting Guide](#troubleshooting-guide)
+1. [🆕 New Architecture: Universal Quarantine Table](#-new-architecture-universal-quarantine-table-current-approach)
+   - [New Approach: Single Universal Quarantine Table](#new-approach-single-universal-quarantine-table)
+   - [Migration Path: Why Universal Quarantine?](#migration-path-why-universal-quarantine)
+   - [Implementation: Code Changes](#implementation-code-changes)
+   - [Benefits Summary](#benefits-summary)
+2. [Legacy Approach: Table-Specific Quarantine (Old Architecture)](#legacy-approach-table-specific-quarantine-old-architecture)
+3. [Architecture Overview](#architecture-overview)
+4. [How Corrupted Data is Captured](#how-corrupted-data-is-captured)
+5. [Quarantine Table Structure](#quarantine-table-structure)
+   - [Schema Definition: New vs Old Approaches](#schema-definition-new-vs-old-approaches)
+   - [Common Operations: Old vs New Approach](#common-operations-old-vs-new-approach)
+6. [Data Replay and Recovery](#data-replay-and-recovery)
+7. [Implementation Details](#implementation-details)
+8. [Migration Guide: From Table-Specific to Universal Quarantine](#migration-guide-from-table-specific-to-universal-quarantine-new-vs-old)
+   - [Key Differences: Implementation Perspective](#key-differences-implementation-perspective)
+   - [Data Migration Steps](#data-migration-how-to-transition)
+   - [Backward Compatibility](#backward-compatibility-if-you-still-have-old-tables)
+   - [Monitoring the Transition](#monitoring-the-transition)
+9. [Troubleshooting Guide](#troubleshooting-guide)
+
+---
+
+## Legacy Approach: Table-Specific Quarantine (Old Architecture)
+
+### Overview
+
+The original quarantine table design used **one dedicated quarantine table per source table**. This approach was intuitive but created operational challenges as the platform scaled.
+
+### Old Architecture Details
+
+#### Problem Definition
+- **100 source tables** = **100 quarantine tables**
+- Each table required its own:
+  - DLT flow registration
+  - Schema definition
+  - Naming convention tracking
+  - Permission management
+- Schema changes in the source required corresponding quarantine schema changes
+- Querying across all failures required complex multi-table UNION queries
+- No centralized observability
+
+#### Old Quarantine Table Naming Convention
+```
+Old format: {catalog}.{schema}.{table_name}_quarantine
+
+Examples:
+- ctl_dev_silver.chimeradb.callers_quarantine
+- ctl_dev_silver.chimeradb.counselors_quarantine
+- ctl_dev_silver.chimeradb.services_quarantine
+- ctl_dev_silver.chimeradb.departments_quarantine
+```
+
+#### Old Schema Pattern
+```sql
+-- Every table had its own quarantine table with matching schema
+CREATE TABLE ctl_dev_silver.chimeradb.callers_quarantine (
+  -- Original source columns
+  id BIGINT,
+  name STRING,
+  email STRING,
+  phone STRING,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  
+  -- Quarantine-specific columns
+  error_details ARRAY<STRUCT<
+    error_code: STRING,
+    field: STRING,
+    error_message: STRING,
+    exception: STRING
+  >>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+```
+
+**Challenge**: If `callers` table added a new column, `callers_quarantine` schema must also be updated.
+
+#### Old DLT Flow Registration
+```python
+# OLD: Required per-table flow registration
+for table in tables:
+    # Main flow
+    StreamingTableBuilder.register_cdc_flow(
+        target=f"{catalog}.{schema}.{table}",
+        source=f"{table}_view",
+        ...
+    )
+    
+    # Separate quarantine flow (duplicated for each table)
+    StreamingTableBuilder.register_cdc_flow(
+        target=f"{catalog}.{schema}.{table}_quarantine",
+        source=f"{table}_view",
+        condition="error_details IS NOT NULL",
+        ...
+    )
+```
+
+#### Old Discovery Mechanism
+```sql
+-- To find failed records, you had to know the exact quarantine table name
+SELECT * FROM ctl_dev_silver.chimeradb.callers_quarantine WHERE recovery_status = 'failed';
+SELECT * FROM ctl_dev_silver.chimeradb.counselors_quarantine WHERE recovery_status = 'failed';
+SELECT * FROM ctl_dev_silver.chimeradb.services_quarantine WHERE recovery_status = 'failed';
+
+-- Cross-table visibility required UNION queries
+SELECT 'callers' as source_table, * FROM ctl_dev_silver.chimeradb.callers_quarantine WHERE recovery_status = 'failed'
+UNION ALL
+SELECT 'counselors' as source_table, * FROM ctl_dev_silver.chimeradb.counselors_quarantine WHERE recovery_status = 'failed'
+UNION ALL
+SELECT 'services' as source_table, * FROM ctl_dev_silver.chimeradb.services_quarantine WHERE recovery_status = 'failed';
+```
+
+### Why We Moved Away
+
+| Pain Point | Old Approach Impact |
+|-----------|-------------------|
+| **Scalability** | Adding 100 tables meant creating 100 new infrastructure objects |
+| **Maintenance** | Any framework change needed updating in 100+ quarantine flows |
+| **Schema Coupling** | Source schema changes forced quarantine schema updates |
+| **Visibility** | No unified view of failures; must query each table individually |
+| **Naming Conflicts** | Risk of naming collisions or confusion with similar table names |
+| **Operational Complexity** | Higher cognitive load: "Which quarantine table am I querying?" |
+| **Storage Efficiency** | Duplicated primary key columns and metadata across many tables |
 
 ---
 
@@ -127,9 +517,103 @@ ctl_dev_silver.system.quarantine_records
 
 ## Quarantine Table Structure
 
-### Schema Definition
+### Schema Definition: New vs Old Approaches
 
-The generic quarantine table uses a schema-agnostic approach with JSON serialization:
+#### ⭐ NEW APPROACH (Current): Universal Schema-Agnostic Design
+
+The generic quarantine table uses a **schema-agnostic approach with JSON serialization**:
+
+```
+Generic Quarantine Table Schema (NEW):
+├── source_table (STRING, NOT NULL)      # Which table the record came from
+├── source_catalog (STRING)              # Source catalog name
+├── source_schema (STRING)               # Source schema name
+├── record_data (STRING, NOT NULL)       # JSON-serialized original record ⭐ NEW
+├── error_details (ARRAY<STRUCT<...>>)   # Error details array
+├── recovery_status (STRING)             # READY, FIXING, REPROCESSING, SUCCESS, FAILED
+├── reprocessing_id (STRING)             # Surrogate key for tracking replay attempts
+├── last_modified_time (TIMESTAMP)       # For CDC merge sequencing
+├── pipeline_name (STRING)               # Pipeline name for observability ⭐ NEW
+├── job_run_id (STRING)                  # Databricks job run ID ⭐ NEW
+├── pipeline_id (STRING)                 # DLT pipeline ID ⭐ NEW
+└── environment (STRING)                 # dev/stg/prod ⭐ NEW
+
+PRIMARY KEY: (source_table, reprocessing_id)
+```
+
+**Key Differences from Old Approach:**
+- `record_data`: NEW - JSON string storing original columns (no schema coupling)
+- `source_table`, `source_catalog`, `source_schema`: NEW - Replaces implicit table naming
+- `pipeline_name`, `job_run_id`, `pipeline_id`, `environment`: NEW - Observability columns
+
+#### 🔴 OLD APPROACH (Legacy): Table-Specific Schema Design
+
+Old approach had ONE table per source with matching columns:
+
+```
+Per-Table Quarantine Schema (OLD - DEPRECATED):
+├── [All original source columns] (id, name, email, phone, ...)
+├── error_details (ARRAY<STRUCT<...>>)   # Error details array
+├── recovery_status (STRING)             # READY, FIXING, REPROCESSING, SUCCESS, FAILED
+├── reprocessing_id (STRING)             # Surrogate key for tracking replay attempts
+└── last_modified_time (TIMESTAMP)       # For CDC merge sequencing
+
+PRIMARY KEY: (id)  # or whatever source table's primary key was
+```
+
+**Limitations of Old Approach:**
+- Schema columns duplicated in every quarantine table
+- If source table schema changed, quarantine table schema must change too
+- No centralized observability across tables
+- Separate table per source = more management overhead
+
+#### Side-by-Side Schema Comparison
+
+**NEW - Single Universal Table (RECOMMENDED):**
+```sql
+CREATE TABLE ctl_dev_silver.system.quarantine_records (
+  source_table STRING,
+  record_data STRING,  -- JSON blob, survives schema changes
+  error_details ARRAY<STRUCT<error_code: STRING, field: STRING, error_message: STRING>>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP,
+  pipeline_name STRING,
+  environment STRING
+);
+```
+
+**OLD - Per-Table Quarantine (DEPRECATED):**
+```sql
+-- One of these per source table:
+CREATE TABLE ctl_dev_silver.chimeradb.callers_quarantine (
+  id BIGINT,
+  name STRING,
+  email STRING,
+  phone STRING,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP,
+  -- ... plus all other callers columns ...
+  error_details ARRAY<STRUCT<error_code: STRING, field: STRING, error_message: STRING>>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+
+CREATE TABLE ctl_dev_silver.chimeradb.counselors_quarantine (
+  id BIGINT,
+  name STRING,
+  department_id INT,
+  title STRING,
+  -- ... plus all other counselors columns ...
+  error_details ARRAY<STRUCT<error_code: STRING, field: STRING, error_message: STRING>>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP
+);
+```
+
+### Schema Definition
 
 ```
 Generic Quarantine Table Schema:
@@ -162,6 +646,194 @@ PRIMARY KEY: (source_table, reprocessing_id)
   "pipeline_name": "callers_silver_pipeline",
   "environment": "dev"
 }
+```
+
+### Common Operations: Old vs New Approach
+
+#### Operation 1: Find Failed Records for a Specific Table
+
+**NEW APPROACH (Recommended):**
+```sql
+-- Simple, unified query
+SELECT 
+    reprocessing_id,
+    from_json(record_data, 'STRUCT<id: BIGINT, name: STRING, email: STRING>') as parsed_record,
+    error_details[0].error_message as first_error,
+    last_modified_time
+FROM ctl_dev_silver.system.quarantine_records
+WHERE source_table = 'callers'
+  AND recovery_status = 'failed'
+ORDER BY last_modified_time DESC;
+```
+
+**OLD APPROACH (Deprecated):**
+```sql
+-- Had to know exact table name and structure
+SELECT 
+    reprocessing_id,
+    id, name, email, phone, created_at, updated_at,
+    error_details[0].error_message as first_error,
+    last_modified_time
+FROM ctl_dev_silver.chimeradb.callers_quarantine
+WHERE recovery_status = 'failed'
+ORDER BY last_modified_time DESC;
+```
+
+#### Operation 2: Get Failure Summary Across All Tables
+
+**NEW APPROACH (Recommended):**
+```sql
+-- One simple query shows everything
+SELECT 
+    source_table,
+    COUNT(*) as failed_count,
+    COUNT(DISTINCT error_details[0].error_code) as unique_errors,
+    MAX(last_modified_time) as last_failure
+FROM ctl_dev_silver.system.quarantine_records
+WHERE recovery_status = 'failed'
+  AND environment = 'dev'
+GROUP BY source_table
+ORDER BY failed_count DESC;
+```
+
+**OLD APPROACH (Deprecated):**
+```sql
+-- Required UNION of potentially many tables
+SELECT 'callers' as source_table, COUNT(*) as failed_count 
+FROM ctl_dev_silver.chimeradb.callers_quarantine WHERE recovery_status = 'failed'
+UNION ALL
+SELECT 'counselors' as source_table, COUNT(*) as failed_count 
+FROM ctl_dev_silver.chimeradb.counselors_quarantine WHERE recovery_status = 'failed'
+UNION ALL
+SELECT 'services' as source_table, COUNT(*) as failed_count 
+FROM ctl_dev_silver.chimeradb.services_quarantine WHERE recovery_status = 'failed'
+-- ... repeat for each table
+ORDER BY failed_count DESC;
+```
+
+#### Operation 3: Extract and Parse Record Data
+
+**NEW APPROACH (Recommended):**
+```sql
+-- Extract nested field from JSON record_data
+SELECT 
+    source_table,
+    reprocessing_id,
+    json_extract(record_data, '$.id') as record_id,
+    json_extract(record_data, '$.name') as record_name,
+    error_details[0].error_message as error
+FROM ctl_dev_silver.system.quarantine_records
+WHERE source_table = 'callers'
+  AND recovery_status = 'failed'
+LIMIT 10;
+```
+
+**OLD APPROACH (Deprecated):**
+```sql
+-- Direct column access (no JSON extraction needed)
+SELECT 
+    id as record_id,
+    name as record_name,
+    error_details[0].error_message as error
+FROM ctl_dev_silver.chimeradb.callers_quarantine
+WHERE recovery_status = 'failed'
+LIMIT 10;
+```
+
+#### Operation 4: Manual Fix - Update Records
+
+**NEW APPROACH (Recommended):**
+```sql
+-- Parse record_data, modify it, and replace
+UPDATE ctl_dev_silver.system.quarantine_records
+SET 
+    record_data = to_json(
+        struct(
+            123 as id,
+            'John Doe' as name,
+            'john.doe@company.com' as email,  -- FIXED EMAIL
+            json_extract(record_data, '$.phone') as phone
+        )
+    ),
+    error_details = NULL,
+    recovery_status = 'fixing'
+WHERE source_table = 'callers'
+  AND reprocessing_id = '550e8400-e29b-41d4-a716-446655440000';
+```
+
+**OLD APPROACH (Deprecated):**
+```sql
+-- Direct column updates
+UPDATE ctl_dev_silver.chimeradb.callers_quarantine
+SET 
+    email = 'john.doe@company.com',  -- FIXED EMAIL
+    error_details = NULL,
+    recovery_status = 'fixing'
+WHERE id = 123;
+```
+
+#### Operation 5: Check Recovery Status by Environment and Time
+
+**NEW APPROACH (Recommended):**
+```sql
+-- Centralized query with environment context
+SELECT 
+    source_table,
+    recovery_status,
+    environment,
+    COUNT(*) as count,
+    MIN(last_modified_time) as earliest,
+    MAX(last_modified_time) as latest
+FROM ctl_dev_silver.system.quarantine_records
+WHERE environment = 'dev'
+  AND last_modified_time >= DATE_SUB(CURRENT_DATE(), 7)
+GROUP BY source_table, recovery_status, environment
+ORDER BY latest DESC;
+```
+
+**OLD APPROACH (Deprecated):**
+```sql
+-- Separate queries for each table per environment
+SELECT 
+    recovery_status,
+    COUNT(*) as count,
+    MIN(last_modified_time) as earliest,
+    MAX(last_modified_time) as latest
+FROM ctl_dev_silver.chimeradb.callers_quarantine
+WHERE last_modified_time >= DATE_SUB(CURRENT_DATE(), 7)
+GROUP BY recovery_status;
+-- ... repeat for each table
+```
+
+#### Operation 6: Audit Trail - Track Reprocessing Attempts
+
+**NEW APPROACH (Recommended):**
+```sql
+-- See complete journey with pipeline context
+SELECT 
+    source_table,
+    reprocessing_id,
+    recovery_status,
+    error_details,
+    pipeline_name,
+    job_run_id,
+    environment,
+    last_modified_time
+FROM ctl_dev_silver.system.quarantine_records
+WHERE reprocessing_id = '550e8400-e29b-41d4-a716-446655440000'
+ORDER BY last_modified_time;
+```
+
+**OLD APPROACH (Deprecated):**
+```sql
+-- Could only see current state, no multi-version history
+SELECT 
+    id,
+    recovery_status,
+    error_details,
+    last_modified_time
+FROM ctl_dev_silver.chimeradb.callers_quarantine
+WHERE id = 123;
 ```
 
 ### Reprocessing ID (Surrogate Key)
@@ -552,9 +1224,11 @@ for transformer in transformers:
 
 ## Implementation Details
 
-### Code Flow: `MergeLoader.build_and_register()` - Bronze & Silver Pipeline Split
+> 🆕 **NOTE**: This section describes the **NEW universal quarantine table approach** (current). For the legacy per-table approach, see [Legacy Approach](#legacy-approach-table-specific-quarantine-old-architecture).
 
-The `MergeLoader` handles both replay flow (Bronze pipeline) and main processing flow (Silver pipeline):
+### Code Flow: `MergeLoader.build_and_register()` - Bronze & Silver Pipeline Split with Universal Quarantine
+
+The `MergeLoader` handles both replay flow (Bronze pipeline) and main processing flow (Silver pipeline) using the universal quarantine table:
 
 ```python
 class MergeLoader(BaseLoader):
@@ -630,7 +1304,9 @@ Iteration N+1:
     └─ [if new replays are marked ready]
 ```
 
-### Catalog Architecture
+### Catalog Architecture (NEW - Universal Quarantine)
+
+> ⭐ **Current Approach**: The catalog now uses a single universal quarantine table in the `system` schema.
 
 ```
 Bronze Catalog (ctl_external_contractors_v4c)
@@ -640,30 +1316,113 @@ Bronze Catalog (ctl_external_contractors_v4c)
     └── [other bronze tables]
 
 Silver Catalog (ctl_external_contractors_v4c_silver)
-└── chimeradb
-    ├── employee (cleaned/validated)
-    ├── employee_quarantine (error records with tracking)
-    ├── employee_quarantine_ready_view (for replay)
-    ├── department (cleaned/validated)
-    ├── department_quarantine (error records)
-    └── [other silver tables + quarantines]
-
+├── chimeradb
+│   ├── employee (cleaned/validated)
+│   ├── department (cleaned/validated)
+│   └── [other silver tables]
+└── system (NEW - Universal Quarantine)
+    ├── quarantine_records (all errors from all tables)
+    └── [other system tables]
 ```
 
-### Quarantine Table Check Logic
+**Comparison with Old Approach** (shown below for reference):
+```
+OLD - Per-Table Quarantine (DEPRECATED):
+Silver Catalog (ctl_external_contractors_v4c_silver)
+└── chimeradb
+    ├── employee (cleaned/validated)
+    ├── employee_quarantine (OLD: per-table quarantine)
+    ├── employee_quarantine_ready_view (OLD: per-table replay view)
+    ├── department (cleaned/validated)
+    ├── department_quarantine (OLD: per-table quarantine)
+    └── [other silver tables + per-table quarantines]
+```
+
+**Key Improvements in NEW Approach:**
+- ✅ Single `system.quarantine_records` table (not many per-table tables)
+- ✅ Centralized location (`system` schema) for operational metadata
+- ✅ Scalable to any number of source tables
+- ✅ Simpler schema management
+
+### Quarantine Table Check Logic (Universal Approach)
+
+The new universal approach checks for the existence of the generic quarantine table:
 
 ```python
 def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
     """
-    Check if quarantine table exists in silver catalog.
-    CRITICAL: Always uses silver catalog, not input catalog.
+    Check if the UNIVERSAL quarantine table exists in the silver catalog.
+    
+    NEW APPROACH: Checks for {catalog}.system.quarantine_records
+    OLD APPROACH: Checked for per-table tables like {catalog}.{schema}.{table}_quarantine
+    
+    CRITICAL: Always checks in silver catalog, not input catalog.
     """
     fqtn = fqtn.strip()
     
-    # Always check in silver catalog
+    # NEW: Check in system schema for universal quarantine table
     silver_catalog = "ctl_external_contractors_v4c_silver"
-    schema = "chimeradb"
-    table = extract_table_name(fqtn)
+    schema = "system"
+    table = "quarantine_records"  # Always the same name
+    
+    logger.info(
+        f"Checking UNIVERSAL quarantine table: catalog={silver_catalog}, "
+        f"schema={schema}, table={table}"
+    )
+
+    # Try SHOW TABLES first (most reliable for UC tables)
+    try:
+        rows = spark.sql(
+            f"SHOW TABLES IN {silver_catalog}.{schema} LIKE '{table}'"
+        ).collect()
+        exists = len(rows) > 0
+        logger.info(f"SHOW TABLES result: {table} exists={exists}")
+        return exists
+        
+    except Exception as show_tables_error:
+        logger.warning(
+            f"SHOW TABLES check failed for {table}: {str(show_tables_error)}"
+        )
+        
+        # Fallback: DESCRIBE TABLE with silver catalog
+        try:
+            silver_fqtn = f"{silver_catalog}.{schema}.{table}"
+            spark.sql(f"DESCRIBE TABLE {silver_fqtn}").limit(1).collect()
+            logger.info(f"DESCRIBE TABLE found: {silver_fqtn}")
+            return True
+            
+        except Exception as describe_error:
+            error_msg = (
+                f"Quarantine table check failed. "
+                f"SHOW TABLES error: {str(show_tables_error)}. "
+                f"DESCRIBE error: {str(describe_error)}"
+            )
+            logger.error(error_msg)
+            return False
+```
+
+#### Comparison: Old vs New Check Logic
+
+**OLD (Per-Table) Logic:**
+```python
+# OLD: Checked for specific table-based quarantine tables
+silver_catalog = "ctl_external_contractors_v4c_silver"
+schema = "chimeradb"
+table = "callers_quarantine"  # Different per source table
+
+# Would need to check many tables:
+# callers_quarantine, counselors_quarantine, services_quarantine, ...
+```
+
+**NEW (Universal) Logic:**
+```python
+# NEW: Checks for ONE universal table in system schema
+silver_catalog = "ctl_external_contractors_v4c_silver"
+schema = "system"
+table = "quarantine_records"  # Always the same!
+
+# One check covers all tables
+```
     
     try:
         # Method 1: SHOW TABLES
@@ -682,6 +1441,247 @@ def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
             raise RuntimeError(
                 f"Quarantine table not found: {silver_fqtn}"
             )
+```
+
+---
+
+## Migration Guide: From Table-Specific to Universal Quarantine (New vs Old)
+
+### Overview
+
+If you have pipelines using the **old per-table quarantine approach**, this section explains how the new universal quarantine table works and how to transition.
+
+### Key Differences: Implementation Perspective
+
+#### Old Implementation: Per-Table Quarantine
+```python
+# OLD CODE (Deprecated)
+class MergeLoader(BaseLoader):
+    def build_and_register(self, reader, transformer):
+        # Created one quarantine table per source table
+        target_q_table = f"{catalog}.{schema}.{table}_quarantine"
+        
+        # Registered separate flow for each quarantine table
+        StreamingTableBuilder.register_cdc_flow(
+            target=target_q_table,  # Different for each table
+            source=f"{table}_view",
+            condition="error_details IS NOT NULL",
+        )
+```
+
+#### New Implementation: Universal Quarantine
+```python
+# NEW CODE (Recommended)
+class MergeLoader(BaseLoader):
+    def build_and_register(self, reader, transformer):
+        # Use ONE universal quarantine table for all sources
+        generic_quarantine_table = f"{catalog}.system.quarantine_records"
+        
+        # One merged flow that handles all tables
+        StreamingTableBuilder.quarantine_merge_flow(
+            generic_quarantine_table=generic_quarantine_table,
+            source=f"{table}_view",
+            config=self.config,
+            condition="error_details IS NOT NULL",
+        )
+```
+
+### Data Migration: How to Transition
+
+#### Step 1: Create Universal Quarantine Table (One-Time Setup)
+
+```sql
+-- Only created once per environment
+CREATE TABLE IF NOT EXISTS ctl_dev_silver.system.quarantine_records (
+  source_table STRING NOT NULL,
+  source_catalog STRING,
+  source_schema STRING,
+  record_data STRING NOT NULL,
+  error_details ARRAY<STRUCT<
+    error_code: STRING,
+    field: STRING,
+    error_message: STRING,
+    exception: STRING
+  >>,
+  recovery_status STRING,
+  reprocessing_id STRING,
+  last_modified_time TIMESTAMP,
+  pipeline_name STRING,
+  job_run_id STRING,
+  pipeline_id STRING,
+  environment STRING
+);
+```
+
+#### Step 2: Migrate Existing Quarantine Data (Optional)
+
+If you have existing data in old per-table quarantine tables and want to preserve it:
+
+```python
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import to_json, struct, col, lit, current_timestamp, expr
+
+spark = SparkSession.getActiveSession()
+
+# List of old quarantine tables to migrate
+MIGRATION_CONFIG = [
+    {
+        "old_table": "ctl_dev_silver.chimeradb.callers_quarantine",
+        "source_table": "callers",
+        "columns": ["id", "name", "email", "phone", "created_at"]
+    },
+    {
+        "old_table": "ctl_dev_silver.chimeradb.counselors_quarantine",
+        "source_table": "counselors",
+        "columns": ["id", "name", "department_id", "title"]
+    }
+]
+
+# Migrate from old per-table to new universal approach
+for config in MIGRATION_CONFIG:
+    # Read old quarantine table
+    old_df = spark.table(config["old_table"])
+    
+    # Quarantine-specific columns to preserve
+    q_cols = ["error_details", "recovery_status", "reprocessing_id", "last_modified_time"]
+    
+    # Record columns (drop quarantine-specific)
+    record_cols = [c for c in old_df.columns if c not in q_cols]
+    
+    # Serialize record data as JSON
+    record_struct = struct(*[col(c) for c in record_cols])
+    
+    new_df = old_df.withColumn(
+        "record_data", 
+        to_json(record_struct)
+    ).withColumn(
+        "source_table",
+        lit(config["source_table"])
+    ).withColumn(
+        "source_catalog",
+        lit("ctl_dev_silver")
+    ).withColumn(
+        "source_schema",
+        lit("chimeradb")
+    ).withColumn(
+        "pipeline_name",
+        lit(f"{config['source_table']}_silver_pipeline")
+    ).withColumn(
+        "environment",
+        lit("dev")
+    ).select(
+        "source_table",
+        "source_catalog",
+        "source_schema",
+        "record_data",
+        "error_details",
+        "recovery_status",
+        "reprocessing_id",
+        "last_modified_time",
+        "pipeline_name",
+        "environment"
+    )
+    
+    # Append to universal quarantine table
+    new_df.write.mode("append").insertInto(
+        "ctl_dev_silver.system.quarantine_records"
+    )
+    
+    print(f"Migrated {new_df.count()} records from {config['old_table']}")
+```
+
+#### Step 3: Update Pipeline Code
+
+Your pipeline code **automatically** uses the new approach if you're using current MergeLoader.
+
+**No manual code changes needed** - just deploy and the framework will use the universal quarantine table.
+
+### Compatibility: What Stays the Same
+
+✅ **Unchanged Behavior:**
+- `error_details` column structure and semantics
+- `recovery_status` values (failed, fixing, ready, reprocessing, success)
+- `reprocessing_id` tracking mechanism
+- Manual fix process (update record, set recovery_status to ready)
+- Replay flow mechanics
+- Three-scenario merge logic (insert new / update successful / update failed)
+
+### Compatibility: What Changes
+
+🔄 **Changed Elements:**
+
+| Aspect | Old | New | Impact |
+|--------|-----|-----|--------|
+| **Table Name** | `{schema}.{table}_quarantine` | `system.quarantine_records` | Use WHERE clause instead of table name |
+| **Record Columns** | Direct columns (id, name, ...) | JSON `record_data` | Extract with `json_extract()` or `from_json()` |
+| **Discovery** | Know table name | Query single table | Single source of truth |
+| **Column Count** | Many (source + quarantine cols) | Fixed (14 columns) | Simpler schema |
+| **Schema Changes** | Affects quarantine table | No effect | Source schema changes don't require quarantine updates |
+
+### Backward Compatibility: If You Still Have Old Tables
+
+Old per-table quarantine tables **continue to work**, but new failures go to the universal table.
+
+**Recommendation:** 
+1. Migrate old data using the script above
+2. Switch pipelines to use new approach
+3. Archive old quarantine tables for historical reference
+4. Schedule cleanup of old tables after verification period
+
+### Monitoring the Transition
+
+#### Verify New Quarantine Table is Receiving Data
+
+```sql
+-- Check if universal quarantine table has records
+SELECT 
+    source_table,
+    COUNT(*) as record_count,
+    MAX(last_modified_time) as latest_record
+FROM ctl_dev_silver.system.quarantine_records
+GROUP BY source_table
+ORDER BY latest_record DESC;
+```
+
+#### Identify Data Still in Old Tables
+
+```sql
+-- Find records still in old per-table quarantine tables
+SELECT 
+    'callers_quarantine' as source_table,
+    COUNT(*) as old_record_count
+FROM ctl_dev_silver.chimeradb.callers_quarantine
+UNION ALL
+SELECT 
+    'counselors_quarantine' as source_table,
+    COUNT(*) as old_record_count
+FROM ctl_dev_silver.chimeradb.counselors_quarantine;
+```
+
+#### Reconciliation Check
+
+```sql
+-- Verify migration completeness
+WITH old_data AS (
+    SELECT 'callers' as source_table, COUNT(*) as count FROM ctl_dev_silver.chimeradb.callers_quarantine
+    UNION ALL
+    SELECT 'counselors' as source_table, COUNT(*) as count FROM ctl_dev_silver.chimeradb.counselors_quarantine
+),
+new_data AS (
+    SELECT source_table, COUNT(*) as count 
+    FROM ctl_dev_silver.system.quarantine_records 
+    GROUP BY source_table
+)
+SELECT 
+    COALESCE(old_data.source_table, new_data.source_table) as source_table,
+    COALESCE(old_data.count, 0) as old_count,
+    COALESCE(new_data.count, 0) as new_count,
+    CASE 
+        WHEN old_data.count IS NULL THEN 'Migrated ✓'
+        WHEN old_data.count = new_data.count THEN 'Complete ✓'
+        ELSE 'Partial'
+    END as status
+FROM old_data FULL OUTER JOIN new_data USING (source_table);
 ```
 
 ---
