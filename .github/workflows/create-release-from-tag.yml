@@ -125,7 +125,7 @@ jobs:
 
       - name: Summary
         run: |
-          echo "### 🎉 Release Created Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "### Release Created Successfully" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- **Previous Version**: ${{ steps.version.outputs.previous_version }}" >> $GITHUB_STEP_SUMMARY
           echo "- **New Version**: ${{ steps.version.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
