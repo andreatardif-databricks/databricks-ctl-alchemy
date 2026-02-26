@@ -38,7 +38,7 @@ jobs:
 
       - name: Summary
         run: |
-          echo "### 🎉 Release Created Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "### Release Created Successfully" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- **Tag**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Release URL**: ${{ steps.create_release.outputs.html_url }}" >> $GITHUB_STEP_SUMMARY
