@@ -8,8 +8,8 @@ This document provides a comprehensive guide to understanding, troubleshooting, 
 
 ## Table of Contents
 
-1. [NEW ARCHITECTURE: Universal Quarantine Table](#Executive_Summary)
-2. [Architecture Overview](#architecture-overview)
+1. [NEW ARCHITECTURE: Universal Quarantine Table](#executive-summary)
+2. [Architecture Overview](#old-architecture-overview)
 2. [How Corrupted Data is Captured](#how-corrupted-data-is-captured)
 3. [Quarantine Table Structure](#quarantine-table-structure)
 4. [Data Replay and Recovery](#data-replay-and-recovery)
