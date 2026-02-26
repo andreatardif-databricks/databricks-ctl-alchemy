@@ -17,6 +17,20 @@ This document provides a comprehensive guide to understanding, troubleshooting, 
 6. [Troubleshooting Guide](#troubleshooting-guide)
 
 ---
+
+# Quarantine Recovery POC - Branch Documentation
+
+The Proof of Concept for the new centralized architecture is complete and fully validated. This implementation introduces a single-table quarantine model with dynamic JSON flattening and a "Gatekeeper" check to optimize performance when no records are pending.
+
+### Reference Branches
+
+* **New Architecture (Current Implementation):** [DATA-1724/POC_for_single_quarantine_tbl](https://github.com/CrisisTextLine/alchemy/tree/DATA-1724/POC_for_single_quarantine_tbl)
+    * *Features:* Centralized `quarantine_records` table, JSON `record_data` parsing, and empty-check logic.
+    
+* **Old Architecture (Previous Approach):** [POC_quaratine_reprocess_test](https://github.com/CrisisTextLine/alchemy/tree/POC_quaratine_reprocess_test)
+    * *Context:* Original table-specific recovery sinks used for baseline comparison.
+
+
 ---
 
 ## NEW ARCHITECTURE: Universal Quarantine Table (Current Approach)
