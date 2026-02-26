@@ -307,7 +307,6 @@ ORDER BY source_table, recovery_status;
 ## Data reprocessing 
 
 While the core merge logic remains unchanged from the original architecture, the data ingestion layer has been consolidated. Records are now retrieved from a centralized quarantine table, where the record_data JSON payload is parsed into its constituent columns. Implementation details can be cross-referenced in the Old Approach section.
----
 
 ## Old Architecture Overview
 
