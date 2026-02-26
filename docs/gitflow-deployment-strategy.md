@@ -63,7 +63,33 @@ Once code review is complete and dev testing is successful:
 
 ### Step 5: Cut Release for Staging from Dev
 
-Create a GitHub Release by pushing a tag from the dev branch to trigger staging deployment:
+**Method 1: Automated Version Management (Recommended)**
+
+Use GitHub Actions to automatically calculate and create the version:
+
+1. Go to GitHub → **Actions** → **Create Release** workflow
+2. Click **Run workflow**
+3. Select options:
+   - **VERSION_INCREMENT**: Choose `major`, `minor`, or `patch`
+   - **SOURCE_BRANCH**: `dev` (default)
+4. Click **Run workflow**
+
+**What happens automatically:**
+1. Workflow reads the latest tag (e.g., `v1.0.0`)
+2. Calculates next version based on your choice:
+   - `major`: `v1.0.0` → `v2.0.0` (breaking changes)
+   - `minor`: `v1.0.0` → `v1.1.0` (new features)
+   - `patch`: `v1.0.0` → `v1.0.1` (bug fixes)
+3. Creates and pushes the new tag
+4. Creates GitHub Release with changelog
+5. Triggers THREE deployment workflows:
+   - `ctl-stage-deploy.yml` → Deploys immediately to ctl-stage ✅
+   - `tai-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
+   - `ctl-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
+
+**Method 2: Manual Tag Push**
+
+If you prefer to create tags manually:
 
 ```bash
 # Make sure you're on the dev branch
@@ -75,20 +101,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-**What happens automatically:**
-1. **Tag Push** → Triggers `create-release-from-tag.yml` workflow
-2. **Release Created** → GitHub Release automatically created from the tag
-3. **Deployments Triggered** → The new release triggers THREE workflows:
-   - `ctl-stage-deploy.yml` → Deploys immediately to ctl-stage ✅
-   - `tai-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
-   - `ctl-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
-
-**Alternative (Manual Release Creation):**
-You can still manually create releases via GitHub UI if needed:
-1. Go to GitHub → **Releases** → **Draft a new release**
-2. Click **Choose a tag** → Enter `v1.0.0` or select existing tag
-3. **Target**: Select `dev` branch (important!)
-4. Click **Publish release**
+This will automatically create a GitHub Release and trigger deployments.
 
 ### Step 6: Test in Staging
 
@@ -249,7 +262,15 @@ Configure in GitHub Settings → Branches:
 ## FAQ
 
 **Q: How do I create a release now that it's automated?**
-Simply push a tag from the dev branch: `git tag v1.0.0 && git push origin v1.0.0`. The workflow will automatically create the GitHub Release which triggers staging and production deployments. You can still manually create releases via GitHub UI if needed.
+You have two options:
+1. **Recommended**: Use GitHub Actions → Create Release workflow → Run workflow → Choose version increment (major/minor/patch). The workflow automatically reads the last tag and calculates the next version.
+2. **Manual**: Push a tag from the dev branch: `git tag v1.0.0 && git push origin v1.0.0`. The workflow will automatically create the GitHub Release.
+
+**Q: How does the automatic version calculation work?**
+When you trigger the workflow manually, it:
+1. Finds the latest tag (e.g., `v1.0.0`)
+2. Increments based on your choice: major (`v2.0.0`), minor (`v1.1.0`), or patch (`v1.0.1`)
+3. Creates the tag and release automatically
 
 **Q: What happens if I push a tag with an invalid format?**
 The workflow only triggers on tags matching the `v*` pattern (e.g., `v1.0.0`). Tags without the `v` prefix or non-version tags won't trigger the workflow.

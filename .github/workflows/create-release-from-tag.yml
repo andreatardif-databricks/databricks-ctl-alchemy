@@ -1,23 +1,153 @@
-name: Create Release from Tag
+name: Create Release
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Create Release - {0}', inputs.VERSION_INCREMENT) || format('Release from Tag - {0}', github.ref_name) }}
 
 on:
   push:
     # Sequence of patterns matched against refs/tags
     tags:
       - 'v*' # Push events to matching v*, i.e. v1.0.0, v20.15.10
+  workflow_dispatch:
+    inputs:
+      VERSION_INCREMENT:
+        type: choice
+        default: minor
+        required: true
+        description: Version increment level (major, minor, or patch)
+        options:
+          - major
+          - minor
+          - patch
+      SOURCE_BRANCH:
+        type: string
+        default: dev
+        required: true
+        description: Source branch to create release from
 
 jobs:
-  create-release:
-    name: Create Release
+  create-version-and-release:
+    name: Create Version and Release (Manual)
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
     permissions:
-      contents: write  # Required to create releases
+      contents: write
     
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # Fetch all history for release notes generation
+          ref: ${{ inputs.SOURCE_BRANCH }}
+          fetch-depth: 0
+
+      - name: Get latest tag and calculate next version
+        id: version
+        run: |
+          # Get the latest tag matching v*.*.*
+          LATEST_TAG=$(git tag -l "v*.*.*" --sort=-v:refname | head -n 1)
+          
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No existing tags found, starting with v1.0.0"
+            LATEST_TAG="v0.0.0"
+          fi
+          
+          echo "Latest tag: $LATEST_TAG"
+          
+          # Remove 'v' prefix and split version
+          VERSION=${LATEST_TAG#v}
+          IFS='.' read -r -a VERSION_PARTS <<< "$VERSION"
+          MAJOR="${VERSION_PARTS[0]}"
+          MINOR="${VERSION_PARTS[1]}"
+          PATCH="${VERSION_PARTS[2]}"
+          
+          # Increment based on input
+          case "${{ inputs.VERSION_INCREMENT }}" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+          esac
+          
+          NEW_VERSION="v${MAJOR}.${MINOR}.${PATCH}"
+          echo "New version: $NEW_VERSION"
+          
+          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "previous_version=$LATEST_TAG" >> $GITHUB_OUTPUT
+
+      - name: Create and push tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          git tag -a ${{ steps.version.outputs.new_version }} -m "Release ${{ steps.version.outputs.new_version }}"
+          git push origin ${{ steps.version.outputs.new_version }}
+
+      - name: Generate release notes
+        id: release_notes
+        run: |
+          echo "## What's Changed" > release_notes.md
+          echo "" >> release_notes.md
+          echo "**Version:** ${{ steps.version.outputs.new_version }}" >> release_notes.md
+          echo "**Previous Version:** ${{ steps.version.outputs.previous_version }}" >> release_notes.md
+          echo "**Source Branch:** ${{ inputs.SOURCE_BRANCH }}" >> release_notes.md
+          echo "**Increment Type:** ${{ inputs.VERSION_INCREMENT }}" >> release_notes.md
+          echo "" >> release_notes.md
+          echo "### Commits Since Last Release" >> release_notes.md
+          echo "" >> release_notes.md
+          
+          # Get commits between tags
+          if [ "${{ steps.version.outputs.previous_version }}" != "v0.0.0" ]; then
+            git log ${{ steps.version.outputs.previous_version }}..HEAD --pretty=format:"- %s (%h)" >> release_notes.md
+          else
+            git log --pretty=format:"- %s (%h)" >> release_notes.md
+          fi
+          
+          cat release_notes.md
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: comnoco/create-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.version.outputs.new_version }}
+          release_name: Release ${{ steps.version.outputs.new_version }}
+          body_path: release_notes.md
+          draft: false
+          prerelease: false
+
+      - name: Summary
+        run: |
+          echo "### 🎉 Release Created Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Previous Version**: ${{ steps.version.outputs.previous_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **New Version**: ${{ steps.version.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Increment Type**: ${{ inputs.VERSION_INCREMENT }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Source Branch**: ${{ inputs.SOURCE_BRANCH }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Release URL**: ${{ steps.create_release.outputs.html_url }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "This release will trigger stage and production deployment workflows." >> $GITHUB_STEP_SUMMARY
+
+  create-release-from-tag:
+    name: Create Release from Tag (Auto)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Create Release
         id: create_release
@@ -38,7 +168,7 @@ jobs:
 
       - name: Summary
         run: |
-          echo "### Release Created Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "### 🎉 Release Created Successfully" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- **Tag**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Release URL**: ${{ steps.create_release.outputs.html_url }}" >> $GITHUB_STEP_SUMMARY
