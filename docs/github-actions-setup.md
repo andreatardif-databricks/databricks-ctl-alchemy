@@ -8,6 +8,7 @@ We use a **reusable workflow** approach to minimize code duplication. All deploy
 
 | Workflow | File | Trigger | Target Environment |
 |----------|------|---------|-------------------|
+| **Create Release from Tag** | `create-release-from-tag.yml` | Push to `v*` tags | N/A (creates GitHub Release) |
 | Deploy to Dev | `ctl-dev-deploy.yml` | Push to `dev` or PR to `dev` | ctl-dev |
 | Deploy to External Contractors | `ctl-external-contractors-deploy.yml` | Push to `dev` or PR to `dev` | ctl-external-contractors |
 | Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release published (from `dev`) | ctl-stage |
@@ -181,18 +182,29 @@ Expected: Both workflows run and deploy to `ctl-dev` and `ctl-external-contracto
 
 ### Test Staging Deployment
 ```bash
-# After merging the PR to main
-# From GitHub UI:
+# After merging the PR to dev
+# Make sure you're on the dev branch
+git checkout dev
+git pull origin dev
+
+# Create and push a tag (this automatically creates a GitHub Release)
+git tag v0.1.0
+git push origin v0.1.0
+
+# Alternative: Manually create release from GitHub UI:
 # 1. Go to Releases → Draft a new release
 # 2. Tag: v0.1.0
-# 3. Target: main
+# 3. Target: dev
 # 4. Title: Test Release v0.1.0
 # 5. Publish release
 ```
 
-Watch the workflow in: **Actions** tab → **Deploy to Staging** (once created)
+Watch the workflows in: **Actions** tab → **Create Release from Tag** and **Deploy to Staging**
 
-Expected: Deploys to `ctl-stage` workspace.
+Expected: 
+1. Tag push triggers release creation workflow
+2. GitHub Release is automatically created
+3. Release triggers stage deployment to `ctl-stage` workspace
 
 ### Test Production Deployment
 ```bash
@@ -219,13 +231,13 @@ Expected:
 │ 1. Clone repo                                                    │
 │ 2. Create feature branch from main                              │
 │ 3. Make changes and push                                         │
-│ 4. Create PR to main                                            │
+│ 4. Create PR to dev                                             │
 └────────────────────────┬────────────────────────────────────────┘
                          ↓
            ┌─────────────────────────────────────────┐
            │ PR opened/updated triggers workflows    │
-           │ - databricks-deploy-dev.yml             │
-           │ - databricks-deploy-external-...yml     │
+           │ - ctl-dev-deploy.yml                    │
+           │ - ctl-external-contractors-deploy.yml   │
            └─────────────┬───────────────────────────┘
                          ↓
            ┌──────────────────────────────────────┐
@@ -234,12 +246,24 @@ Expected:
            └─────────────┬────────────────────────┘
                          ↓
            ┌─────────────────────────────┐
-           │ Code Review → Merge to main │
+           │ Code Review → Merge to dev  │
            └─────────────┬───────────────┘
                          ↓
            ┌─────────────────────────────────────────┐
-           │ Create GitHub Release v1.0.0 from main │
-           │ Triggers: staging deployment workflow   │
+           │ Push tag v1.0.0 from dev                │
+           │ git tag v1.0.0 && git push origin v1.0.0│
+           └─────────────┬───────────────────────────┘
+                         ↓
+           ┌─────────────────────────────────────────┐
+           │ Auto-create GitHub Release v1.0.0       │
+           │ (create-release-from-tag.yml)           │
+           └─────────────┬───────────────────────────┘
+                         ↓
+           ┌─────────────────────────────────────────┐
+           │ Release published triggers deployments  │
+           │ - ctl-stage-deploy.yml                  │
+           │ - tai-prod-deploy.yml (paused)          │
+           │ - ctl-prod-deploy.yml (paused)          │
            └─────────────┬───────────────────────────┘
                          ↓
            ┌─────────────────────────────┐
@@ -251,11 +275,6 @@ Expected:
            │ - Run tests                 │
            │ - Check data quality        │
            └─────────────┬───────────────┘
-                         ↓
-           ┌──────────────────────────────────────────┐
-           │ Manual trigger: production deployment    │
-           │ Input: version v1.0.0 (same as staging)  │
-           └─────────────┬────────────────────────────┘
                          ↓
            ┌──────────────────────────────────────────┐
            │ ⏸️  PAUSED - Waiting for approval        │
