@@ -1,8 +1,28 @@
-This README outlines the Stage 1 architecture for the Alchemer data ingestion pipeline. It details how data is extracted from the Alchemer API, landed in Databricks Volumes (S3), and subsequently processed into Delta tables.
 
 ---
 
-# Alchemer Data Ingestion: Stage 1 Pipeline
+This README outlines the Stage 1 and Stage 2 architecture for the Alchemer data ingestion pipeline. It details how data is extracted from the Alchemer API, landed in Databricks Volumes (S3), and subsequently processed into Delta tables.
+
+---
+
+## Table of Contents
+
+1. [Alchemer Data Ingestion](#alchemer-data-ingestion)
+  - [Overview](#overview)
+  - [High-Level Architecture](#high-level-architecture)
+2. [Technical Approach](#technical-approach)
+  - [Ingestion to Volumes (S3)](#1-ingestion-to-volumes-s3)
+  - [S3 to Delta Approach](#2-s3-to-delta-approach-the-json-reader)
+3. [Redpanda Data Movement Approach](#redpanda-data-movement-approach)
+4. [Summary of Current Workflow](#summary-of-current-workflow)
+5. [Troubleshooting Guide](#troubleshooting-guide)
+6. [Alchemer Stage 1: Pipeline Logic](#alchemer-stage-1-pipeline-logic)
+7. [Alchemer Stage 2: Bronze Ingestion Logic](#alchemer-stage-2-bronze-ingestion-logic)
+8. [Next Steps](#next-steps)
+
+---
+
+# Alchemer Data Ingestion
 
 ## Overview
 
@@ -12,10 +32,10 @@ This pipeline performs an incremental, high-performance extraction of survey dat
 
 The data flow follows a multi-step approach:
 
-1. **Extraction:** Python scripts in Databricks use `ThreadPoolExecutor` to call Alchemer API endpoints in parallel.
+1. **Extraction:** Python scripts in Databricks use `ThreadPoolExecutor` to call Alchemer API endpoints in parallel. ([Stage 1 Notebook Code](https://dbc-54cc3f2b-a776.cloud.databricks.com/editor/notebooks/2667262265459122?o=3962263658962859))
 2. **Landing (Raw):** Data is written as JSON files to **Unity Catalog Volumes**    
 3. **Snapshot (Backup):** Specific `run_id` folders are snapshotted to a Silver Volume for historical recovery.
-4. **Delta Loading:** A JSON reader (Auto Loader) consumes the Volume files to populate **Bronze/Silver Delta tables**.
+4. **Delta Loading:** A JSON reader (Auto Loader) consumes the Volume files to populate **Bronze/Silver Delta tables**. ([Stage 2 JSON Reader PR](https://github.com/CrisisTextLine/alchemy/pull/99))
 
 ---
 
@@ -25,10 +45,7 @@ The data flow follows a multi-step approach:
 
 The current script implements a "Dump to Volume" strategy. Instead of writing directly to a database, we land the raw API response as JSON files.
 
-* **Parallel Extraction:** We split ~160+ surveys into batches (e.g., 15 surveys per batch). Each batch is processed using `MAX_WORKERS` threads to minimize total runtime.
-* **Dual-Write Strategy:** To save API calls, when we fetch a `Response`, we simultaneously extract its `Response Details` (answers). Both are saved to their respective folders in one pass.
-* **Watermarking:** To prevent duplicate data, the script queries the existing Delta table to find the `max(date_submitted)`. It only requests records newer than this timestamp from the API.
-* **Micro-Batching & Memory Management:** For high-volume surveys (300k+ detail rows), the script breaks the Python list into 50,000-row "chunks" before calling `spark.createDataFrame`. This avoids Serverless memory limits and "Result Size Exceeded" errors.
+* **API Endpoints:** The pipeline reads from the Alchemer Survey API to populate the following four JSON file types: `survey`, `question`, `response`, and `response_detail`.
 
 ### 2. S3 to Delta Approach (The "JSON Reader")
 
@@ -36,7 +53,7 @@ Once data is safely in the Volume, we move it to Delta tables using the followin
 
 * **Auto Loader (cloudFiles):** We use Spark's `cloudFiles` format to incrementally detect new JSON files in the Volume.
 * **CDC Flow:** A "Change Data Capture" logic is applied. If a survey response is updated in Alchemer, the pipeline captures the change and updates the corresponding row in the Silver Delta table.
-* **PR Raised:** A Pull Request has been raised for the `json_reader` module which automates this secondary stage.
+* **PR Raised:** A Pull Request has been raised for the `json_reader` module which automates this secondary stage. ([Stage 2 Code PR](https://github.com/CrisisTextLine/alchemy/pull/99))
 
 ---
 
@@ -55,24 +72,22 @@ As part of our modern data architecture, we are evaluating **Redpanda** (a Kafka
 | --- | --- | --- | --- |
 | **Stage 1** | Databricks Notebook (Python) | UC Volume (S3) | Incremental dump of raw JSON by `run_id`. |
 | **Stage 2** | Databricks Pipeline (SQL/DLT) | Bronze/Silver Delta | JSON Reader parses Volume files into structured tables. |
-| **Cleanup** | Python `dbutils.fs` | Volume | Removes old `run_id` folders after snapshotting. |
 
 ---
 
-### Maintenance Notes
+### Troubleshooting Guide
 
 * **Legacy Filtering:** Surveys with IDs < 4,500,000 are skipped as they are archival and slow down the API.
 * **Timeouts:** A hard 60s timeout per batch is implemented to prevent "Zombie Threads" from hanging the entire job. 
 
-### Key Performance & Stability Improvements
-
-The Stage 1 pipeline was re-engineered to move away from basic loops to a production-grade ETL process. Key improvements include:
+### Alchemer Stage 1: Pipeline Logic
+The Stage 1 pipeline utilizes a Databricks notebook to ingest data from the Alchemer API into the Volume (Raw) layer. The logic is optimized for API efficiency and incremental loading.
 
 #### 1. Combined API Payload 
 
-* **Old Way:** Two separate API calls—one for Response headers and one for Response Details (answers). This doubled the network latency and API credit consumption.
-* **New Way:** Utilizing the `survey_data` object within the `/surveyresponse` endpoint. We now perform a **single call** to fetch the header and then use a Python "Dual-Extraction" logic to split the data into two separate internal accumulators.
-* **Impact:** 50% reduction in API calls and significantly faster execution for high-volume surveys.
+* Two separate API calls—one for Response headers and one for Response Details (answers). This doubled the network latency and API credit consumption.
+* Utilizing the `survey_data` object within the `/surveyresponse` endpoint. We now perform a **single call** to fetch the header and then use a Python "Dual-Extraction" logic to split the data into two separate internal accumulators.
+* 50% reduction in API calls and significantly faster execution for high-volume surveys.
 
 #### 2. Watermarking
 We use a Dynamic Watermarking strategy for the initial load from the API to Bronze tables(Volume). - Lower Bound (last_datesubmitted):
@@ -94,14 +109,29 @@ Lower Filter: filter[operator][1] is set to > using the last_datesubmitted value
 * **Impact:** The API only returns "Delta" data (new responses since the last run), drastically reducing the volume of data moved across the network daily.
 note: Watermarking only for response and response_detail tables 
 
-#### 3. Intelligent Legacy Filtering
+#### 3. Execution & Scalability
+The notebook is designed to handle high volumes of surveys across various entities (survey, question, response, response_detail).
 
-* **Optimization:** Surveys are filtered by ID threshold (e.g., `ID > 4500000`).
-* **Impact:** Prevents the system from wasting resources on archived/legacy surveys that no longer receive responses but are slow to query on the Alchemer backend.
+Entity Mapping: A centralized ENTITY_MAP defines the folder structure, API endpoints, and required schema columns for each target.
+
+Parallel Processing: * Batching: Surveys are divided into batches (default size: 15).
+
+Multi-threading: Uses ThreadPoolExecutor with a MAX_WORKERS setting to fetch data for multiple surveys concurrently within each batch.
+
+Hard Timeout: A 60-second safety timeout is implemented per batch to prevent the job from hanging on stalled API responses.
+
+Resource Management: Explicit garbage collection (gc.collect()) and time.sleep(1) are used between batches to maintain driver stability during high-volume writes.
+
+#### 4. Data Writing
+Format: Data is written to the Volume layer in JSON format.
+
+Partitioning: Data is organized by entity/timestamp_folder/.
+
+Optimization: The script uses .coalesce(1) before writing to avoid the creation of thousands of small files, which improves downstream read performance in the Bronze layer.
 
 ---
 
-### Folder Structure within Volumes
+#### Folder Structure within Volumes
 
 The data is landed in a hierarchical structure to support the **JSON Reader (Auto Loader)**:
 
@@ -117,6 +147,36 @@ alchemer/
        └── YYYYMMDD_HHMMSS/  <-- Question Definitions
 
 ```
+### Alchemer Stage 2: Bronze Ingestion Logic
+The Stage 2 pipeline handles the movement of raw JSON data from the Volume (Landing) layer to managed Delta Lake tables in the Bronze and Silver layer. This stage utilizes Databricks Auto Loader and a Merge-based loading pattern.
+
+#### 1. Data Ingestion (JSON Auto Loader)
+The pipeline uses the Spark cloudFiles source to incrementally process new JSON files arriving in the Volume layer.
+
+Schema Inference: Auto Loader automatically detects the schema of the JSON files. It is configured to handle schema evolution, ensuring that if Alchemer adds new fields to the API payload, the pipeline does not break.
+
+Checkpointing: Individual checkpoints are maintained for each entity (Survey, Question, Response, Response Detail). This ensures that the pipeline only processes files that have arrived since the last successful run, providing Exactly-Once semantics.
+
+#### 2. The Merge Loader (Idempotency)
+To prevent duplicate records (which can occur due to API retries or overlapping job runs), the pipeline uses a MERGE INTO (Upsert) strategy instead of a simple append.
+
+Deduplication Key: * For response: Merged on survey_id and response_id.
+
+For response_detail: Merged on survey_id, response_id, and question_id.
+
+Logic:
+
+WHEN MATCHED: Updates existing records if the source data has changed (e.g., a "Partial" response status changing to "Complete").
+
+WHEN NOT MATCHED: Inserts new records into the Delta table.
+
+#### 3. Silver Refinement (PII Redaction)
+While Bronze stores every answer (response_detail table) exactly as received, the Silver layer applies a transformers_extend pipeline to ensure compliance with data privacy standards before the data is exposed to analysts. The pipeline implements a Dynamic Redaction rule on the value column (which contains the actual survey answers) for response_detail table. This prevents sensitive free-text information from leaking into downstream reports.
+
+Redaction is triggered only for question types that are high-risk for containing PII:
+- TEXTBOX & ESSAY: These are open-ended fields where users often type names, addresses, or emails.
+- _OTHER$ (Regex): This targets "Other" fill-in-the-blank options (e.g., RADIO_OTHER, CHECKBOX_OTHER), which are also open-text in nature.
+The Transformation: * If the condition is met, the original answer is replaced with the string [redacted].
 
 ---
 
@@ -124,3 +184,4 @@ alchemer/
 
 * **S3 to Delta:** The PR for the `json_reader` is active. This will use `cloudFiles` to move this data into the Bronze layer.
 * **Redpanda Integration:** Exploring the use of Redpanda as a buffer for high-frequency survey webhooks to move toward a real-time "Streaming" architecture.
+
