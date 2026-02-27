@@ -1,14 +1,14 @@
 # Salesforce Unity Catalog connection — setup & notes
 
 ## Summary ✅
-- The repository does **not** currently contain working automation to create the Salesforce Unity Catalog connection — it was created manually in the workspace. The steps to automate creation (Databricks API / CI) are described in this README and should be implemented when a valid OAuth refresh token is available.
+- The Salesforce pipeline is built using two bundled YAML configurations: one for Salesforce‑to‑Bronze ingestion (leveraging a Unity Catalog connection of type `SALESFORCE`) and a second for Bronze‑to‑Silver transformation and load.  These configs drive DLT pipelines defined in `pipelines/salesforce/pipelines.yml` and `pipelines/salesforce/tables.conf`, and the framework evaluates them at runtime to perform ingestion and schema promotion.
+- The repository does **not** currently contain working automation to create the Salesforce Unity Catalog connection; the connection itself was created manually in the workspace.  Steps to automate creation (Databricks API / CI) are described later in this README and should be implemented when a valid OAuth refresh token is available.
 - While automation is the desired state, the pipeline today references the manually-created connection so Bronze tables can be ingested from Salesforce.
 
 ---
 
-## Pipeline configuration overview 🧩
-The end‑to‑end Salesforce workflow is split across **two YAML configurations**
-within the bundle:
+## Pipeline configuration 🛠
+The end‑to‑end Salesforce workflow is built using two bundled YAML configurations:
 
 1. **Salesforce‑to‑Bronze ingestion** – defined in the first YAML file, this
    section uses Databricks *Lakeflow Connect* (Unity Catalog connection type
@@ -27,7 +27,6 @@ framework at runtime.
 
 ---
 
-### Pipeline configuration details 🛠
 The Salesforce pipeline is driven by two YAML files pulled from the bundle, as
 outlined above:
 
