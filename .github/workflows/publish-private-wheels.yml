@@ -39,6 +39,11 @@ on:
       project_packages_group:
         required: true
         type: string
+
+      private_schemas:
+        description: 'Comma-separated list of schemas (e.g., "chimeradb,alchemy")'
+        required: false
+        type: string
     secrets:
       AWS_ROLE_ARN:
         required: false
