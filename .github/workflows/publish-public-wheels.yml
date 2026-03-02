@@ -60,6 +60,11 @@ on:
         required: false
         type: string
         default: '9.0.21'
+      private_schemas:
+        description: 'Comma-separated list of schemas (e.g., "chimeradb,alchemy")'
+        required: false
+        type: string
+        # if not provided we will read from env.PRIVATE_SCHEMAS
     secrets:
       AWS_ROLE_ARN:
         required: false
@@ -127,15 +132,21 @@ jobs:
           echo "Downloaded artifacts:" && ls -la dist
           
           # Upload to UC Volume
-          TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
-          
-          # Upload all wheels
-          for wheel in dist/*.whl; do
-            echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
-            databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
-          done
+          # prefer explicit input, otherwise fall back to environment variable
+          SCHEMAS="${{ inputs.private_schemas || env.PRIVATE_SCHEMAS }}"
+          SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
+
+          for SCHEMA in $SCHEMAS_STR; do
+            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${SCHEMA}/external_libraries"
+          # TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
+            echo "Ensuring target directory exists: $TARGET_DIR"
+            databricks fs mkdirs "$TARGET_DIR" || true
+            
+            # Upload all wheels
+            for wheel in dist/*.whl; do
+              echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
+              databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
+            done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY

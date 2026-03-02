@@ -10,6 +10,9 @@ on:
         required: false
         type: string
 
+env:
+  PRIVATE_SCHEMAS: "chimeradb,alchemy,salesforce"
+
 jobs:
   publish-public-wheels:
     name: Publish Public Wheels

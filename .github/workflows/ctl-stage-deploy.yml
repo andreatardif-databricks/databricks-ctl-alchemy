@@ -5,6 +5,9 @@ on:
     types: [published]          # Trigger when a GitHub Release is published from dev
   workflow_dispatch:             # Allow manual deployment
 
+env:
+  PRIVATE_SCHEMAS: "chimeradb,alchemy,salesforce"
+
 jobs:
   publish-public-wheels:
     name: Publish Public Wheels

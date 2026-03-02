@@ -6,6 +6,9 @@ on:
       - dev                      # Auto-deploy to ctl-dev when code is pushed to dev
   workflow_dispatch:             # Allow manual deployment
 
+env:
+  PRIVATE_SCHEMAS: "chimeradb,alchemy,salesforce"   # keep schemas in one place
+
 jobs:
   publish-public-wheels:
     name: Publish Public Wheels
