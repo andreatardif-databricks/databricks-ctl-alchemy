@@ -8,7 +8,7 @@ on:
   workflow_dispatch:              # Allow manual deployment
   
 env:
-  PRIVATE_SCHEMAS: "chimeradb,alchemy,salesforce"
+  PRIVATE_SCHEMAS: "chimeradb,alchemer,salesforce"
 
 jobs:
   publish-public-wheels:
@@ -19,6 +19,7 @@ jobs:
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
       project_packages_group: external_contractors_v4c
+      private_schemas: "chimeradb,alchemer,salesforce"
     secrets: inherit
 
   publish-private-wheel:
@@ -29,6 +30,7 @@ jobs:
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-external-contractors
       project_packages_group: external_contractors_v4c
+      private_schemas: "chimeradb,alchemer,salesforce"
     secrets: inherit
 
   test:
