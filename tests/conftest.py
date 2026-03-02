@@ -46,6 +46,10 @@ def allow_stderr_output(config: pytest.Config):
 
 def pytest_configure(config: pytest.Config):
     """Configure pytest session."""
+    # Skip Databricks initialization if unit tests are already configured
+    if hasattr(config, '_unit_tests_configured'):
+        return
+        
     print("pytest_configure...")
     with allow_stderr_output(config):
         enable_fallback_compute()
