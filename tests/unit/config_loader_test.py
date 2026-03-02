@@ -1,44 +1,97 @@
 """
-Unit tests for ConfigLoader
+Unit tests for ConfigLoader.
 """
 
-import sys
-from pathlib import Path
-from unittest.mock import Mock
-
-# Add src directory to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
-
-# Mock Databricks-specific imports before importing
-sys.modules["pyspark.pipelines"] = Mock()
-sys.modules["databricks.sdk.core"] = Mock()
-
-from pipeline_framework.config.config_loader import ConfigLoader
+import pytest
+import tempfile
+import yaml
+from hermes.pipeline_framework.config.config_loader import ConfigLoader
 
 
 class TestConfigLoader:
-    """Test ConfigLoader class"""
-
-    def test_apply_environment_substitution_single_var(self):
-        """Test substituting a single environment variable"""
+    """Test suite for ConfigLoader class."""
+    
+    def test_load_yaml_raises_file_not_found_when_path_missing(self):
+        """Type: Negative - Verify FileNotFoundError for missing file."""
         loader = ConfigLoader()
-        content = "catalog: ctl_${env}_bronze"
-        result = loader.apply_environment_substitution(content, {"env": "dev"})
-        assert result == "catalog: ctl_dev_bronze"
-
-    def test_apply_environment_substitution_multiple_vars(self):
-        """Test substituting multiple environment variables"""
+        
+        with pytest.raises(FileNotFoundError):
+            loader.load_yaml("/tmp/does_not_exist_at_all_xyz.yml")
+    
+    def test_load_yaml_raises_yaml_error_on_malformed_content(self):
+        """Type: Negative - Verify YAMLError for malformed YAML."""
         loader = ConfigLoader()
-        content = "path: s3://${bucket}/${env}/data"
-        result = loader.apply_environment_substitution(
-            content, {"bucket": "my-bucket", "env": "prod"}
-        )
-        assert result == "path: s3://my-bucket/prod/data"
-
-    def test_apply_environment_substitution_multiple_occurrences(self):
-        """Test substituting same variable multiple times"""
+        content = "key: [unclosed bracket\n  nested: value"
+        
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
+            f.write(content)
+            path = f.name
+        
+        with pytest.raises(yaml.YAMLError):
+            loader.load_yaml(path)
+    
+    def test_apply_environment_substitution_multiple_variables_in_one_string(self):
+        """Type: Unit - Verify multiple ${var} substitutions in one string."""
         loader = ConfigLoader()
-        content = "catalog: ctl_${env}_bronze\nschema: ${env}_schema"
-        result = loader.apply_environment_substitution(content, {"env": "stg"})
-        assert "ctl_stg_bronze" in result
-        assert "stg_schema" in result
+        content = "catalog: ${catalog}_${env}_bronze"
+        subs = {"catalog": "ctl", "env": "prod"}
+        
+        result = loader.apply_environment_substitution(content, subs)
+        
+        assert result == "catalog: ctl_prod_bronze"
+    
+    def test_apply_environment_substitution_variable_appears_multiple_times(self):
+        """Type: Unit - Verify same variable substituted multiple times."""
+        loader = ConfigLoader()
+        content = "a: ${env}, b: ${env}, c: ${env}"
+        subs = {"env": "dev"}
+        
+        result = loader.apply_environment_substitution(content, subs)
+        
+        assert result == "a: dev, b: dev, c: dev"
+    
+    def test_apply_environment_substitution_no_matching_variables_returns_unchanged(self):
+        """Type: Unit/Edge - Verify unmatched placeholders left as-is."""
+        loader = ConfigLoader()
+        content = "catalog: ${other_var}"
+        subs = {"env": "dev"}
+        
+        result = loader.apply_environment_substitution(content, subs)
+        
+        assert result == "catalog: ${other_var}"
+    
+    def test_load_and_substitute_with_empty_substitutions_dict(self):
+        """Type: Edge - Verify empty substitutions dict doesn't cause errors."""
+        loader = ConfigLoader()
+        
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
+            f.write("key: value\n")
+            path = f.name
+        
+        result = loader.load_and_substitute(path, {})
+        
+        assert result == {"key": "value"}
+    
+    def test_load_and_substitute_variable_in_yaml_not_in_substitutions_left_as_is(self):
+        """Type: Edge - Verify unmatched placeholders survive YAML parsing."""
+        loader = ConfigLoader()
+        
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
+            f.write("catalog: ${env}_bronze\n")
+            path = f.name
+        
+        result = loader.load_and_substitute(path, {})
+        
+        assert result["catalog"] == "${env}_bronze"
+    
+    def test_load_yaml_valid_file_returns_dict(self):
+        """Type: Unit - Verify successful YAML loading."""
+        loader = ConfigLoader()
+        
+        with tempfile.NamedTemporaryFile("w", suffix=".yml", delete=False) as f:
+            f.write("key: value\nnested:\n  inner: 123\n")
+            path = f.name
+        
+        result = loader.load_yaml(path)
+        
+        assert result == {"key": "value", "nested": {"inner": 123}}

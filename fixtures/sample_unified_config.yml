@@ -1,0 +1,47 @@
+# Sample unified config for testing
+# This follows the format expected by PipelineConfig.from_unified_yaml()
+
+catalog: ${catalog}
+schema: ${schema}
+
+layers:
+  bronze:
+    layer_defaults:
+      reader: json
+      source_prefix: s3://ctl-data-lake/raw
+      except_column_list: []
+      transformers: []
+      
+    tables:
+      - name: users
+        original_table_name: users
+        identity: ["id"]
+        transformers:
+          - trim_phone
+        except_column_list: ["internal_field"]
+        
+      - name: transactions
+        original_table_name: transactions
+        identity: ["transaction_id"]
+        primary_keys: ["transaction_id", "user_id"]
+        sequence_by: ["timestamp"]
+
+  silver:
+    layer_defaults:
+      reader: streaming_table
+      identity: ["id"]
+      transformers:
+        - standardize_schema
+      
+    tables:
+      - name: users
+        original_table_name: users
+        transformers:
+          - batch_privateai_scrubber
+        privateai:
+          entity_detection:
+            accuracy: medium
+            
+      - name: transactions
+        original_table_name: transactions
+        identity: ["transaction_id"]

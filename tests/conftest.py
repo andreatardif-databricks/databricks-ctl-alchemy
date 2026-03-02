@@ -2,11 +2,8 @@
 
 import os
 
-from databricks.connect import DatabricksEnv, DatabricksSession
-
 try:
     import pytest
-    from databricks.connect import DatabricksEnv, DatabricksSession
     from pyspark.sql import SparkSession
 except ImportError as err:
     raise ImportError(
@@ -70,6 +67,13 @@ project_packages = [
 ]
 
 
+def pytest_configure(config: pytest.Config):
+    """Configure pytest session."""
+    # Skip Databricks initialization if unit tests are already configured
+    if hasattr(config, '_unit_tests_configured'):
+        return
+
+
 @pytest.fixture(scope="session")
 def spark() -> SparkSession:
     """Creates a remote Spark session using Databricks Connect.
@@ -85,6 +89,8 @@ def spark() -> SparkSession:
     - DATABRICKS_TOKEN: Databricks access token
     - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless
     """
+    from databricks.connect import DatabricksEnv, DatabricksSession
+    
     profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
     host = os.getenv("DATABRICKS_HOST")
     token = os.getenv("DATABRICKS_TOKEN")

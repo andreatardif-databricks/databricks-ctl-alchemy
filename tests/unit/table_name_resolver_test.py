@@ -1,73 +1,97 @@
 """
-Unit tests for TableNameResolver
+Unit tests for TableNameResolver.
 """
 
-import sys
-from pathlib import Path
-from unittest.mock import Mock
-
 import pytest
-
-# Add src directory to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
-
-# Mock Databricks-specific imports before importing
-sys.modules["pyspark.pipelines"] = Mock()
-sys.modules["databricks.sdk.core"] = Mock()
-
-from pipeline_framework.config.table_name_resolver import TableNameResolver
+from hermes.pipeline_framework.config.table_name_resolver import TableNameResolver
 
 
 class TestTableNameResolver:
-    """Test TableNameResolver class"""
-
-    def test_extract_firstname_simple_email(self):
-        """Test firstname extraction from simple email"""
+    """Test suite for TableNameResolver class."""
+    
+    def test_extract_firstname_email_with_hyphen_in_local_part(self):
+        """Type: Edge - Verify hyphen is NOT a separator."""
         resolver = TableNameResolver()
-        assert resolver.extract_firstname("john@example.com") == "john"
-
-    def test_extract_firstname_with_dots(self):
-        """Test firstname extraction from email with dots"""
+        
+        result = resolver.extract_firstname("john-doe@example.com")
+        
+        assert result == "john-doe"
+    
+    def test_extract_firstname_email_with_numbers(self):
+        """Type: Edge - Verify numbers are preserved."""
         resolver = TableNameResolver()
-        assert resolver.extract_firstname("john.doe@example.com") == "john"
-
-    def test_extract_firstname_no_email_domain(self):
-        """Test firstname extraction from identifier without @ symbol"""
+        
+        result = resolver.extract_firstname("john123@example.com")
+        
+        assert result == "john123"
+    
+    def test_extract_firstname_non_email_with_dots(self):
+        """Type: Unit - Verify dots are separators."""
         resolver = TableNameResolver()
-        assert resolver.extract_firstname("john.doe") == "john"
-        assert resolver.extract_firstname("john_doe") == "john"
-
-    def test_extract_firstname_single_name(self):
-        """Test firstname extraction from single name"""
+        
+        result = resolver.extract_firstname("john.doe")
+        
+        assert result == "john"
+    
+    def test_extract_firstname_non_email_with_underscores(self):
+        """Type: Unit - Verify underscores are separators."""
         resolver = TableNameResolver()
-        assert resolver.extract_firstname("john") == "john"
-
-    def test_extract_firstname_empty_raises(self):
-        """Test that empty identifier raises ValueError"""
+        
+        result = resolver.extract_firstname("john_doe")
+        
+        assert result == "john"
+    
+    def test_extract_firstname_single_word_identifier(self):
+        """Type: Unit - Verify single word returned as-is."""
         resolver = TableNameResolver()
-        with pytest.raises(ValueError, match="Identifier cannot be empty"):
+        
+        result = resolver.extract_firstname("john")
+        
+        assert result == "john"
+    
+    def test_extract_firstname_empty_string_raises_value_error(self):
+        """Type: Negative - Verify empty string raises ValueError."""
+        resolver = TableNameResolver()
+        
+        with pytest.raises(ValueError, match="cannot be empty"):
             resolver.extract_firstname("")
-
-    def test_apply_user_prefix_with_email(self):
-        """Test applying user prefix with email"""
+    
+    def test_extract_firstname_standard_email(self):
+        """Type: Unit - Verify standard email parsing."""
         resolver = TableNameResolver()
-        result = resolver.apply_user_prefix("callers", "john.doe@example.com")
-        assert result == "john_callers"
-
-    def test_apply_user_prefix_with_simple_email(self):
-        """Test applying user prefix with simple email"""
+        
+        result = resolver.extract_firstname("john.doe@example.com")
+        
+        assert result == "john"
+    
+    def test_apply_user_prefix_none_returns_table_name_unchanged(self):
+        """Type: Unit - Verify None prefix returns unchanged table name."""
         resolver = TableNameResolver()
-        result = resolver.apply_user_prefix("callers", "surya@v4c.ai")
-        assert result == "surya_callers"
-
-    def test_apply_user_prefix_none(self):
-        """Test that None prefix returns original table name"""
-        resolver = TableNameResolver()
+        
         result = resolver.apply_user_prefix("callers", None)
+        
         assert result == "callers"
-
-    def test_apply_user_prefix_empty_string(self):
-        """Test that empty string prefix returns original table name"""
+    
+    def test_apply_user_prefix_empty_string_returns_table_name_unchanged(self):
+        """Type: Edge - Verify empty string prefix returns unchanged table name."""
         resolver = TableNameResolver()
+        
         result = resolver.apply_user_prefix("callers", "")
+        
         assert result == "callers"
+    
+    def test_apply_user_prefix_applies_prefix(self):
+        """Type: Unit - Verify user prefix is applied correctly."""
+        resolver = TableNameResolver()
+        
+        result = resolver.apply_user_prefix("callers", "john@example.com")
+        
+        assert result == "john_callers"
+    
+    def test_apply_user_prefix_extracts_firstname_from_complex_email(self):
+        """Type: Unit - Verify firstname extraction in prefix application."""
+        resolver = TableNameResolver()
+        
+        result = resolver.apply_user_prefix("callers", "jane.doe@company.com")
+        
+        assert result == "jane_callers"
