@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev
+      - Automate_deployment_volume
   workflow_dispatch:              # Allow manual deployment
   
 env:
