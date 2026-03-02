@@ -147,6 +147,7 @@ jobs:
               echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
               databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
             done
+          done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY

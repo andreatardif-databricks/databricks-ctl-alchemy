@@ -136,6 +136,7 @@ jobs:
             databricks fs mkdirs "$TARGET_DIR" || true
             echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
             databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
+          done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
