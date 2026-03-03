@@ -22,6 +22,7 @@ jobs:
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-prod
       project_packages_group: prod
+      private_schemas: "chimeradb,alchemerdb,salesforcedb"
     secrets: inherit
 
   publish-private-wheel:
@@ -32,6 +33,7 @@ jobs:
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-prod
       project_packages_group: prod
+      private_schemas: "chimeradb,alchemerdb,salesforcedb"
     secrets: inherit
 
   test:

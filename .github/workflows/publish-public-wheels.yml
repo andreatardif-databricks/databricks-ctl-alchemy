@@ -69,6 +69,9 @@ on:
       AWS_ROLE_ARN:
         required: false
 
+env:
+  PRIVATE_SCHEMAS: "chimeradb,alchemerdb,salesforcedb"
+
 jobs:
   publish:
     name: Publish Wheels
@@ -133,7 +136,7 @@ jobs:
           
           # Upload to UC Volume
           # prefer explicit input, otherwise fall back to environment variable
-          SCHEMAS="${{ inputs.private_schemas || env.PRIVATE_SCHEMAS }}"
+          SCHEMAS="${{env.PRIVATE_SCHEMAS }}"
           SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
 
           for SCHEMA in $SCHEMAS_STR; do

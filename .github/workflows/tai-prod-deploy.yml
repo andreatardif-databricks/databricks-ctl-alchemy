@@ -19,6 +19,7 @@ jobs:
       aws_region: eu-west-1
       github_environment: tai-databricks/tai-prod-tests
       project_packages_group: prod
+      private_schemas: "chimeradb,alchemerdb,salesforcedb"
     secrets: inherit
 
   publish-private-wheel:
@@ -29,6 +30,7 @@ jobs:
       aws_region: eu-west-1
       github_environment: tai-databricks/tai-prod-tests
       project_packages_group: prod
+      private_schemas: "chimeradb,alchemerdb,salesforcedb"
       git_ref: ${{ inputs.version || github.event.release.tag_name }}
     secrets: inherit
 
