@@ -98,4 +98,4 @@ class TestSpecFactory:
         assert spec.security_protocol == "SASL_SSL"
         assert spec.sasl_mechanism == "SCRAM-SHA-512"
         assert spec.sasl_username == "user"
-        assert spec.sasl_password == "pass"
+        assert spec.sasl_password == "pass"  # noqa: S105
