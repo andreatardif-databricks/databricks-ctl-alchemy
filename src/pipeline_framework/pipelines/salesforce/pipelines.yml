@@ -6,7 +6,7 @@
 # =========================================================================
 _shared:
   dependencies: &common_dependencies
-    - "/Volumes/ctl_${var.bundle_env}_silver/salesforce/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/salesforcedb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
   
   libraries: &common_libraries
     - file:
@@ -33,7 +33,7 @@ resources:
               source_schema: objects
               source_table: account
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}account
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -42,7 +42,7 @@ resources:
               source_schema: objects
               source_table: application__c
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}application__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -51,7 +51,7 @@ resources:
               source_schema: objects
               source_table: application__history
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}application__history
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -60,7 +60,7 @@ resources:
               source_schema: objects
               source_table: cohort__c
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}cohort__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -69,7 +69,7 @@ resources:
               source_schema: objects
               source_table: cohort__history
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}cohort__history
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -78,7 +78,7 @@ resources:
               source_schema: objects
               source_table: enrollment__c
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}enrollment__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -87,7 +87,7 @@ resources:
               source_schema: objects
               source_table: enrollment__history
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}enrollment__history
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -96,7 +96,7 @@ resources:
               source_schema: objects
               source_table: grade__c
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}grade__c
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -105,7 +105,7 @@ resources:
               source_schema: objects
               source_table: lead
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}lead
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
@@ -114,7 +114,7 @@ resources:
               source_schema: objects
               source_table: leadhistory
               destination_catalog: ctl_${var.bundle_env}_bronze
-              destination_schema: salesforce
+              destination_schema: salesforcedb
               destination_table: ${var.user_prefix}leadhistory
               table_configuration:
                 scd_type: 'SCD_TYPE_1'
