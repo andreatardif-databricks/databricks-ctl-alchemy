@@ -2,7 +2,6 @@
 Unit tests for ConfigMerger.
 """
 
-import pytest
 from hermes.pipeline_framework.config.config_merger import ConfigMerger
 
 
