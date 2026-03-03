@@ -18,7 +18,7 @@ class TestConfigLoader:
         loader = ConfigLoader()
 
         with pytest.raises(FileNotFoundError):
-            loader.load_yaml("/tmp/does_not_exist_at_all_xyz.yml")
+            loader.load_yaml("/tmp/does_not_exist_at_all_xyz.yml")  # noqa: S108
 
     def test_load_yaml_raises_yaml_error_on_malformed_content(self):
         """Type: Negative - Verify YAMLError for malformed YAML."""

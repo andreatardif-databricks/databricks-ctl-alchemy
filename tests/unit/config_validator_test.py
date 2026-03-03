@@ -10,11 +10,11 @@ from unittest.mock import patch
 import pytest
 
 from hermes.pipeline_framework.config.config_validator import (
-    validate_schema,
-    semantic_checks,
     check_redaction_condition,
+    main,
+    semantic_checks,
+    validate_schema,
     validate_single_config,
-    main
 )
 
 

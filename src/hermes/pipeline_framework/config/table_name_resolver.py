@@ -5,7 +5,6 @@ TableNameResolver - Extracts user prefixes from identifiers and resolves table n
 import re
 
 
-
 class TableNameResolver:
     """Resolves table names with optional user prefixes."""
 

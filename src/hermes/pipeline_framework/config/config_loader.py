@@ -2,8 +2,9 @@
 ConfigLoader - Loads and processes YAML configuration files with environment substitution.
 """
 
-import yaml
 from typing import Any
+
+import yaml
 
 
 class ConfigLoader:

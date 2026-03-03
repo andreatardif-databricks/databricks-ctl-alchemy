@@ -91,7 +91,7 @@ class TestSpecFactory:
                 "security_protocol": "SASL_SSL",
                 "sasl_mechanism": "SCRAM-SHA-512",
                 "sasl_username": "user",
-                "sasl_password": "pass"
+                "sasl_password": "pass"  # noqa: S105
             }
         })
 
