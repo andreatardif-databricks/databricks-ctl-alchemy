@@ -2,7 +2,6 @@
 ConfigLoader - Loads and processes YAML configuration files with environment substitution.
 """
 
-import re
 from typing import Dict, Any
 import yaml
 

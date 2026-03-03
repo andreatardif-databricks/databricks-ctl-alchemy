@@ -5,7 +5,6 @@ For integration tests that need Spark, set DATABRICKS_CONFIG_PROFILE environment
 """
 
 import pytest
-import sys
 
 
 @pytest.hookimpl(tryfirst=True)

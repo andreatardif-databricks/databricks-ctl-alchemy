@@ -2,7 +2,7 @@
 SourcePathBuilder - Constructs source paths for bronze and silver layers.
 """
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 import logging
 
 logger = logging.getLogger(__name__)

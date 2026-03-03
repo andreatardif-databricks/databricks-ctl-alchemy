@@ -2,7 +2,6 @@
 Unit tests for SourcePathBuilder.
 """
 
-import pytest
 from hermes.pipeline_framework.config.source_path_builder import SourcePathBuilder
 
 
