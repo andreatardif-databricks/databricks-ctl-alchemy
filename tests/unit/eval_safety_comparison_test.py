@@ -25,7 +25,7 @@ def test_restricted_eval_blocks_dangerous_code():
     """Demonstrate that restricted eval() blocks dangerous operations"""
     dangerous_expressions = [
         "__import__('os').system('echo vulnerable')",
-        "open('/etc/passwd', 'r')",
+        "open('/etc/passwd')",
         "import sys",
     ]
 

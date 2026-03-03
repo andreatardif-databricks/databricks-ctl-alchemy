@@ -90,7 +90,7 @@ def spark() -> SparkSession:
     - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless
     """
     from databricks.connect import DatabricksEnv, DatabricksSession
-    
+
     profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
     host = os.getenv("DATABRICKS_HOST")
     token = os.getenv("DATABRICKS_TOKEN")

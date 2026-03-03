@@ -3,16 +3,16 @@ Spec classes for different reader types.
 """
 
 from dataclasses import dataclass
-from typing import Dict, Any, List, Optional
+from typing import Any
 
 
 @dataclass
 class JSONSpec:
     """Specification for JSON CloudFiles reader."""
-    options: Dict[str, Any]
-    
+    options: dict[str, Any]
+
     @classmethod
-    def from_config(cls, config: Dict[str, Any]) -> "JSONSpec":
+    def from_config(cls, config: dict[str, Any]) -> "JSONSpec":
         """Create JSONSpec from configuration dictionary."""
         json_config = config.get("json", {})
         return cls(options=json_config.get("options", {}))
@@ -22,26 +22,26 @@ class JSONSpec:
 class KafkaSpec:
     """Specification for Kafka stream reader."""
     topic: str
-    bootstrap_servers: List[str]
+    bootstrap_servers: list[str]
     auto_offset_reset: str = "latest"
     security_protocol: str = "PLAINTEXT"
-    sasl_mechanism: Optional[str] = None
-    sasl_username: Optional[str] = None
-    sasl_password: Optional[str] = None
-    
+    sasl_mechanism: str | None = None
+    sasl_username: str | None = None
+    sasl_password: str | None = None
+
     @classmethod
-    def from_config(cls, config: Dict[str, Any]) -> "KafkaSpec":
+    def from_config(cls, config: dict[str, Any]) -> "KafkaSpec":
         """
         Create KafkaSpec from configuration dictionary.
-        
+
         Raises:
             KeyError: If required fields are missing
         """
         kafka_config = config.get("kafka", {})
-        
+
         if "topic" not in kafka_config:
             raise KeyError("topic is required for Kafka specification")
-        
+
         return cls(
             topic=kafka_config["topic"],
             bootstrap_servers=kafka_config.get("bootstrap_servers", []),
