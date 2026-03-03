@@ -52,7 +52,7 @@ packages = ["src/pipeline_framework","src/utils"]
 [tool.ruff]
 target-version = "py312"
 line-length = 88
-exclude = [".git", "__pycache__", "venv", "build", "dist", "docs", "migrations"]
+exclude = [".git", "__pycache__", "venv", "build", "dist", "docs", "migrations", "**/*.ipynb"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "S", "PD", "T20", "C4", "TID", "A"]
