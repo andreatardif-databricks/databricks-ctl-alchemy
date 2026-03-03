@@ -10,50 +10,18 @@
 ## Pipeline configuration 🛠
 The end‑to‑end Salesforce workflow is built using two bundled YAML configurations:
 
-1. **Salesforce‑to‑Bronze ingestion** – defined in the first YAML file, this
+1. **Salesforce‑to‑Bronze ingestion** (**`pipelines/salesforce/pipelines.yml`**) – defined in the first YAML file, this
    section uses Databricks *Lakeflow Connect* (Unity Catalog connection type
    `SALESFORCE`) to pull raw Salesforce objects directly into a Bronze table.
    The connection name, catalog/schema targets, and object list are specified
    here, and each ingestion job executes under the pipeline's `run_as` service
    principal.
-2. **Bronze‑to‑Silver transformation/load** – handled by the second YAML file,
+2. **Bronze‑to‑Silver transformation/load** (**`pipelines/salesforce/tables.conf`**) – handled by the second YAML file,
    which describes schema transformation, redaction, deduplication, and any
-   type changes required to promote raw records to Silver.  This config points
-   the pipeline at the Bronze tables produced by the first step and defines the
-   merge logic.
+   type changes required to promote raw records to Silver.
 
 These files are packaged with the pipeline code and are evaluated by the
 framework at runtime. 
-
----
-
-The Salesforce pipeline is driven by two YAML files pulled from the bundle, as
-outlined above:
-
-1. **`pipelines/salesforce/pipelines.yml`** – defines the DLT pipelines themselves.
-   * Each pipeline (bronze & silver) points to `src/pipeline_framework/pipeline_entry.py` as
-     the entrypoint and specifies the `config_path` to the tables.conf file.
-   * Runtime variables `user_prefix` is
-     injected via the Databricks bundle and made available through Spark
-     configuration (e.g. `${env:salesforce_table_prefix}`).
-   * The `salesforce_table_prefix` is normally computed from the `user_prefix`
-     (set in the environment YAML) and is used by the framework to namespace
-     bronze/silver table names per user or deployment.
-   * Catalog targets (`catalog`/`destination_catalog`) and `scd_type` values are
-     also configured here; the bronze pipeline typically uses
-     `SCD_TYPE_1` for raw data, while silver tables may use
-     `CDC` as appropriate.
-
-2. **`pipelines/salesforce/tables.conf`** – holds the unified table definition
-   for both pipelines.
-   * The `bronze` section lists the Salesforce objects to ingest and any
-     redaction rules (`redact_columns` or the new inline mappings).
-   * The `silver` section contains transformations applied to the bronze tables,
-     including column redactions, `lowercase_columns` (enabled by default), and
-     `primary_keys`/`incremental_columns` used to drive merges.
-   * When `salesforce_table_prefix` or `user_prefix` is non-empty, the
-     `TableNameResolver` prepends this prefix to every destination table name,
-     ensuring isolation between concurrent developers.
 
 ---
 
