@@ -48,7 +48,7 @@ on:
       AWS_ROLE_ARN:
         required: false
 env:
-  PRIVATE_SCHEMAS: "chimeradb,alchemerdb,salesforcedb"
+  PRIVATE_SCHEMAS: "chimeradb,alchemer,salesforce"
 jobs:
   publish:
     name: Publish Wheels
