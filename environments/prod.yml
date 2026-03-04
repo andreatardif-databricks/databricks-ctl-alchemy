@@ -20,6 +20,7 @@ targets:
       # optional principals for pipeline execution; leave blank if not used
       run_as_chimera_sp: ""
       run_as_salesforce_sp: ""
+      run_as_alchemer_sp: ""
     
     resources:
       pipelines:
@@ -47,6 +48,17 @@ targets:
           permissions:
             - user_name: ${var.admin_user}
               level: CAN_MANAGE
-    
+        alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - user_name: ${var.admin_user}
+              level: CAN_MANAGE
+        alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - user_name: ${var.admin_user}
+              level: CAN_MANAGE
     git:
       branch: main

@@ -17,6 +17,7 @@ targets:
       admin_group: users
       run_as_chimera_sp: 278d9c0a-45a7-44ce-9423-4745a6e3d146 # ctl-stage-us-east-1-chimera
       run_as_salesforce_sp: 278d9c0a-45a7-44ce-9423-4745a6e3d146
+      run_as_alchemer_sp: 8810a5a3-5c81-488a-978f-e15bf6cf93b0 # ctl-stage-us-east-1-alchemer
 
     run_as:
       service_principal_name: ${var.run_as_sp}
@@ -38,6 +39,22 @@ targets:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_chimera_sp}
+              level: CAN_RUN
+        alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
+              level: CAN_RUN
+        alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
               level: CAN_RUN
         salesforce_bronze_dlt_pipeline:
           run_as:
