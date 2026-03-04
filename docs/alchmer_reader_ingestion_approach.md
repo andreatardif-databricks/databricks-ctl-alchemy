@@ -76,7 +76,7 @@ As part of our modern data architecture, we are evaluating **Redpanda** (a Kafka
 ---
 
 ### Troubleshooting Guide
-If survey batch processing exceeds one hour, consider the following optimizations:
+If survey batch processing exceeds one hour, consider tuning the following paramters in notebook:
 * **Legacy Filtering:** Surveys with IDs < 4,500,000 are skipped as they are archival and slow down the API.
 * **Timeouts:** A hard 60s timeout per batch is implemented to prevent "Zombie Threads" from hanging the entire job. 
 
