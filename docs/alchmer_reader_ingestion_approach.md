@@ -45,7 +45,7 @@ The data flow follows a multi-step approach:
 
 The current script implements a "Dump to Volume" strategy. Instead of writing directly to a database, we land the raw API response as JSON files.
 
-* **API Endpoints:** The pipeline reads from the Alchemer Survey API to populate the following four JSON file types: `survey`, `question`, `response`, and `response_detail`.
+* **API Endpoints:** The pipeline reads from the Alchemer Survey API to populate the following four JSON files: `survey`, `question`, `response`, and `response_detail`.
 
 ### 2. S3 to Delta Approach (The "JSON Reader")
 
@@ -71,12 +71,12 @@ As part of our modern data architecture, we are evaluating **Redpanda** (a Kafka
 | Phase | Tool | Destination | Description |
 | --- | --- | --- | --- |
 | **Stage 1** | Databricks Notebook (Python) | UC Volume (S3) | Incremental dump of raw JSON by `run_id`. |
-| **Stage 2** | Databricks Pipeline (SQL/DLT) | Bronze/Silver Delta | JSON Reader parses Volume files into structured tables. |
+| **Stage 2** | Databricks Pipeline (DLT) | Bronze/Silver Delta | JSON Reader parses Volume files into structured tables. |
 
 ---
 
 ### Troubleshooting Guide
-
+If survey batch processing exceeds one hour, consider the following optimizations:
 * **Legacy Filtering:** Surveys with IDs < 4,500,000 are skipped as they are archival and slow down the API.
 * **Timeouts:** A hard 60s timeout per batch is implemented to prevent "Zombie Threads" from hanging the entire job. 
 
@@ -138,7 +138,7 @@ The data is landed in a hierarchical structure to support the **JSON Reader (Aut
 ```text
 alchemer/
   ├── response/
-  │    └── YYYYMMDD_HHMMSS/  <-- Snapshot of Response Headers
+  │    └── YYYYMMDD_HHMMSS/  <-- Snapshot of Response 
   ├── response_detail/
   │    └── YYYYMMDD_HHMMSS/  <-- Snapshot of Response Answers
   ├── survey/
@@ -182,6 +182,6 @@ The Transformation: * If the condition is met, the original answer is replaced w
 
 ### Next Steps
 
-* **S3 to Delta:** The PR for the `json_reader` is active. This will use `cloudFiles` to move this data into the Bronze layer.
+* **S3 to Delta:** The PR for the `json_reader` is active. This will use `cloudFiles` to move this data into the Bronze/Silver layer.
 * **Redpanda Integration:** Exploring the use of Redpanda as a buffer for high-frequency survey webhooks to move toward a real-time "Streaming" architecture.
 
