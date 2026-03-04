@@ -33,6 +33,10 @@ on:
       project_packages_group:
         required: true
         type: string
+      git_ref:
+        description: 'Git ref (branch, tag, or SHA) to build from'
+        required: false
+        type: string
     secrets:
       AWS_ROLE_ARN:
         required: false
