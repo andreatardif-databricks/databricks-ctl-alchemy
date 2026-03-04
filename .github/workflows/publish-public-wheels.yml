@@ -122,35 +122,72 @@ jobs:
           aws sts get-caller-identity || echo "aws sts get-caller-identity failed" >&2
           echo "Databricks FS root listing (may show permission errors):" >&2
           databricks fs ls / || echo "databricks fs ls failed" >&2
+
       - name: Download and Upload Wheels
         run: |
           set -euo pipefail
           
-          # Download wheels from PyPI
+          # 1. Download wheels from PyPI
           mkdir -p dist
-          echo "Downloading pycryptodome==${{ inputs.pycryptodome_version }}"
           python -m pip download --only-binary=:all: "pycryptodome==${{ inputs.pycryptodome_version }}" -d dist
-          echo "Downloading ${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}"
           python -m pip download --only-binary=:all: "${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}" -d dist
-          echo "Downloaded artifacts:" && ls -la dist
           
-          # Upload to UC Volume
-          # prefer explicit input, otherwise fall back to environment variable
-          SCHEMAS="${{env.PRIVATE_SCHEMAS }}"
+          # 2. Parse Schemas
+          SCHEMAS="${{ env.PRIVATE_SCHEMAS }}"
           SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
+          CATALOG="ctl_${{ inputs.project_packages_group }}_silver"
 
           for SCHEMA in $SCHEMAS_STR; do
-            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${SCHEMA}/external_libraries"
-          # TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
-            echo "Ensuring target directory exists: $TARGET_DIR"
-            databricks fs mkdirs "$TARGET_DIR" || true
+            VOLUME_NAME="external_libraries"
             
-            # Upload all wheels
+            echo "Checking/Creating Volume: ${CATALOG}.${SCHEMA}.${VOLUME_NAME}"
+            
+            # Automate Volume Creation using SQL
+            # Managed volumes are usually best for libraries
+            databricks sql execute --statement "CREATE VOLUME IF NOT EXISTS ${CATALOG}.${SCHEMA}.${VOLUME_NAME};"
+            
+            # 3. Define the path (Volumes use /Volumes/catalog/schema/volume/ pathing)
+            # Note: We use the local file API path for Volumes
+            TARGET_PATH="/Volumes/${CATALOG}/${SCHEMA}/${VOLUME_NAME}"
+            
+            # 4. Upload all wheels
             for wheel in dist/*.whl; do
-              echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
-              databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
+              WHEEL_NAME=$(basename "$wheel")
+              echo "Uploading $WHEEL_NAME to $TARGET_PATH/"
+              
+              # Using 'cp' with the /Volumes path
+              databricks fs cp --overwrite "$wheel" "dbfs:$TARGET_PATH/$WHEEL_NAME"
             done
           done
+      # - name: Download and Upload Wheels
+      #   run: |
+      #     set -euo pipefail
+          
+      #     # Download wheels from PyPI
+      #     mkdir -p dist
+      #     echo "Downloading pycryptodome==${{ inputs.pycryptodome_version }}"
+      #     python -m pip download --only-binary=:all: "pycryptodome==${{ inputs.pycryptodome_version }}" -d dist
+      #     echo "Downloading ${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}"
+      #     python -m pip download --only-binary=:all: "${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}" -d dist
+      #     echo "Downloaded artifacts:" && ls -la dist
+          
+      #     # Upload to UC Volume
+      #     # prefer explicit input, otherwise fall back to environment variable
+      #     SCHEMAS="${{env.PRIVATE_SCHEMAS }}"
+      #     SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
+
+      #     for SCHEMA in $SCHEMAS_STR; do
+      #       TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${SCHEMA}/external_libraries"
+      #     # TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
+      #       echo "Ensuring target directory exists: $TARGET_DIR"
+      #       databricks fs mkdirs "$TARGET_DIR" || true
+            
+      #       # Upload all wheels
+      #       for wheel in dist/*.whl; do
+      #         echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
+      #         databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
+      #       done
+      #     done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
