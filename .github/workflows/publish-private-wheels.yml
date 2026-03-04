@@ -123,6 +123,7 @@ jobs:
             ls -la dist >&2
             exit 1
           fi
+          WHEEL_NAME="$(basename "$WHEEL")"
           
           # Define the data sources (targets) in a loop
           TARGETS=("chimeradb" "alchemerdb" "salesforcedb")
