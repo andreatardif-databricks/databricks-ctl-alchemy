@@ -119,13 +119,20 @@ jobs:
             ls -la dist >&2
             exit 1
           fi
-          # upload to both chimera and salesforce by default
-          for src in chimeradb salesforcedb; do
-            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${src}/external_libraries"
-            echo "Ensuring target directory exists: $TARGET_DIR"
+          
+          # Define the data sources (targets) in a loop
+          TARGETS=("chimeradb" "salesforcedb")
+
+          for DB in "${TARGETS[@]}"; do
+            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${DB}/external_libraries"
+            
+            echo "-------------------------------------------"
+            echo "Target: ${DB}"
+            echo "Ensuring directory exists: $TARGET_DIR"
             databricks fs mkdirs "$TARGET_DIR" || true
-            echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
-            databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
+            
+            echo "Uploading $WHEEL_NAME to $TARGET_DIR/"
+            databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$WHEEL_NAME"
           done
       - name: Summary
         run: |
