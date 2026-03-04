@@ -133,26 +133,31 @@ jobs:
           python -m pip download --only-binary=:all: "${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}" -d dist
           
           # 2. Parse Schemas
-          SCHEMAS="${{ env.PRIVATE_SCHEMAS }}"
+          # If inputs.private_schemas is empty, use the env default
+          SCHEMAS="${{ inputs.private_schemas || env.PRIVATE_SCHEMAS }}"
           SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
           CATALOG="ctl_${{ inputs.project_packages_group }}_silver"
 
           for SCHEMA in $SCHEMAS_STR; do
             VOLUME_NAME="external_libraries"
+            FULL_VOLUME_PATH="${CATALOG}.${SCHEMA}.${VOLUME_NAME}"
             
-            echo "Checking/Creating Volume: ${CATALOG}.${SCHEMA}.${VOLUME_NAME}"
+            echo "Checking/Creating Volume: $FULL_VOLUME_PATH"
             
-            # Use Python to call the Volumes API directly
+            # Use Python to call the Volumes API safely
             python3 - <<EOF
           import requests
           import os
+          import sys
 
-          # GitHub Actions usually provides these env vars if configured
+          # Fetch from ENV variables set in previous steps
           host = os.getenv('DATABRICKS_HOST', '').rstrip('/')
           token = os.getenv('DATABRICKS_TOKEN', '')
+
           if not host or not token:
-            print("Error: DATABRICKS_HOST or DATABRICKS_TOKEN is not set.")
-            sys.exit(1)
+              print("Error: DATABRICKS_HOST or DATABRICKS_TOKEN is not set.")
+              sys.exit(1)
+
           headers = {"Authorization": f"Bearer {token}"}
 
           volume_payload = {
@@ -162,32 +167,28 @@ jobs:
               "volume_type": "MANAGED"
           }
 
-          # Try to create the volume. If it exists (409), we ignore the error.
-          response = requests.post(
-              f"{host.rstrip('/')}/api/2.1/unity-catalog/volumes",
-              headers=headers,
-              json=volume_payload
-          )
-
-          if response.status_code == 200:
-              print(f"Successfully created volume: ${FULL_VOLUME_PATH}")
-          elif response.status_code == 409:
-              print(f"Volume ${FULL_VOLUME_PATH} already exists.")
-          else:
-              print(f"Note: Could not create volume (Status {response.status_code}). Proceeding...")
+          try:
+              url = f"{host}/api/2.1/unity-catalog/volumes"
+              response = requests.post(url, headers=headers, json=volume_payload)
+              
+              if response.status_code == 200:
+                  print(f"Successfully created volume: ${FULL_VOLUME_PATH}")
+              elif response.status_code == 409:
+                  print(f"Volume ${FULL_VOLUME_PATH} already exists.")
+              else:
+                  print(f"Note: API returned {response.status_code}: {response.text}")
+          except Exception as e:
+              print(f"Connection Error: {e}")
           EOF
             
             # 3. Define the path (Volumes use /Volumes/catalog/schema/volume/ pathing)
-            # Note: We use the local file API path for Volumes
-            TARGET_PATH="/Volumes/${CATALOG}/${SCHEMA}/${VOLUME_NAME}"
+            TARGET_PATH="dbfs:/Volumes/${CATALOG}/${SCHEMA}/${VOLUME_NAME}"
             
             # 4. Upload all wheels
             for wheel in dist/*.whl; do
               WHEEL_NAME=$(basename "$wheel")
               echo "Uploading $WHEEL_NAME to $TARGET_PATH/"
-              
-              # Using 'cp' with the /Volumes path
-              databricks fs cp --overwrite "$wheel" "dbfs:$TARGET_PATH/$WHEEL_NAME"
+              databricks fs cp --overwrite "$wheel" "$TARGET_PATH/$WHEEL_NAME"
             done
           done
       # - name: Download and Upload Wheels
