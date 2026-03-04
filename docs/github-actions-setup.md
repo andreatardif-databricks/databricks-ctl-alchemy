@@ -8,7 +8,7 @@ We use a **reusable workflow** approach to minimize code duplication. All deploy
 
 | Workflow | File | Trigger | Target Environment |
 |----------|------|---------|-------------------|
-| **Create Release** | `create-release-from-tag.yml` | Manual trigger OR push to `v*` tags | N/A (creates GitHub Release) |
+| **Create Release & Deploy to Stage** | `create-release-from-tag.yml` | Manual trigger OR push to `v*` tags | Creates release, then deploys to ctl-stage (manual only) |
 | Deploy to Dev | `ctl-dev-deploy.yml` | Push to `dev` or PR to `dev` | ctl-dev |
 | Deploy to External Contractors | `ctl-external-contractors-deploy.yml` | Push to `dev` or PR to `dev` | ctl-external-contractors |
 | Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release published (from `dev`) | ctl-stage |
@@ -182,8 +182,8 @@ Expected: Both workflows run and deploy to `ctl-dev` and `ctl-external-contracto
 
 ### Test Staging Deployment
 
-**Method 1: Automated (Recommended)**
-1. Go to GitHub → **Actions** → **Create Release** workflow
+**Method 1: Automated with Stage Deployment (Recommended)**
+1. Go to GitHub → **Actions** → **Create Release & Deploy to Stage** workflow
 2. Click **Run workflow**
 3. Select:
    - **VERSION_INCREMENT**: `patch` (for testing)
@@ -193,9 +193,11 @@ Expected: Both workflows run and deploy to `ctl-dev` and `ctl-external-contracto
    - Read latest tag and calculate next version
    - Create and push the new tag
    - Create GitHub Release with changelog
-   - Trigger stage deployment
+   - Publish Python wheels for stage
+   - Run unit tests
+   - Deploy to `ctl-stage` via DAB
 
-**Method 2: Manual Tag Push**
+**Method 2: Manual Tag Push (Triggers Separate Workflow)**
 ```bash
 # After merging the PR to dev
 git checkout dev
@@ -206,12 +208,11 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Watch the workflows in: **Actions** tab → **Create Release** and **Deploy to Staging**
+Watch the workflows in: **Actions** tab → **Create Release** (for Method 1) or **Deploy to Staging** (for Method 2)
 
 Expected: 
-1. Release creation workflow runs (either manual or automatic from tag)
-2. GitHub Release is created
-3. Release triggers stage deployment to `ctl-stage` workspace
+1. **Method 1**: Single workflow run that creates release and deploys to stage
+2. **Method 2**: Two separate workflows - release creation, then stage deployment via `ctl-stage-deploy.yml`
 
 ### Test Production Deployment
 ```bash
@@ -263,11 +264,13 @@ Expected:
            │    - Choose major/minor/patch           │
            │    - Auto-calculates next version       │
            │    - Creates tag + release              │
+           │    - Deploys to stage (same workflow)   │
            │                                         │
            │ B) Manual: Push tag v1.0.0              │
            │    git tag v1.0.0                       │
            │    git push origin v1.0.0               │
            │    - Auto-creates release               │
+           │    - Triggers separate stage workflow   │
            └─────────────┬───────────────────────────┘
                          ↓
            ┌─────────────────────────────────────────┐
@@ -276,15 +279,16 @@ Expected:
            └─────────────┬───────────────────────────┘
                          ↓
            ┌─────────────────────────────────────────┐
-           │ Release published triggers deployments  │
-           │ - ctl-stage-deploy.yml                  │
-           │ - tai-prod-deploy.yml (paused)          │
-           │ - ctl-prod-deploy.yml (paused)          │
+           │ If Option A: Deploy to stage continues  │
+           │ If Option B: Triggers ctl-stage-deploy  │
            └─────────────┬───────────────────────────┘
                          ↓
-           ┌─────────────────────────────┐
-           │ Deploy to ctl-stage         │
-           └─────────────┬───────────────┘
+           ┌─────────────────────────────────────────┐
+           │ Stage Deployment:                       │
+           │ - Publish Python wheels                 │
+           │ - Run unit tests                        │
+           │ - Deploy bundle via DAB                 │
+           └─────────────┬───────────────────────────┘
                          ↓
            ┌─────────────────────────────┐
            │ Validate in staging         │

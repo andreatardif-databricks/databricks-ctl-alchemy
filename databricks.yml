@@ -51,8 +51,12 @@ variables:
     description: "Deployment service principal (same as GitHub Actions SP for dev)"
     default: ""
 
-  run_as_sp:
-    description: "Service principal to run pipelines as"
+  run_as_chimera_sp:
+    description: "Service principal to run Chimera pipelines as"
+    default: ""
+
+  run_as_salesforce_sp:
+    description: "Service principal to run Salesforce pipelines as"
     default: ""
 
   run_as_sp_chimera:

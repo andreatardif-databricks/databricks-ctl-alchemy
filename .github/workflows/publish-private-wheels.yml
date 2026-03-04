@@ -33,6 +33,10 @@ on:
       project_packages_group:
         required: true
         type: string
+      git_ref:
+        description: 'Git ref (branch, tag, or SHA) to build from'
+        required: false
+        type: string
     secrets:
       AWS_ROLE_ARN:
         required: false
@@ -121,7 +125,8 @@ jobs:
           fi
           
           # Define the data sources (targets) in a loop
-          TARGETS=("chimeradb" "alchemerdb")
+          TARGETS=("chimeradb" "alchemerdb" "salesforcedb")
+          
 
           for DB in "${TARGETS[@]}"; do
             TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${DB}/external_libraries"
@@ -134,7 +139,6 @@ jobs:
             echo "Uploading $WHEEL_NAME to $TARGET_DIR/"
             databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$WHEEL_NAME"
           done
-
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY

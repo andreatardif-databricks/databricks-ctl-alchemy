@@ -17,10 +17,12 @@ targets:
       # =========================================================================
       admin_group: databricks-ctl-dev-us-east-1-data-eng
       deploy_sp: b65862f3-146a-4247-80ba-ba2d4f14d5ee  # Same as github_actions_sp
-      run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
 
-    run_as:
-      service_principal_name: ${var.run_as_sp}
+      # service principals used to execute the pipelines
+      run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+      run_as_salesforce_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+      run_as_alchemer_sp: 8810a5a3-5c81-488a-978f-e15bf6cf93b0
+
 
     permissions:
       - service_principal_name: ${var.deploy_sp}
@@ -29,36 +31,64 @@ targets:
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_chimera_sp}
           permissions:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_chimera_sp}
               level: CAN_MANAGE
         chimeradb_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_chimera_sp}
           permissions:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_chimera_sp}
+              level: CAN_MANAGE
+        salesforce_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_salesforce_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.deploy_sp}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_salesforce_sp}
+              level: CAN_MANAGE
+        salesforce_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_salesforce_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.deploy_sp}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_salesforce_sp}
               level: CAN_MANAGE
         alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
           permissions:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_alchemer_sp}
               level: CAN_MANAGE
         alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
           permissions:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.deploy_sp}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_alchemer_sp}
               level: CAN_MANAGE
 
     

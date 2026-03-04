@@ -382,11 +382,11 @@ The project uses environment-specific YAML files for configuration:
 
 | Environment | Target | Deployment Path | Permissions |
 |-------------|--------|-----------------|-------------|
-| **dev** | `dev` | `/Workspace/Shared/.bundle/alchemy/dev/files` | deploy_sp, run_as_sp, admin_group |
-| **dev_local** | `dev_local` | `/Workspace/Users/${user}/.bundle/alchemy/dev/files` | run_as_sp, admin_group |
-| **stg** | `stg` | `/Workspace/Shared/.bundle/alchemy/stg/files` | run_as_sp, admin_group |
-| **prod** | `prod` | `/Workspace/Shared/.bundle/alchemy/prod/files` | admin_user |
-| **external_contractors_v4c** | `external_contractors_v4c` | `/Workspace/Shared/.bundle/alchemy/external_contractors_v4c/files` | deploy_sp, run_as_sp, admin groups |
+| **dev** | `dev` | `/Workspace/Shared/.bundle/alchemy/dev/files` | deploy_sp, run_as_chimera_sp/run_as_salesforce_sp, admin_group |
+| **dev_local** | `dev_local` | `/Workspace/Users/${user}/.bundle/alchemy/dev/files` | run_as_chimera_sp/run_as_salesforce_sp, admin_group |
+| **stg** | `stg` | `/Workspace/Shared/.bundle/alchemy/stg/files` | run_as_chimera_sp/run_as_salesforce_sp, admin_group |
+| **prod** | `prod` | `/Workspace/Shared/.bundle/alchemy/prod/files` | admin_user (optional run_as vars) |
+| **external_contractors_v4c** | `external_contractors_v4c` | `/Workspace/Shared/.bundle/alchemy/external_contractors_v4c/files` | deploy_sp, run_as_chimera_sp/run_as_salesforce_sp, admin groups |
 
 ### Key Configuration Files
 
@@ -413,14 +413,21 @@ variables:
   serverless: false
   admin_group: databricks-ctl-dev-us-east-1-data-eng
   deploy_sp: b65862f3-146a-4247-80ba-ba2d4f14d5ee
-  run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+  # identities used to execute pipelines (chimeradb vs salesforce)
+  run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+  run_as_salesforce_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
 
-run_as:
-  service_principal_name: ${var.run_as_sp}
-
-permissions:
-  - service_principal_name: ${var.deploy_sp}
-    level: CAN_MANAGE
+# per-pipeline run_as blocks override any global run_as
+resources:
+  pipelines:
+    chimeradb_bronze_dlt_pipeline:
+      run_as:
+        service_principal_name: ${var.run_as_chimera_sp}
+      permissions: ...
+    salesforce_bronze_dlt_pipeline:
+      run_as:
+        service_principal_name: ${var.run_as_salesforce_sp}
+      permissions: ...
 ```
 
 ### Deployment Workflow Details
@@ -467,7 +474,7 @@ This command:
 
 **Service Principals:**
 - `deploy_sp`: Manages bundle deployment, has CAN_MANAGE on pipelines
-- `run_as_sp`: Executes DLT pipelines
+- `run_as_chimera_sp` / `run_as_salesforce_sp`: Identities used by individual pipelines
 
 ### Common Deployment Issues & Solutions
 

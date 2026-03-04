@@ -1,0 +1,137 @@
+# DLT Pipelines for Salesforce data ingestion
+# Bronze and Silver layers defined as separate, independent DLT pipelines
+
+# =========================================================================
+# Shared Configuration (define once, reference everywhere with *alias)
+# =========================================================================
+_shared:
+  dependencies: &common_dependencies
+    - "/Volumes/ctl_${var.bundle_env}_silver/salesforcedb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+  
+  libraries: &common_libraries
+    - file:
+        path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
+  
+  base_configuration: &base_configuration
+    bundle.sourcePath: ${workspace.file_path}
+    config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/salesforce/tables.conf
+    env: ${var.bundle_env}
+    user_prefix: ${var.user_prefix}
+
+resources:
+  pipelines:
+    salesforce_bronze_dlt_pipeline:
+      name: salesforce-bronze-dlt-pipeline
+      catalog: ctl_${var.bundle_env}_bronze
+      schema: salesforcedb
+      ingestion_definition:
+        connection_name: ctl-dbx-lfc-poc
+        objects:
+          # An array of objects to ingest from Salesforce. This example
+          # ingests the AccountShare and AccountPartner objects.
+          - table:
+              source_schema: objects
+              source_table: account
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}account
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]  # Use systemmodstamp for incremental loading
+          - table:
+              source_schema: objects
+              source_table: application__c
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}application__c
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: application__history
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}application__history
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: cohort__c
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}cohort__c
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: cohort__history
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}cohort__history
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: enrollment__c
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}enrollment__c
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: enrollment__history
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}enrollment__history
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: grade__c
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}grade__c
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: lead
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}lead
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+          - table:
+              source_schema: objects
+              source_table: leadhistory
+              destination_catalog: ctl_${var.bundle_env}_bronze
+              destination_schema: salesforcedb
+              destination_table: ${var.user_prefix}leadhistory
+              table_configuration:
+                scd_type: 'SCD_TYPE_1'
+                primary_keys: [Id]
+    # =========================================================================
+    # SILVER PIPELINE: Processes and transforms bronze data
+    # =========================================================================
+    salesforce_silver_dlt_pipeline:
+      name: salesforce-silver-dlt-pipeline
+      catalog: ctl_${var.bundle_env}_silver
+      schema: salesforcedb
+      serverless: ${var.serverless}
+      edition: ADVANCED
+      continuous: true
+      environment:
+        dependencies: *common_dependencies
+      libraries: *common_libraries
+      configuration:
+        <<: *base_configuration
+        layer: silver
