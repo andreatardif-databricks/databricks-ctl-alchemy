@@ -10,6 +10,7 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared external contractors environment
+      affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
@@ -17,14 +18,13 @@ targets:
       admin_group_v4c: databricks-ctl-external-contractors-us-east-1-v4c
       admin_group_data_eng: databricks-ctl-external-contractors-us-east-1-data-eng
       deploy_sp: 407850fe-3c66-4a50-9cee-eb87842d4cc1
-      
-
-    run_as:
-      service_principal_name: ${var.run_as_sp_chimera}
-
       run_as_chimera_sp: 492e838a-370b-475f-938a-a177eb6cdd9f
       run_as_salesforce_sp: dece6799-66a3-48af-8051-af2e79434875
       run_as_alchemer_sp: 8810a5a3-5c81-488a-978f-e15bf6cf93b0
+      
+
+    run_as:
+      service_principal_name: ${var.run_as_chimera_sp}
 
     
     resources:

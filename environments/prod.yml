@@ -11,6 +11,7 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for production environment
+      affiliate_suffix: "ctl" # Chimera production tables
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})

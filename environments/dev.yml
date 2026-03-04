@@ -11,6 +11,7 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared development environment
+      affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
