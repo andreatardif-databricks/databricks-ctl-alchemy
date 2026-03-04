@@ -142,9 +142,40 @@ jobs:
             
             echo "Checking/Creating Volume: ${CATALOG}.${SCHEMA}.${VOLUME_NAME}"
             
-            # Automate Volume Creation using SQL
-            # Managed volumes are usually best for libraries
-            databricks sql execute --statement "CREATE VOLUME IF NOT EXISTS ${CATALOG}.${SCHEMA}.${VOLUME_NAME};"
+            # Use Python to call the Volumes API directly
+            python3 - <<EOF
+          import requests
+          import os
+
+          # GitHub Actions usually provides these env vars if configured
+          host = os.getenv('DATABRICKS_HOST', '').rstrip('/')
+          token = os.getenv('DATABRICKS_TOKEN', '')
+          if not host or not token:
+            print("Error: DATABRICKS_HOST or DATABRICKS_TOKEN is not set.")
+            sys.exit(1)
+          headers = {"Authorization": f"Bearer {token}"}
+
+          volume_payload = {
+              "catalog_name": "${CATALOG}",
+              "schema_name": "${SCHEMA}",
+              "name": "${VOLUME_NAME}",
+              "volume_type": "MANAGED"
+          }
+
+          # Try to create the volume. If it exists (409), we ignore the error.
+          response = requests.post(
+              f"{host.rstrip('/')}/api/2.1/unity-catalog/volumes",
+              headers=headers,
+              json=volume_payload
+          )
+
+          if response.status_code == 200:
+              print(f"Successfully created volume: ${FULL_VOLUME_PATH}")
+          elif response.status_code == 409:
+              print(f"Volume ${FULL_VOLUME_PATH} already exists.")
+          else:
+              print(f"Note: Could not create volume (Status {response.status_code}). Proceeding...")
+          EOF
             
             # 3. Define the path (Volumes use /Volumes/catalog/schema/volume/ pathing)
             # Note: We use the local file API path for Volumes
