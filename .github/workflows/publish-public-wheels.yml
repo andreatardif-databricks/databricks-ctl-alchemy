@@ -139,7 +139,7 @@ jobs:
           
           # 2. Parse Schemas
           # If inputs.private_schemas is empty, use the env default
-          SCHEMAS="${{ inputs.private_schemas || env.PRIVATE_SCHEMAS }}"
+          SCHEMAS="${{ env.PRIVATE_SCHEMAS }}"
           SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
           CATALOG="ctl_${{ inputs.project_packages_group }}_silver"
 

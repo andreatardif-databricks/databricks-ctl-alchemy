@@ -131,18 +131,67 @@ jobs:
             ls -la dist >&2
             exit 1
           fi
-          SCHEMAS="${{env.PRIVATE_SCHEMAS}}"
+          # SCHEMAS="${{env.PRIVATE_SCHEMAS}}"
+          # SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
+
+          # 2. Parse Schemas
+          # If inputs.private_schemas is empty, use the env default
+          SCHEMAS="${{ env.PRIVATE_SCHEMAS }}"
           SCHEMAS_STR=$(echo "$SCHEMAS" | tr ',' ' ')
+          CATALOG="ctl_${{ inputs.project_packages_group }}_silver"
 
           for SCHEMA in $SCHEMAS_STR; do
+            VOLUME_NAME="external_libraries"
+            FULL_VOLUME_PATH="${CATALOG}.${SCHEMA}.${VOLUME_NAME}"
+            
+            echo "Checking/Creating Volume: $FULL_VOLUME_PATH"
+            
+            # Use Python to call the Volumes API safely
+            python3 - <<EOF
+          import requests
+          import os
+          import sys
+
+          # Fetch from ENV variables set in previous steps
+          host = os.getenv('DATABRICKS_HOST', '').rstrip('/')
+          token = os.getenv('DATABRICKS_TOKEN', '')
+
+          if not host or not token:
+              print("Error: DATABRICKS_HOST or DATABRICKS_TOKEN is not set.")
+              sys.exit(1)
+
+          headers = {"Authorization": f"Bearer {token}"}
+
+          volume_payload = {
+              "catalog_name": "${CATALOG}",
+              "schema_name": "${SCHEMA}",
+              "name": "${VOLUME_NAME}",
+              "volume_type": "MANAGED"
+          }
+
+          try:
+              url = f"{host}/api/2.1/unity-catalog/volumes"
+              response = requests.post(url, headers=headers, json=volume_payload)
+              
+              if response.status_code == 200:
+                  print(f"Successfully created volume: ${FULL_VOLUME_PATH}")
+              elif response.status_code == 409:
+                  print(f"Volume ${FULL_VOLUME_PATH} already exists.")
+              else:
+                  print(f"Note: API returned {response.status_code}: {response.text}")
+          except Exception as e:
+              print(f"Connection Error: {e}")
+          EOF
+
+            # for SCHEMA in $SCHEMAS_STR; do
             TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${SCHEMA}/external_libraries"
 
-          # TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
+            # TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
             echo "Ensuring target directory exists: $TARGET_DIR"
             databricks fs mkdirs "$TARGET_DIR" || true
             echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
             databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
-          done
+        # done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
