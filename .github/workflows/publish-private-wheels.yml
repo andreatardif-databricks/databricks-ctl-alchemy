@@ -39,9 +39,8 @@ on:
       project_packages_group:
         required: true
         type: string
-
-      private_schemas:
-        description: 'Comma-separated list of schemas (e.g., "chimeradb,alchemy")'
+      git_ref:
+        description: 'Git ref (branch, tag, or SHA) to build from'
         required: false
         type: string
     secrets:
@@ -192,6 +191,21 @@ jobs:
             echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
             databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
         # done
+          
+          # Define the data sources (targets) in a loop
+          # TARGETS=("chimeradb" "salesforcedb")
+
+          # for DB in "${TARGETS[@]}"; do
+          #   TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${DB}/external_libraries"
+            
+          #   echo "-------------------------------------------"
+          #   echo "Target: ${DB}"
+          #   echo "Ensuring directory exists: $TARGET_DIR"
+          #   databricks fs mkdirs "$TARGET_DIR" || true
+            
+          #   echo "Uploading $WHEEL_NAME to $TARGET_DIR/"
+          #   databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$WHEEL_NAME"
+          # done
       - name: Summary
         run: |
           echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY

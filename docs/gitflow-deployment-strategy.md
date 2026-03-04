@@ -82,8 +82,11 @@ Use GitHub Actions to automatically calculate and create the version:
    - `patch`: `v1.0.0` → `v1.0.1` (bug fixes)
 3. Creates and pushes the new tag
 4. Creates GitHub Release with changelog
-5. Triggers THREE deployment workflows:
-   - `ctl-stage-deploy.yml` → Deploys immediately to ctl-stage ✅
+5. **Automatically deploys to ctl-stage** ✅
+   - Publishes Python wheels
+   - Runs unit tests
+   - Deploys bundle via DAB
+6. Production deployments await approval:
    - `tai-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
    - `ctl-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
 
@@ -101,7 +104,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-This will automatically create a GitHub Release and trigger deployments.
+This will automatically create a GitHub Release and trigger the `ctl-stage-deploy.yml` workflow separately.
 
 ### Step 6: Test in Staging
 

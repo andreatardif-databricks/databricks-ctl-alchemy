@@ -15,26 +15,47 @@ targets:
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
       admin_group: users
-      run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+      run_as_chimera_sp: 278d9c0a-45a7-44ce-9423-4745a6e3d146 # ctl-stage-us-east-1-chimera
+      run_as_salesforce_sp: 278d9c0a-45a7-44ce-9423-4745a6e3d146
 
     run_as:
       service_principal_name: ${var.run_as_sp}
-
+    
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_chimera_sp}
           permissions:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_chimera_sp}
               level: CAN_RUN
         chimeradb_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_chimera_sp}
           permissions:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
+            - service_principal_name: ${var.run_as_chimera_sp}
               level: CAN_RUN
-
+        salesforce_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_salesforce_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_salesforce_sp}
+              level: CAN_MANAGE
+        salesforce_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_salesforce_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_salesforce_sp}
+              level: CAN_MANAGE
+    
     presets:
       artifacts_dynamic_version: true
       name_prefix: '[stage]'

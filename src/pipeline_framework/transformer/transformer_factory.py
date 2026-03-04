@@ -13,6 +13,9 @@ from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
 from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
+from transformer.transformers.lowercase_columns_transformer import (
+    LowercaseColumnsTransformer,
+)
 from transformer.transformers.trim_phone_transformer import TrimPhoneTransformer
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 from transformer.transformers.vrd_transformer import VRDTransformer
@@ -45,6 +48,7 @@ def create_transformer_pipeline(
         "phone_trim": TrimPhoneTransformer,
         "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
         "decryption": DecryptionTransformer,
+        "lowercase_columns": LowercaseColumnsTransformer,
     }
 
     for transformer_name in transformer_list:
