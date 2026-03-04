@@ -17,12 +17,12 @@ targets:
       # =========================================================================
       admin_group_v4c: databricks-ctl-external-contractors-us-east-1-v4c
       admin_group_data_eng: databricks-ctl-external-contractors-us-east-1-data-eng
-      
-    run_as:
-      service_principal_name: ${var.run_as_sp_chimera}
       run_as_chimera_sp: 492e838a-370b-475f-938a-a177eb6cdd9f
       run_as_salesforce_sp: dece6799-66a3-48af-8051-af2e79434875
       run_as_alchemer_sp: 8810a5a3-5c81-488a-978f-e15bf6cf93b0
+      
+    run_as:
+      service_principal_name: ${var.run_as_chimera_sp}
 
     
     resources:

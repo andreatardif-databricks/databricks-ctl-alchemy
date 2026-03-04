@@ -63,6 +63,10 @@ variables:
     description: "Service principal to run Salesforce pipelines as"
     default: ""
 
+  run_as_alchemer_sp:
+    description: "Service principal to run Alchemer pipelines as"
+    default: ""
+
   run_as_sp_chimera:
     description: "Service principal to run Chimera pipelines as"
     default: ""
