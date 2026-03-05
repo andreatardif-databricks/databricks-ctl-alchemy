@@ -184,4 +184,3 @@ The Transformation: * If the condition is met, the original answer is replaced w
 
 * **S3 to Delta:** The PR for the `json_reader` is active. This will use `cloudFiles` to move this data into the Bronze/Silver layer.
 * **Redpanda Integration:** Exploring the use of Redpanda as a buffer for high-frequency survey webhooks to move toward a real-time "Streaming" architecture.
-
