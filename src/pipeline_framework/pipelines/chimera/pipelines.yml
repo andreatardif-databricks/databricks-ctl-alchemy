@@ -16,8 +16,9 @@ _shared:
   
   base_configuration: &base_configuration
     bundle.sourcePath: ${workspace.file_path}
-    config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.${var.bundle_env}.conf
+    config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
     env: ${var.bundle_env}
+    affiliate_suffix: ${var.affiliate_suffix}
     user_prefix: ${var.user_prefix}
 
 resources:

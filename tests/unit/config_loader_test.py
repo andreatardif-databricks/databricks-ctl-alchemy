@@ -39,6 +39,6 @@ class TestConfigLoader:
         """Test substituting same variable multiple times"""
         loader = ConfigLoader()
         content = "catalog: ctl_${env}_bronze\nschema: ${env}_schema"
-        result = loader.apply_environment_substitution(content, {"env": "stg"})
-        assert "ctl_stg_bronze" in result
-        assert "stg_schema" in result
+        result = loader.apply_environment_substitution(content, {"env": "stage"})
+        assert "ctl_stage_bronze" in result
+        assert "stage_schema" in result

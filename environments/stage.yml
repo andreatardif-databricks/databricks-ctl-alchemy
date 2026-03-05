@@ -10,17 +10,16 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment
+      affiliate_suffix: "ctl" # Chimera production tables
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
       admin_group: users
-      run_as_chimera_sp: 278d9c0a-45a7-44ce-9423-4745a6e3d146 # ctl-stage-us-east-1-chimera
-      run_as_salesforce_sp: 278d9c0a-45a7-44ce-9423-4745a6e3d146
+      run_as_chimera_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f # ctl-stage-us-east-1-chimera
+      run_as_salesforce_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f
+      run_as_alchemer_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f 
 
-    run_as:
-      service_principal_name: ${var.run_as_sp}
-    
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
@@ -38,6 +37,22 @@ targets:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_chimera_sp}
+              level: CAN_RUN
+        alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
+              level: CAN_RUN
+        alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
               level: CAN_RUN
         salesforce_bronze_dlt_pipeline:
           run_as:

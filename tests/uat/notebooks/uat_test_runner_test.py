@@ -23,7 +23,7 @@ Usage:
 Supported Environments:
 -----------------------
 - dev: Development environment (ctl_dev_bronze, ctl_dev_silver)
-- stg: Staging environment (ctl_stg_bronze, ctl_stg_silver)
+- stage: Staging environment (ctl_stage_bronze, ctl_stage_silver)
 - prod: Production environment (ctl_prod_bronze, ctl_prod_silver)
 """
 
@@ -97,26 +97,28 @@ class UATTestRunner:
         Initialize test runner
 
         Args:
-            env: Environment name (dev/stg/prod)
+            env: Environment name (dev/stage/prod)
             spark: SparkSession instance
         """
-        if env not in ["dev", "stg", "prod"]:
-            raise ValueError(f"Invalid environment: {env}. Must be dev/stg/prod")
+        normalized_env = "stage" if env == "stg" else env
 
-        self.env = env
+        if normalized_env not in ["dev", "stage", "prod"]:
+            raise ValueError(f"Invalid environment: {env}. Must be dev/stage/prod")
+
+        self.env = normalized_env
         self.spark = spark or SparkSession.builder.getOrCreate()
         self.results: list[TestResult] = []
 
         # Environment configuration
-        self.bronze_catalog = f"ctl_{env}_bronze"
-        self.silver_catalog = f"ctl_{env}_silver"
+        self.bronze_catalog = f"ctl_{normalized_env}_bronze"
+        self.silver_catalog = f"ctl_{normalized_env}_silver"
         self.schema = "chimeradb"
         self.s3_path = "s3://redpanda-ingest-raw/public/"
 
         # Initialize test categories
-        self.setup_tests = SetupTests(env, self.spark, dbutils)  # noqa: F821
-        self.bronze_tests = BronzeLayerTests(env, self.spark, dbutils)  # noqa: F821
-        self.silver_tests = SilverLayerTests(env, self.spark, dbutils)  # noqa: F821
+        self.setup_tests = SetupTests(normalized_env, self.spark, dbutils)  # noqa: F821
+        self.bronze_tests = BronzeLayerTests(normalized_env, self.spark, dbutils)  # noqa: F821
+        self.silver_tests = SilverLayerTests(normalized_env, self.spark, dbutils)  # noqa: F821
 
         print(f"🚀 UAT Test Runner initialized for environment: {env.upper()}")
         print(f"   Bronze Catalog: {self.bronze_catalog}")
@@ -398,7 +400,7 @@ class UATTestRunner:
 # runner.generate_report()
 
 # Example 2: Run specific phase only
-# runner = UATTestRunner(env="stg")
+# runner = UATTestRunner(env="stage")
 # runner.run_phase("bronze_quality")
 # runner.generate_report()
 

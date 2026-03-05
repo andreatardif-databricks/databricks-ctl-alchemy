@@ -10,6 +10,7 @@ targets:
       bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}/files
       serverless: true # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: ${workspace.current_user.short_name}_ # Enable isolated development with user-specific table names
+      affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
@@ -17,6 +18,7 @@ targets:
       admin_group: databricks-ctl-dev-us-east-1-data-eng
       run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
       run_as_salesforce_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+      run_as_alchemer_sp: 8810a5a3-5c81-488a-978f-e15bf6cf93b0
 
     
     resources:
@@ -52,4 +54,20 @@ targets:
             - group_name: ${var.admin_group}
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_salesforce_sp}
+              level: CAN_MANAGE
+        alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
+              level: CAN_MANAGE
+        alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
               level: CAN_MANAGE

@@ -11,6 +11,7 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared development environment
+      affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
@@ -20,7 +21,8 @@ targets:
 
       # service principals used to execute the pipelines
       run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
-      run_as_salesforce_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+      run_as_salesforce_sp: 219242cc-b594-43f4-890c-1ab57a91ccde
+      run_as_alchemer_sp: 89d7525e-5d5c-45fd-bfcd-9feadfd2c317
 
 
     permissions:
@@ -69,6 +71,27 @@ targets:
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_salesforce_sp}
               level: CAN_MANAGE
+        alchemer_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.deploy_sp}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
+              level: CAN_MANAGE
+        alchemer_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_alchemer_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.deploy_sp}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_alchemer_sp}
+              level: CAN_MANAGE
+
     
     presets:
       artifacts_dynamic_version: true

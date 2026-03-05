@@ -30,6 +30,10 @@ variables:
     description: "User prefix for table names (Used in local deployments only by setting the value in the _local target ymls). If set, enables local development mode by using prefixed(isolated) tables"
     default: ""
 
+  affiliate_suffix:
+    description: "Environment-specific suffix appended to Chimera source table names. Set per environment (e.g. dedryrun for dev, ctl for stage/prod)."
+    default: "ctl"
+
   # Identity variables (overridden per target)
   admin_group:
     description: "Admin group for pipeline permissions"
@@ -57,6 +61,18 @@ variables:
 
   run_as_salesforce_sp:
     description: "Service principal to run Salesforce pipelines as"
+    default: ""
+
+  run_as_alchemer_sp:
+    description: "Service principal to run Alchemer pipelines as"
+    default: ""
+
+  run_as_sp_chimera:
+    description: "Service principal to run Chimera pipelines as"
+    default: ""
+
+  run_as_sp_alchemer:
+    description: "Service principal to run Alchemer pipelines as"
     default: ""
 
 # =============================================================================
