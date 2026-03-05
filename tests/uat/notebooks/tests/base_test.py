@@ -53,17 +53,19 @@ class BaseTest:
         Initialize base test
 
         Args:
-            env: Environment name (dev/stg/prod)
+            env: Environment name (dev/stage/prod)
             spark: SparkSession instance
             dbutils: Databricks utilities instance
         """
-        self.env = env
+        normalized_env = "stage" if env == "stg" else env
+
+        self.env = normalized_env
         self.spark = spark
         self.dbutils = dbutils
 
         # Environment configuration
-        self.bronze_catalog = f"ctl_{env}_bronze"
-        self.silver_catalog = f"ctl_{env}_silver"
+        self.bronze_catalog = f"ctl_{normalized_env}_bronze"
+        self.silver_catalog = f"ctl_{normalized_env}_silver"
         self.schema = "chimeradb"
         self.s3_path = "s3://redpanda-ingest-raw/dedryrun/public/"
 
