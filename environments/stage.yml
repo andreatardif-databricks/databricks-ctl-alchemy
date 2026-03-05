@@ -20,9 +20,6 @@ targets:
       run_as_salesforce_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f
       run_as_alchemer_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f 
 
-    run_as:
-      service_principal_name: ${var.run_as_sp}
-    
     resources:
       pipelines:
         chimeradb_bronze_dlt_pipeline:
