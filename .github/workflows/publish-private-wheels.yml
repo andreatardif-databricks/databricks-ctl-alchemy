@@ -190,7 +190,7 @@ jobs:
             databricks fs mkdirs "$TARGET_DIR" || true
             echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
             databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
-        # done
+          done
           
           # Define the data sources (targets) in a loop
           # TARGETS=("chimeradb" "salesforcedb")

@@ -22,7 +22,7 @@ jobs:
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-stage
       project_packages_group: stage
-      private_schemas: ${{ env.PRIVATE_SCHEMAS }}
+      # private_schemas: ${{ env.PRIVATE_SCHEMAS }}
     secrets: inherit
 
   publish-private-wheel:
@@ -33,7 +33,7 @@ jobs:
       aws_region: us-east-1
       github_environment: ctl-databricks/ctl-stage
       project_packages_group: stage
-      private_schemas: "chimeradb,alchemerdb,salesforcedb"
+      # private_schemas: "chimeradb,alchemerdb,salesforcedb"
     secrets: inherit
 
   test:
