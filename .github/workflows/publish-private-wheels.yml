@@ -125,8 +125,12 @@ jobs:
           fi
           WHEEL_NAME="$(basename "$WHEEL")"
           
-          # Define the data sources (targets) in a loop
-          TARGETS=("chimeradb" "alchemerdb" "salesforcedb")
+          # Define upload targets
+          if [ "${{ inputs.project_packages_group }}" = "stage" ]; then
+            TARGETS=("chimeradb")
+          else
+            TARGETS=("chimeradb" "alchemerdb" "salesforcedb")
+          fi
           
 
           for DB in "${TARGETS[@]}"; do
@@ -147,4 +151,7 @@ jobs:
           echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
           echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
           echo "- UC Volume Chimera dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
-          echo "- UC Volume Alchemer dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchemerdb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ inputs.project_packages_group }}" != "stage" ]; then
+            echo "- UC Volume Alchemer dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchemerdb/external_libraries" >> $GITHUB_STEP_SUMMARY
+            echo "- UC Volume Salesforce dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/salesforcedb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          fi
