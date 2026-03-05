@@ -7,7 +7,7 @@
 _shared:
   dependencies: &common_dependencies
     - "pycryptodome==3.23.0"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
     - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
   
   libraries: &common_libraries
