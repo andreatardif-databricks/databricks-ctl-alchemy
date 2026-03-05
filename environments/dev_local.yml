@@ -39,6 +39,22 @@ targets:
               level: CAN_MANAGE
             - service_principal_name: ${var.run_as_chimera_sp}
               level: CAN_MANAGE
+        salesforce_bronze_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_salesforce_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_salesforce_sp}
+              level: CAN_MANAGE
+        salesforce_silver_dlt_pipeline:
+          run_as:
+            service_principal_name: ${var.run_as_salesforce_sp}
+          permissions:
+            - group_name: ${var.admin_group}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_salesforce_sp}
+              level: CAN_MANAGE
         alchemer_bronze_dlt_pipeline:
           run_as:
             service_principal_name: ${var.run_as_alchemer_sp}
