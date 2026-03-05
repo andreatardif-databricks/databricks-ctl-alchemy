@@ -23,7 +23,7 @@ def _get_catalog_and_env() -> tuple[str, str]:
     Examples:
     - ctl-dev -> (ctl, dev)
     - ctl-prod -> (ctl, prod)
-    - ctl-stage -> (ctl, stg)
+    - ctl-stage -> (ctl, stage)
     - ctl-external-contractors -> (ctl, external_contractors_v4c)
     - tai-prod -> (tai, prod)
 
@@ -35,7 +35,6 @@ def _get_catalog_and_env() -> tuple[str, str]:
     # Special mappings where env name != bundle_env
     ENV_MAPPINGS = {
         "external-contractors": "external_contractors_v4c",
-        "stage": "stg",
     }
 
     env_name = (
