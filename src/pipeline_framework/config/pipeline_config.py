@@ -116,6 +116,7 @@ class PipelineConfig:
         table_name: str,
         layer: str,
         env: str = "dev",
+        affiliate_suffix: str | None = None,
         catalog: str = "",
         schema: str = "",
         user_prefix: str | None = None,
@@ -134,6 +135,9 @@ class PipelineConfig:
             table_name: Name of the table to build config for
             layer: Layer name ('bronze', 'silver', etc.)
             env: Environment name for variable substitution (default: 'dev')
+            affiliate_suffix: Affiliate-specific suffix for partitioned table names
+                             (e.g. 'ctl' for prod/stage, 'dedryrun' for dev).
+                             If None, ${affiliate_suffix} placeholders will not be substituted.
             catalog: Optional catalog name override
             schema: Optional schema name override
             user_prefix: Optional user prefix for table names (local deployments)
@@ -147,7 +151,9 @@ class PipelineConfig:
         """
         # Load YAML with environment variable substitution
         loader = ConfigLoader()
-        config = loader.load_and_substitute(yaml_path, {"env": env})
+        config = loader.load_and_substitute(
+            yaml_path, {"env": env, "affiliate_suffix": affiliate_suffix}
+        )
 
         # Find the table definition
         tables = config.get("tables", [])

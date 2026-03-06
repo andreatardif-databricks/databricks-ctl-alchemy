@@ -50,6 +50,7 @@ tables:
                 table_name="test_table",
                 layer="bronze",
                 env="dev",
+                affiliate_suffix="test",
             )
 
             assert config.table == "test_table"
@@ -91,6 +92,7 @@ tables:
                 table_name="test_table",
                 layer="silver",
                 env="dev",
+                affiliate_suffix="test",
             )
 
             assert config.table == "test_table"
@@ -124,6 +126,7 @@ tables:
                 table_name="test_table",
                 layer="bronze",
                 env="prod",
+                affiliate_suffix="test",
             )
 
             assert config.source_path == "s3://bucket/prod/test_table"
@@ -154,6 +157,7 @@ tables:
                 table_name="test_table",
                 layer="bronze",
                 env="dev",
+                affiliate_suffix="test",
                 user_prefix="john_",
             )
 
@@ -188,6 +192,7 @@ tables:
                 yaml_path=temp_path,
                 table_name="test_table",
                 layer="bronze",
+                affiliate_suffix="test",
             )
 
             assert config.primary_keys == ["user_id", "session_id"]
@@ -223,6 +228,7 @@ tables:
                 yaml_path=temp_path,
                 table_name="test_table",
                 layer="silver",
+                affiliate_suffix="test",
             )
 
             assert config.transformers == [
@@ -265,6 +271,7 @@ tables:
                 yaml_path=temp_path,
                 table_name="test_table",
                 layer="silver",
+                affiliate_suffix="test",
             )
 
             # Should have merged config
@@ -301,6 +308,7 @@ tables:
                     yaml_path=temp_path,
                     table_name="nonexistent",
                     layer="bronze",
+                    affiliate_suffix="test",
                 )
         finally:
             Path(temp_path).unlink()
@@ -329,6 +337,7 @@ tables:
                 yaml_path=temp_path,
                 table_name="test_table",
                 layer="bronze",
+                affiliate_suffix="test",
             )
 
             assert config.source_path == "s3://custom/path/data"
@@ -364,6 +373,7 @@ tables:
                 yaml_path=temp_path,
                 table_name="callers",
                 layer="bronze",
+                affiliate_suffix="test",
             )
 
             # Build config for second table
@@ -371,6 +381,7 @@ tables:
                 yaml_path=temp_path,
                 table_name="counselors",
                 layer="bronze",
+                affiliate_suffix="test",
             )
 
             assert config1.table == "callers"
@@ -405,6 +416,7 @@ tables:
                     yaml_path=temp_path,
                     table_name="test_table",
                     layer="bronze",
+                    affiliate_suffix="test",
                 )
         finally:
             Path(temp_path).unlink()
