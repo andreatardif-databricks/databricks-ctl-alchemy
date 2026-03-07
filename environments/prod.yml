@@ -16,50 +16,13 @@ targets:
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
-      admin_user: aschnorr@crisistextline.org
+      admin_group: users  # TODO: set to the appropriate prod admin group
+      admin_user: aschnorr@crisistextline.org  # kept for reference; use admin_group for pipeline permissions
 
-      # optional principals for pipeline execution; leave blank if not used
+      # service principals for pipeline execution — set real UUIDs before promoting to prod
       run_as_chimera_sp: ""
       run_as_salesforce_sp: ""
       run_as_alchemer_sp: ""
-    
-    resources:
-      pipelines:
-        chimeradb_bronze_dlt_pipeline:
-          run_as:
-            service_principal_name: ${var.run_as_chimera_sp}
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-        chimeradb_silver_dlt_pipeline:
-          run_as:
-            service_principal_name: ${var.run_as_chimera_sp}
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-        salesforce_bronze_dlt_pipeline:
-          run_as:
-            service_principal_name: ${var.run_as_salesforce_sp}
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-        salesforce_silver_dlt_pipeline:
-          run_as:
-            service_principal_name: ${var.run_as_salesforce_sp}
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-        alchemer_bronze_dlt_pipeline:
-          run_as:
-            service_principal_name: ${var.run_as_alchemer_sp}
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-        alchemer_silver_dlt_pipeline:
-          run_as:
-            service_principal_name: ${var.run_as_alchemer_sp}
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
+
     git:
       branch: main
