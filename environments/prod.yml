@@ -17,7 +17,6 @@ targets:
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
       admin_group: users  # TODO: set to the appropriate prod admin group
-      admin_user: aschnorr@crisistextline.org  # kept for reference; use admin_group for pipeline permissions
 
       # service principals for pipeline execution — set real UUIDs before promoting to prod
       run_as_chimera_sp: ""
