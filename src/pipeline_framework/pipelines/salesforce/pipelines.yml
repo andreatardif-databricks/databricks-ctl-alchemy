@@ -24,6 +24,13 @@ resources:
       name: salesforce-bronze-dlt-pipeline
       catalog: ctl_${var.bundle_env}_bronze
       schema: salesforcedb
+      run_as:
+        service_principal_name: ${var.run_as_salesforce_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_salesforce_sp}
+          level: CAN_RUN
       ingestion_definition:
         connection_name: ctl-dbx-lfc-poc
         objects:
@@ -129,6 +136,13 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      run_as:
+        service_principal_name: ${var.run_as_salesforce_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_salesforce_sp}
+          level: CAN_RUN
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries

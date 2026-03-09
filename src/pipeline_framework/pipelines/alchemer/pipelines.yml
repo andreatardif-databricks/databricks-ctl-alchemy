@@ -32,6 +32,13 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      run_as:
+        service_principal_name: ${var.run_as_alchemer_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_alchemer_sp}
+          level: CAN_RUN
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
@@ -49,6 +56,13 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      run_as:
+        service_principal_name: ${var.run_as_alchemer_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_alchemer_sp}
+          level: CAN_RUN
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
