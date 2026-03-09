@@ -95,6 +95,12 @@ class PipelineConfig:
     spark: Any | None = None  # SparkSession
     strict_validation: bool = False
 
+    # ------------------------------------------------------------------
+    # Monitoring configuration (optional)
+    monitoring_enabled: bool = False
+    monitoring_labels: dict[str, str] = field(default_factory=dict)
+    monitoring_client: Any | None = None  # instantiated client or None
+
     def __post_init__(self) -> None:
         if not self.reader and self.reader_type:
             self.reader = self.reader_type
@@ -269,7 +275,7 @@ class PipelineConfig:
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
 
         # Build and return PipelineConfig
-        return cls(
+        pc = cls(
             catalog=catalog,
             schema=schema,
             table=resolved_table_name,
@@ -298,3 +304,20 @@ class PipelineConfig:
             spark=spark,
             strict_validation=True,
         )
+
+        # configure monitoring fields after object creation
+        monitoring_cfg = config.get("monitoring", {}) or {}
+        if monitoring_cfg.get("enabled"):
+            pc.monitoring_enabled = True
+            pc.monitoring_labels = monitoring_cfg.get("labels", {})
+            from pipeline_framework.monitoring.monitoring_client import MonitoringClient
+
+            pc.monitoring_client = MonitoringClient.from_secret_scope(
+                monitoring_cfg.get("datadog_secret_scope"),
+                monitoring_cfg.get("datadog_secret_key"),
+            )
+        else:
+            pc.monitoring_enabled = False
+            pc.monitoring_client = None
+
+        return pc

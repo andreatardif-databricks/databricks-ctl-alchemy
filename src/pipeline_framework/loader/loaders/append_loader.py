@@ -6,6 +6,9 @@ from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
+# import here to avoid circular dependency at package import time
+from pipeline_framework.monitoring.operational_metric import OperationalMetric
+
 
 class AppendLoader(BaseLoader):
     """Loader that uses streaming tables for append operations"""
@@ -27,8 +30,24 @@ class AppendLoader(BaseLoader):
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
-        # First register the streaming table
-        StreamingTableBuilder.register_streaming_table(self.config)
+        # wrap the registration in an OperationalMetric to capture duration and
+        # success/failure; callers may optionally register record counts.
+        with OperationalMetric(
+            table_name=getattr(self.config, "full_table_name", self.config.table),
+            labels=getattr(self.config, "monitoring_labels", {}),
+            monitoring_client=getattr(self.config, "monitoring_client", None),
+        ) as oms:
+            try:
+                # First register the streaming table
+                StreamingTableBuilder.register_streaming_table(self.config)
 
-        # Then build append flow to it
-        StreamingTableBuilder.build_append_flow(self.config, reader, transformer)
+                # Then build append flow to it
+                StreamingTableBuilder.build_append_flow(
+                    self.config, reader, transformer
+                )
+
+                oms.register_processed_successfully()
+            except Exception:
+                oms.register_processed_failed()
+                raise
+        oms.send_metrics()
