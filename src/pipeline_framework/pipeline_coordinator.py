@@ -49,8 +49,9 @@ class StreamingPipelineCoordinator:
         logger.info("Initializing pipeline loader...")
         loader = create_pipeline_loader(pipeline_config)
 
+        quarantine_table = f"ctl_external_contractors_v4c_silver.alchemerdb.{pipeline_config.table}_quarantine"
         logger.info("Building and registering streaming tables...")
-        loader.build_and_register(reader, transformer)
+        loader.build_and_register(reader, transformer, quarantine_name=quarantine_table)
 
         logger.info("Pipeline execution complete!")
         return loader
