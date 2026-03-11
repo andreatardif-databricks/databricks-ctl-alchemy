@@ -22,3 +22,21 @@ targets:
       
     run_as:
       service_principal_name: ${var.run_as_chimera_sp}
+
+    resources:
+      pipelines:
+        chimeradb_bronze_dlt_pipeline:
+          # Override env to 'dev' so the bronze source_prefix resolves to the
+          # correct preprod S3 bucket (hermes-preprod-us-east-1-ctl-dev-redpanda-ingest-raw).
+          # bundle_env stays as 'external_contractors_v4c' for catalog/schema naming.
+          configuration:
+            env: dev
+          run_as:
+            service_principal_name: ${var.run_as_chimera_sp}
+          permissions:
+            - group_name: ${var.admin_group_v4c}
+              level: CAN_MANAGE
+            - group_name: ${var.admin_group_data_eng}
+              level: CAN_MANAGE
+            - service_principal_name: ${var.run_as_chimera_sp}
+              level: CAN_MANAGE
