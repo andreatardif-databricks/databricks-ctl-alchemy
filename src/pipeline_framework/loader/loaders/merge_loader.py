@@ -112,6 +112,7 @@ class MergeLoader(BaseLoader):
             target_quarantine_table = f"{self.config.table}_quarantine"
 
         layer = getattr(self.config, "metadata", {}).get("layer")
+        spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
 
         # First register the streaming table
         StreamingTableBuilder.register_streaming_table(self.config)
@@ -129,7 +130,7 @@ class MergeLoader(BaseLoader):
                 f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"
             )
             reprocessing_staging_exists = _table_exists_sql(
-                self.spark, reprocessing_staging_table
+                spark, reprocessing_staging_table
             )
             logger.info(
                 f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
@@ -165,6 +166,10 @@ class MergeLoader(BaseLoader):
                 source=full_view_name,
                 primary_keys=self.config.primary_keys,
                 sequence_by=["last_modified_time"],
+                apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
+                apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
+                except_column_list=getattr(self.config, "except_column_list", None),
+                stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
             )
         else:
             StreamingTableBuilder.register_cdc_flow(
@@ -173,6 +178,10 @@ class MergeLoader(BaseLoader):
                 primary_keys=self.config.primary_keys,
                 sequence_by=["last_modified_time"],
                 layer="bronze",
+                apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
+                apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
+                except_column_list=getattr(self.config, "except_column_list", None),
+                stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
             )
 
         # Finally register AUTO CDC flow for merging/updating data
