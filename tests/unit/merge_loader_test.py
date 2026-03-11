@@ -191,7 +191,7 @@ def test_merge_loader_registers_cdc_flow_correctly(mock_cdc, mock_view, mock_str
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_append_flow")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_creates_quarantine_table_for_silver(
     mock_quarantine, mock_cdc, mock_view, mock_streaming
 ):
@@ -233,7 +233,7 @@ def test_merge_loader_creates_quarantine_table_for_silver(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_append_flow")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_bronze_no_quarantine(
     mock_quarantine, mock_cdc, mock_view, mock_streaming
 ):
