@@ -9,7 +9,7 @@ import re
 import dlt
 from config.pipeline_config import PipelineConfig
 from pyspark import pipelines as dp
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import SparkSession
 from pyspark.sql.functions import (
     col,
     current_timestamp,
@@ -22,35 +22,6 @@ from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
 
 logger = logging.getLogger(__name__)
-
-
-def _table_exists_uc(spark: SparkSession, fqtn: str) -> bool:
-    """
-    Robust UC table existence check: supports fully qualified catalog.schema.table
-    Falls back to catalog.tableExists for non-UC names.
-    """
-    parts = fqtn.split(".")
-    try:
-        parts = fqtn.split(".")
-        if len(parts) == 3:
-            catalog, schema, table = parts
-            rows = spark.sql(
-                f"SHOW TABLES IN {catalog}.{schema} LIKE '{table}'"
-            ).collect()
-            return len(rows) > 0
-        # Fallback: DESCRIBE TABLE for 2-part or 1-part names (allowed in DLT)
-        spark.sql(f"DESCRIBE TABLE {fqtn}").limit(1).collect()
-        return True
-    except Exception:
-        return False
-
-
-def _build_pk_join_expr(left: DataFrame, right: DataFrame, primary_keys: list[str]):
-    return [left[pk] == right[pk] for pk in primary_keys]
-
-
-def _build_pk_equality_sql(l_alias: str, r_alias: str, primary_keys: list[str]) -> str:
-    return " AND ".join([f"{l_alias}.{pk} = {r_alias}.{pk}" for pk in primary_keys])
 
 
 class StreamingTableBuilder:
@@ -175,7 +146,8 @@ class StreamingTableBuilder:
         """
 
         # Create flow name from target table name
-        flow_name = f"{target}_cdc_flow"
+        default_flow_name = f"{target}_{layer}_cdc_flow"
+        safe_flow_name = flow_name or default_flow_name
 
         # Prepare sequence_by column - required by CDC
         if sequence_by:
@@ -189,7 +161,7 @@ class StreamingTableBuilder:
 
         # Build parameters for create_auto_cdc_flow
         cdc_params = {
-            "flow_name": flow_name,
+            "flow_name": safe_flow_name,
             "target": target,
             "source": source,
             "keys": primary_keys,
@@ -206,13 +178,18 @@ class StreamingTableBuilder:
         if except_column_list:
             cdc_params["except_column_list"] = except_column_list
 
+        exclude_cols = except_column_list or []
         if layer != "bronze":
-            cdc_params["except_column_list"] = [
-                "_change_type",
-                "_commit_version",
-                "_commit_timestamp",
-                "reprocessing_id",
-            ]
+            exclude_cols.extend(
+                [
+                    "_change_type",
+                    "_commit_version",
+                    "_commit_timestamp",
+                    "reprocessing_id",
+                ]
+            )
+
+        cdc_params["except_column_list"] = exclude_cols
 
         # Use dp.create_auto_cdc_flow() - this is the AUTO CDC API
         # It automatically detects and processes CDF from the source
@@ -376,12 +353,10 @@ class StreamingTableBuilder:
             q_source = q_table_override
         else:
             if config.catalog and config.schema:
-                q_source = f"ctl_external_contractors_v4c_silver.{config.schema}.{config.table}_quarantine"
+                q_source = f"ctl_external_contractors_v4c_silver.{config.schema}.{config.table}_reprocess_staging"
             else:
-                q_source = f"{config.table}_quarantine"
-        q_source = (
-            f"ctl_external_contractors_v4c_silver.chimeradb.{config.table}_quarantine"
-        )
+                q_source = f"{config.table}_reprocess_staging"
+        q_source = f"ctl_external_contractors_v4c_silver.alchemerdb.{config.table}_reprocess_staging"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)
 
         try:

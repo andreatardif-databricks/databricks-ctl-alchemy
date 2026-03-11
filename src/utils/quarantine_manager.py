@@ -2,7 +2,6 @@
 import re
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql import functions as F
 from pyspark.sql.functions import lit
 
 
@@ -72,72 +71,3 @@ class QuarantineManager:
         df = df.drop("quarantined_at") if "quarantined_at" in df.columns else df
 
         return df
-
-    @classmethod
-    def _execute_status_merge(
-        cls, source_table: str, batch_df: DataFrame, join_keys: list[str]
-    ):
-        """
-        Internal helper: Performs the actual MERGE on a static (batch) DataFrame.
-        """
-        # A) Check if batch is empty
-        if batch_df.isEmpty():
-            return
-
-        spark = SparkSession.getActiveSession()
-
-        # B) Filter for success (error_details is null/empty)
-        success_df = (
-            batch_df.filter(
-                (F.col("error_details").isNull())
-                | (F.size(F.col("error_details")) == 0)
-            )
-            .select(*join_keys)
-            .distinct()
-        )
-
-        if success_df.isEmpty():
-            return
-
-        # C) Run Merge
-        temp_view = f"tmp_quarantine_updates_{abs(hash(source_table))}"
-        success_df.createOrReplaceTempView(temp_view)
-
-        join_condition = " AND ".join([f"target.{k} = source.{k}" for k in join_keys])
-
-        # Merge back to source to update status
-        merge_sql = f"""
-            MERGE INTO {source_table} AS target
-            USING {temp_view} AS source
-            ON {join_condition}
-            WHEN MATCHED THEN
-              UPDATE SET target.recovery_status = 'completed'
-        """
-        try:
-            spark.sql(merge_sql)
-        except Exception as e:
-            raise e
-        finally:
-            spark.catalog.dropTempView(temp_view)
-
-    @classmethod
-    def update_source_status(
-        cls, source_table: str, processed_df: DataFrame, join_keys: list[str]
-    ):
-        """
-        Updates the source quarantine table.
-        Handles both Streaming (via foreachBatch) and Batch DataFrames automatically.
-        """
-        # CASE 1: STREAMING DATAFRAME
-        if processed_df.isStreaming:
-            # We define a function to apply to every micro-batch
-            def _update_microbatch(batch_df, batch_id):
-                cls._execute_status_merge(source_table, batch_df, join_keys)
-
-            # Return the writer. The caller must typically call .start() on this
-            # depending on how they chain their writers.
-            return processed_df.writeStream.foreachBatch(_update_microbatch)
-
-        # CASE 2: BATCH DATAFRAME
-        else:
-            cls._execute_status_merge(source_table, processed_df, join_keys)

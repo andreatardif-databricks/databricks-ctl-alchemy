@@ -23,27 +23,27 @@ def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
         raise ValueError("Invalid FQTN: empty or whitespace-only string")
 
     fqtn = fqtn.strip()
-    # parts = [p.strip() for p in fqtn.split(".") if p.strip()]
+    parts = [p.strip() for p in fqtn.split(".") if p.strip()]
 
     if fqtn:
-        # catalog, schema, table = parts
-        # # Validate identifiers to prevent SQL injection
-        # for identifier in [catalog, schema, table]:
-        #     if not all(c.isalnum() or c in '_-' for c in identifier):
-        #         raise ValueError(f"Invalid identifier format in FQTN: {fqtn}")
+        catalog, schema, table = parts
+        # Validate identifiers to prevent SQL injection
+        for identifier in [catalog, schema, table]:
+            if not all(c.isalnum() or c in "_-" for c in identifier):
+                raise ValueError(f"Invalid identifier format in FQTN: {fqtn}")
 
-        # Note: For quarantine tables, always check in silver catalog (not input catalog which may be bronze)
-        silver_catalog = "ctl_external_contractors_v4c_silver"
-        schema = "alchemerdb"
-        table = fqtn
-        logger.info(
-            f"Checking quarantine table: catalog={silver_catalog}, schema={schema}, table={table}"
-        )
+        # # Note: For quarantine tables, always check in silver catalog (not input catalog which may be bronze)
+        # catalog = "ctl_external_contractors_v4c_silver"
+        # schema = "alchemerdb"
+        # table = fqtn
+        # logger.info(
+        #     f"Checking quarantine table: catalog={silver_catalog}, schema={schema}, table={table}"
+        # )
 
         # SHOW TABLES is most reliable for UC tables
         try:
             rows = spark.sql(
-                f"SHOW TABLES IN {silver_catalog}.{schema} LIKE '{table}'"
+                f"SHOW TABLES IN {catalog}.{schema} LIKE '{table}'"
             ).collect()
             exists = len(rows) > 0
             logger.info(f"SHOW TABLES result for {fqtn}: exists={exists}")
@@ -54,7 +54,7 @@ def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
             )
             # Fallback to DESCRIBE TABLE with silver catalog
             try:
-                silver_fqtn = f"{silver_catalog}.{schema}.{table}"
+                silver_fqtn = f"{catalog}.{schema}.{table}"
                 spark.sql(f"DESCRIBE TABLE {silver_fqtn}").limit(1).collect()
                 logger.info(f"Quarantine table found via DESCRIBE: {silver_fqtn}")
                 return True
@@ -114,26 +114,28 @@ class MergeLoader(BaseLoader):
 
         # Check if quarantine table exists (critical for replay flow setup)
         spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
-        quarantine_table_exists = False
-
-        if target_quarantine_table:
+        reprocessing_staging_exists = False
+        reprocessing_staging_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_reprocess_staging"
+        if reprocessing_staging_table:
             logger.info(
-                f"Attempting to check quarantine table: {target_quarantine_table}"
+                f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"
             )
-            quarantine_table_exists = _table_exists_sql(spark, target_quarantine_table)
+            reprocessing_staging_exists = _table_exists_sql(
+                spark, reprocessing_staging_table
+            )
             logger.info(
-                f"Quarantine table existence check for {target_quarantine_table}: {quarantine_table_exists}"
+                f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
             )
 
         # Register quarantine replay flow only if table exists
-        if layer != "silver" and quarantine_table_exists:
+        if layer != "silver" and reprocessing_staging_exists:
             # Register quarantine ready view
-            full_replay_view_name = f"{self.config.table}_quarantine_ready_view"
+            full_replay_view_name = f"{self.config.table}_reprocessing_ready_view"
             StreamingTableBuilder.register_quarantine_ready_view(
                 config=self.config,
                 transformer=transformer,
                 view_name=full_replay_view_name,
-                q_table_override=target_quarantine_table,
+                q_table_override=reprocessing_staging_table,
             )
             StreamingTableBuilder.register_cdc_flow(
                 target=target_table,
