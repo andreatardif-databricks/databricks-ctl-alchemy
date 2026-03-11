@@ -117,7 +117,6 @@ class MergeLoader(BaseLoader):
         StreamingTableBuilder.register_streaming_table(self.config)
 
         # Check if quarantine table exists (critical for replay flow setup)
-        spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
         reprocessing_staging_exists = False
 
         if self.config.catalog and self.config.schema:
@@ -130,7 +129,7 @@ class MergeLoader(BaseLoader):
                 f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"
             )
             reprocessing_staging_exists = _table_exists_sql(
-                spark, reprocessing_staging_table
+                self.spark, reprocessing_staging_table
             )
             logger.info(
                 f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
