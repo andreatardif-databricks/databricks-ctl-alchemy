@@ -179,7 +179,7 @@ def test_merge_loader_registers_cdc_flow_correctly(mock_cdc, mock_view, mock_str
         "Target must be fully qualified table name"
     )
     assert call_kwargs["primary_keys"] == ["id"], "Primary keys must match config"
-    assert call_kwargs["sequence_by"] == ["enqueue_time"], (
+    assert call_kwargs["sequence_by"] == ["last_modified_time", "enqueue_time"], (
         "Sequence column must match config"
     )
     assert call_kwargs["source"] == "test_catalog_test_schema_test_table_view", (
@@ -226,7 +226,7 @@ def test_merge_loader_creates_quarantine_table_for_silver(
         "Quarantine must filter for error rows only"
     )
     assert quarantine_call["flow_name"] == (
-        "test_catalog.test_schema.test_table_quarantine_quarantine_append"
+        "test_catalog.test_schema.test_table_quarantine_quarantine_merge"
     ), "Flow name must be unique"
 
 

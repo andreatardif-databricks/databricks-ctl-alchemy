@@ -165,7 +165,7 @@ class MergeLoader(BaseLoader):
                 target=target_table,
                 source=full_view_name,
                 primary_keys=self.config.primary_keys,
-                sequence_by=["last_modified_time"],
+                sequence_by=["last_modified_time"] + self.config.sequence_by,
                 apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
                 apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
                 except_column_list=getattr(self.config, "except_column_list", None),
@@ -176,7 +176,7 @@ class MergeLoader(BaseLoader):
                 target=target_table,
                 source=full_view_name,
                 primary_keys=self.config.primary_keys,
-                sequence_by=["last_modified_time"],
+                sequence_by=["last_modified_time"] + self.config.sequence_by,
                 layer="bronze",
                 apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
                 apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
