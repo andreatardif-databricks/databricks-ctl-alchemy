@@ -46,6 +46,8 @@ resources:
       configuration:
         <<: *base_configuration
         layer: bronze
+        env: dev
+        
 
     # =========================================================================
     # SILVER PIPELINE: Processes and transforms bronze data
