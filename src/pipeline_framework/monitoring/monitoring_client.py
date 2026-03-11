@@ -1,6 +1,5 @@
 import logging
 import time
-from typing import Optional
 
 import requests
 from databricks.sdk.runtime import dbutils
@@ -40,30 +39,24 @@ class MonitoringClient:
     @classmethod
     def from_secret_scope(
         cls, secret_scope: str, secret_key: str
-    ) -> Optional["MonitoringClient"]:
+    ) -> "MonitoringClient":
         """Factory that reads API key from a Databricks secret scope.
 
-        Returns ``None`` if the secret cannot be fetched or the service is
-        unreachable.  This makes it easy for callers to simply pass the result
-        along and have monitoring silently disabled.
+        The method will raise if the secret cannot be fetched or the service is
+        unreachable; callers should catch this if they wish to make monitoring
+        optional.  Validation is performed by the constructor.
         """
-        try:
-            api_key = get_secret_from_databricks_secret_manager(
-                secret_scope=secret_scope,
-                secret_key=secret_key,
-                dbutils=dbutils,
-            )
-            if not api_key:
-                logger.warning(
-                    "Datadog API key is empty (scope=%s key=%s)",
-                    secret_scope,
-                    secret_key,
-                )
-                return None
-            return cls(api_key)
-        except Exception as exc:  # pylint: disable=broad-except
-            logger.warning("Cannot create MonitoringClient: %s", exc)
-            return None
+        api_key = get_secret_from_databricks_secret_manager(
+            secret_scope=secret_scope,
+            secret_key=secret_key,
+            dbutils=dbutils,
+        )
+        if not api_key:
+            msg = f"Datadog API key is empty (scope={secret_scope} key={secret_key})"
+            logger.error(msg)
+            raise RuntimeError(msg)
+        # constructor does validation and will raise if it fails
+        return cls(api_key)
 
     def push_metrics(self, metrics: list[DatadogMetric]) -> None:
         """Push a list of metrics to Datadog.
@@ -74,16 +67,45 @@ class MonitoringClient:
         if not metrics:
             return
 
-        payload = {"series": [m.to_json() for m in metrics]}
+        # basic validation: names must be str, values numeric, tags list of str
+        for m in metrics:
+            if not isinstance(m.name, str):
+                raise ValueError(f"Metric name must be string, got {type(m.name)}")
+            if not isinstance(m.value, (int, float)):
+                raise ValueError(f"Metric value must be numeric, got {type(m.value)}")
+            if not all(isinstance(t, str) for t in m.tags):
+                raise ValueError(f"All tags must be strings, got {m.tags}")
+
+        series_list = [m.to_json() for m in metrics]
+        # ensure serialization produced a list of dicts; an array at top level
+        # would trigger Datadog 400 error complaining about map vs array.
+        for item in series_list:
+            if not isinstance(item, dict):
+                raise ValueError(f"Metric.to_json() returned non-dict: {item!r}")
+
+        payload = {"series": series_list}
+
+        # sanity check on payload structure
+        if not isinstance(payload, dict) or "series" not in payload:
+            raise RuntimeError(f"unexpected payload structure: {payload!r}")
         headers = {"Content-Type": "application/json", "DD-API-KEY": self.api_key}
 
         retries = 5
         backoff = 1
+        last_exc: Exception | None = None
         for attempt in range(retries):
             try:
+                logger.debug("Datadog payload: %s", payload)
                 resp = requests.post(
                     self._URL, headers=headers, json=payload, timeout=10
                 )
+                if resp.status_code not in (200, 202):
+                    logger.debug("Datadog response body: %s", resp.text)
+                if resp.status_code == 400:
+                    # provide a clear error including payload
+                    raise requests.exceptions.HTTPError(
+                        f"Datadog rejected payload: {resp.text}", response=resp
+                    )
                 if resp.status_code in (408, 502, 503, 504):
                     raise requests.exceptions.RequestException(
                         f"retryable status {resp.status_code}"
@@ -91,13 +113,17 @@ class MonitoringClient:
                 resp.raise_for_status()
                 return
             except requests.exceptions.RequestException as exc:
+                last_exc = exc
                 if attempt == retries - 1:
                     logger.warning(
                         "Failed to push metrics after %d attempts: %s", retries, exc
                     )
-                    return
+                    break
                 logger.debug(
                     "push_metrics attempt %d failed, retrying: %s", attempt + 1, exc
                 )
                 time.sleep(backoff)
                 backoff *= 2
+        # if we exhausted retries, raise the last exception
+        if last_exc:
+            raise last_exc

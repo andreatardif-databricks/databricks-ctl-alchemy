@@ -22,6 +22,8 @@ class DatadogMetric:
     value: float
     tags: list[str]
     timestamp: float | None = None
+    # datadog metric type enum: 0=gauge,1=count,2=rate, etc.
+    metric_type: int = 0  # default gauge
 
     def to_json(self) -> dict:
         """Return representation suitable for Datadog v2 series API.
@@ -32,4 +34,11 @@ class DatadogMetric:
 
         """
         ts = self.timestamp if self.timestamp is not None else int(time.time())
-        return {"metric": self.name, "points": [[ts, self.value]], "tags": self.tags}
+        # Datadog v2 series API expects a type (gauge, count, etc.); gauge is
+        # appropriate for our per-table metrics.
+        return {
+            "metric": self.name,
+            "points": [{"timestamp": ts, "value": self.value}],
+            "tags": self.tags,
+            "type": self.metric_type,
+        }

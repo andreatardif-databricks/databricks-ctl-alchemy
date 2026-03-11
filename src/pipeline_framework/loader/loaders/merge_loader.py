@@ -7,7 +7,7 @@ from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
 # metrics support
-from pipeline_framework.monitoring.operational_metric import OperationalMetric
+from monitoring.operational_metric import OperationalMetric
 
 
 class MergeLoader(BaseLoader):

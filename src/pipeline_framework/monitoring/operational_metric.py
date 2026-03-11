@@ -85,15 +85,20 @@ class OperationalMetric:
     def send_metrics(self) -> None:
         """Batch-push all collected metrics and clear the buffer.
 
-        If no monitoring client is configured the call is a no-op.
+        If no monitoring client is configured the call is a no-op.  Any exception
+        thrown by the client is propagated, allowing the caller to detect and
+        react to Datadog connectivity/authorization issues.
         """
         if not self.monitoring_client:
             logger.debug("Monitoring client not configured; skipping send")
             return
         try:
             self.monitoring_client.push_metrics(self.metrics)
-        except Exception as exc:  # pragma: no cover - safety
-            logger.warning("Failed to send operational metrics: %s", exc)
+        except Exception as exc:
+            logger.warning(
+                "Failed to push metrics for table %s: %s", self.table_name, exc
+            )
+            raise
         finally:
             # clear regardless of outcome so subsequent runs start clean
             self.metrics = []
