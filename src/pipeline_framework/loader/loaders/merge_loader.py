@@ -25,43 +25,47 @@ def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
     fqtn = fqtn.strip()
     parts = [p.strip() for p in fqtn.split(".") if p.strip()]
 
-    if fqtn:
+    if not parts:
+        return False
+
+    if len(parts) == 3:
         catalog, schema, table = parts
-        # Validate identifiers to prevent SQL injection
-        for identifier in [catalog, schema, table]:
-            if not all(c.isalnum() or c in "_-" for c in identifier):
-                raise ValueError(f"Invalid identifier format in FQTN: {fqtn}")
+        schema_str = f" IN {catalog}.{schema}"
+        identifiers = [catalog, schema, table]
+    elif len(parts) == 2:
+        schema, table = parts
+        schema_str = f" IN {schema}"
+        identifiers = [schema, table]
+    else:
+        table = parts[0]
+        schema_str = ""
+        identifiers = [table]
 
-        # # Note: For quarantine tables, always check in silver catalog (not input catalog which may be bronze)
-        # catalog = "ctl_external_contractors_v4c_silver"
-        # schema = "alchemerdb"
-        # table = fqtn
-        # logger.info(
-        #     f"Checking quarantine table: catalog={silver_catalog}, schema={schema}, table={table}"
-        # )
+    # Validate identifiers to prevent SQL injection
+    for identifier in identifiers:
+        if not all(c.isalnum() or c in "_-" for c in identifier):
+            raise ValueError(f"Invalid identifier format in FQTN: {fqtn}")
 
-        # SHOW TABLES is most reliable for UC tables
+    # SHOW TABLES is most reliable for UC tables
+    try:
+        query = f"SHOW TABLES{schema_str} LIKE '{table}'"
+        rows = spark.sql(query).collect()
+        exists = len(rows) > 0
+        logger.info(f"SHOW TABLES result for {fqtn}: exists={exists}")
+        return exists
+    except Exception as show_tables_error:
+        logger.warning(
+            f"SHOW TABLES check failed for {fqtn}: {str(show_tables_error)}. Query: {query}"
+        )
+        # Fallback to DESCRIBE TABLE
         try:
-            rows = spark.sql(
-                f"SHOW TABLES IN {catalog}.{schema} LIKE '{table}'"
-            ).collect()
-            exists = len(rows) > 0
-            logger.info(f"SHOW TABLES result for {fqtn}: exists={exists}")
-            return exists
-        except Exception as show_tables_error:
-            logger.warning(
-                f"SHOW TABLES check failed for {fqtn}: {str(show_tables_error)}"
-            )
-            # Fallback to DESCRIBE TABLE with silver catalog
-            try:
-                silver_fqtn = f"{catalog}.{schema}.{table}"
-                spark.sql(f"DESCRIBE TABLE {silver_fqtn}").limit(1).collect()
-                logger.info(f"Quarantine table found via DESCRIBE: {silver_fqtn}")
-                return True
-            except Exception as describe_error:
-                error_msg = f"Quarantine table check failed for {fqtn}. SHOW TABLES error: {str(show_tables_error)}. DESCRIBE error: {str(describe_error)}"
-                logger.error(error_msg)
-                return False
+            spark.sql(f"DESCRIBE TABLE {fqtn}").limit(1).collect()
+            logger.info(f"Quarantine table found via DESCRIBE: {fqtn}")
+            return True
+        except Exception as describe_error:
+            error_msg = f"Quarantine table check failed for {fqtn}. SHOW TABLES error: {str(show_tables_error)}. DESCRIBE error: {str(describe_error)}"
+            logger.error(error_msg)
+            return False
 
 
 class MergeLoader(BaseLoader):
@@ -115,7 +119,12 @@ class MergeLoader(BaseLoader):
         # Check if quarantine table exists (critical for replay flow setup)
         spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
         reprocessing_staging_exists = False
-        reprocessing_staging_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_reprocess_staging"
+
+        if self.config.catalog and self.config.schema:
+            reprocessing_staging_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_reprocess_staging"
+        else:
+            reprocessing_staging_table = f"{self.config.table}_reprocess_staging"
+
         if reprocessing_staging_table:
             logger.info(
                 f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"

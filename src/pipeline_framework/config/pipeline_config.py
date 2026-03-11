@@ -268,10 +268,19 @@ class PipelineConfig:
         # Maintain backward compatibility with old json_spec field
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
 
+        final_catalog = catalog or merged_config.get("catalog", "")
+        final_schema = schema or merged_config.get("schema", "")
+
+        if layer == "bronze":
+            if not final_catalog:
+                final_catalog = merged_config.get("source_catalog", "")
+            if not final_schema:
+                final_schema = merged_config.get("source_schema", "")
+
         # Build and return PipelineConfig
         return cls(
-            catalog=catalog,
-            schema=schema,
+            catalog=final_catalog,
+            schema=final_schema,
             table=resolved_table_name,
             table_properties=merged_config.get("table_properties", {}),
             table_schema=merged_config.get("table_schema"),
