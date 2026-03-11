@@ -80,7 +80,7 @@ class MergeLoader(BaseLoader):
         """
         self.config = config
 
-    def build_and_register(self, reader, transformer, quarantine_name):
+    def build_and_register(self, reader, transformer):
         """
         Build and register streaming table, view, and CDC flow for merging
 
