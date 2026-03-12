@@ -29,7 +29,7 @@ def test_int6_quarantine_logic_propagation(spark, integration_config):
     INT-6: Verifies that if a transformer adds error metadata,
     the loader correctly identifies it for potential quarantine routing.
     """
-    # 1. SETUP: Create "Dirty" data (simulating output from INT-1/INT-2)
+    #  SETUP: Create "Dirty" data (simulating output from INT-1/INT-2)
     # We add a column 'dl_error_details' which our framework uses for quarantine
     dirty_data = [
         Row(id=1, val="good", dl_error_details=None),
@@ -37,15 +37,15 @@ def test_int6_quarantine_logic_propagation(spark, integration_config):
     ]
     df = spark.createDataFrame(dirty_data)
 
-    # 2. SETUP: Mock a transformer that returns this dirty data
+    #  SETUP: Mock a transformer that returns this dirty data
     mock_transformer = MagicMock()
     mock_transformer.transform.return_value = lambda _df: df
 
-    # 3. ACT: Build and Register
+    #   Build and Register
     loader = create_pipeline_loader(integration_config)
     loader.build_and_register(reader=MagicMock(), transformer=mock_transformer)
 
-    # 4. ASSERT: Verify the "Handshake"
+    #  ASSERT: Verify the "Handshake"
     # Even if we don't have a separate 'Quarantine' table yet,
     # the loader must not drop the error column.
 

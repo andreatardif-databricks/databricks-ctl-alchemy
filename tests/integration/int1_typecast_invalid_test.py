@@ -5,11 +5,6 @@ import pyspark.sql.functions as F
 import pytest
 from pyspark.sql import Row
 
-# Forces the Spark worker to use the exact same Python as your test runner
-os.environ["PYSPARK_PYTHON"] = sys.executable
-os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
-# Increases stability on Windows for Python/Java socket communication
-os.environ["PYTHONHASHSEED"] = "0"
 # SETUP PATHS
 pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
@@ -33,19 +28,19 @@ def test_int1_error_propagation_complete(spark, integration_config):
     INT-1: Invalid Cast Populates error_details.
     This test simulates a scenario where the TypeCastTransformer encounters an invalid date format.
     """
-    # --- STEP 1: INPUT DATA ---
+    # INPUT DATA ---
     data = [
         Row(id=1, event_ts="2023-01-01 12:00:00", pii_note="Normal"),
         Row(id=2, event_ts="broken_abc", pii_note="Private PHI"),
     ]
     df = spark.createDataFrame(data)
 
-    # --- STEP 2: TYPE CASTING ---
+    #  TYPE CASTING ---
     integration_config.type_cast_config = {"event_ts": "timestamp"}
     caster = TypeCastTransformer(config=integration_config)
     casted_df = caster._transform(df)
 
-    # --- STEP 3: THE BRIDGE (Aligning with Redactor expectations) ---
+    #   (Aligning with Redactor expectations) ---
     error_ddl = "array<struct<error_code:string,transformer:string,field:string,error_message:string,exception:string,timestamp:string>>"
 
     error_struct = F.struct(
@@ -76,26 +71,33 @@ def test_int1_error_propagation_complete(spark, integration_config):
     ]
     redactor = FieldRedactionTransformer(config=integration_config)
     final_df = redactor._transform(bridged_df)
-    # final_df.show(truncate=False)
-    # --- STEP 5: FINAL ASSERTIONS ---
 
-    # --- STEP 5: FINAL ASSERTIONS ---
+    #  FINAL ASSERTIONS ---
+    results = sorted(final_df.collect(), key=lambda x: x.id)
+    row_good = results[0]
+    row_bad = results[1]
 
-    # ALWAYS CHECK METADATA (Safe on Windows)
-    assert "error_details" in final_df.columns
-    assert final_df.schema["event_ts"].dataType.simpleString() == "timestamp"
+    # Verification of P0 Requirements
+    assert len(results) == 2, "P0 Failure: Rows were dropped!"
+    assert row_bad.event_ts is None, "Try_cast failed to nullify bad date"
+    assert row_bad.error_details is not None, "Metadata failed to propagate"
 
-    # DATA CHECK: Only run if we aren't on a broken Windows Spark environment
-    # This ensures the P0 is fully validated in GitHub Actions (Linux)
-    if os.name != "nt":  # 'nt' means Windows
-        results = sorted(final_df.collect(), key=lambda x: x.id)
-        row_bad = results[1]
+    # Handshake verification
+    assert row_bad.pii_note == "[REDACTED]", (
+        f"Handshake failed! Expected [REDACTED], got '{row_bad.pii_note}'"
+    )
+    assert row_good.pii_note == "Normal", "Good data was incorrectly redacted"
 
-        assert len(results) == 2, "Rows were silently dropped!"
-        assert row_bad.pii_note == "[REDACTED]", "Handshake failed!"
-        print("✅ Full Data Validation Passed (Linux/CI Mode)")
-    else:
-        # On Windows, we verify the Execution Plan instead of the Data
-        plan = final_df._jdf.queryExecution().logical().toString()
-        assert "error_details" in plan
-        print("⚠️ Metadata-only Validation Passed (Local Windows Mode)")
+    #  VERIFY STRUCT CONTENT (As per your table definition)
+    # Access the first error in the array for the bad row
+    error_entry = row_bad.error_details[0]
+
+    assert error_entry.error_code == "CAST_ERROR", "Wrong error code in metadata"
+    assert error_entry.transformer == "TypeCastTransformer", (
+        "Wrong transformer attributed"
+    )
+    assert error_entry.field == "event_ts", "Wrong field flagged"
+    assert error_entry.timestamp is not None, "Timestamp missing in audit log"
+    print(
+        "\nINT-1 Passed: Metadata handshake successful using restricted namespace syntax."
+    )

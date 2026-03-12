@@ -2,13 +2,13 @@ import os
 import sys
 from unittest.mock import MagicMock, patch
 
-# 1. SETUP: Ensure the framework is in the Python path
+#  SETUP: Ensure the framework is in the Python path
 pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
 )
 sys.path.insert(0, pipeline_framework_path)
 
-# 2. MOCK: DLT boundary for local execution
+#  MOCK: DLT boundary for local execution
 with patch.dict(sys.modules, {"pyspark.pipelines": MagicMock()}):
     from config.pipeline_config import PipelineConfig
 

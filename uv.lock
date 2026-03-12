@@ -32,12 +32,6 @@ dev = [
     { name = "pytest-xdist" },
     { name = "ruff" },
 ]
-integration = [
-    { name = "chispa" },
-    { name = "pandas" },
-    { name = "pyspark" },
-    { name = "pytest" },
-]
 
 [package.metadata]
 requires-dist = [
@@ -65,12 +59,6 @@ dev = [
     { name = "pytest-dotenv", specifier = ">=0.5.2" },
     { name = "pytest-xdist", specifier = ">=3.5.0" },
     { name = "ruff", specifier = ">=0.14.2" },
-]
-integration = [
-    { name = "chispa" },
-    { name = "pandas" },
-    { name = "pyspark", specifier = ">=4.0.0" },
-    { name = "pytest" },
 ]
 
 [[package]]
