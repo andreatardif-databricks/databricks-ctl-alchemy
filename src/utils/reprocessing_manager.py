@@ -1,16 +1,16 @@
-# quarantine_manager.py
+# reprocessing_manager.py
 import re
 
 from pyspark.sql import DataFrame, SparkSession
 
 
-class QuarantineManager:
+class ReprocessingManager:
     """
     Helpers to work with quarantine datasets.
     """
 
     @classmethod
-    def build_ready_replay_df(
+    def build_reprocessing_df(
         cls,
         source: str,  # quarantine table/view name OR SELECT SQL
         transformer,  # your silver transformer pipeline (same object you pass today)

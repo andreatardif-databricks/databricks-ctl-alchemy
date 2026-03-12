@@ -278,6 +278,8 @@ class StreamingTableBuilder:
             quarantine_filter = "error_details IS NOT NULL"
             df = df.filter(quarantine_filter)
 
+            df = df.withColumn("last_modified_time", current_timestamp())
+
             # Cleanup reserved columns
             reserved = ["_change_type", "_commit_version", "_commit_timestamp"]
             cols_to_remove = [c for c in reserved if c in df.columns]
@@ -340,11 +342,11 @@ class StreamingTableBuilder:
                 )
 
                 if "enqueue_time" in df.columns:
-                    ready_df = df.withColumn(
+                    df = df.withColumn(
                         "enqueue_time", col("enqueue_time").cast("string")
                     )
-
-                return ready_df
+                df = df.withColumn("last_modified_time", current_timestamp())
+                return df
 
         except Exception:
             from utils.reprocessing_manager import ReprocessingManager
