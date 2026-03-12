@@ -14,9 +14,7 @@ from pyspark.sql.functions import (
     col,
     current_timestamp,
     expr,
-    lit,
     struct,
-    when,
 )
 from reader.base_reader import BaseReader
 from transformer.base_transformer import BaseTransformer
@@ -186,7 +184,6 @@ class StreamingTableBuilder:
                     "_change_type",
                     "_commit_version",
                     "_commit_timestamp",
-                    "reprocessing_id",
                 ]
             )
 
@@ -220,7 +217,6 @@ class StreamingTableBuilder:
         # Validate that view_name is provided
         if view_name is None:
             raise ValueError("view_name cannot be None - a view name must be provided")
-        layer = getattr(config, "metadata", {}).get("layer")
 
         @dp.view(
             name=view_name,
@@ -233,8 +229,6 @@ class StreamingTableBuilder:
             if transformer:
                 df = transformer.transform()(df)
             df = df.withColumn("last_modified_time", current_timestamp())
-            if layer == "bronze":
-                df = df.withColumn("reprocessing_id", lit(None).cast("string"))
 
             return df
 
@@ -281,33 +275,8 @@ class StreamingTableBuilder:
             # 2. Apply Transformer and Filter
             if transformer:
                 df = transformer.transform()(df)
-            # if condition and condition.strip():
-            #     df = df.filter(condition)
-            df = df.withColumn(
-                "reprocessing_id",
-                when(
-                    col("error_details").isNotNull() & col("reprocessing_id").isNull(),
-                    expr("uuid()"),
-                ).otherwise(col("reprocessing_id")),
-            )
-            # 2. UPDATE THE FILTER CONDITION
-            # We must allow rows where reprocessing_id exists, even if error_details is now NULL
-            # This ensures "Success" updates reach the quarantine table.
-            quarantine_filter = (
-                "(error_details IS NOT NULL) OR (reprocessing_id IS NOT NULL)"
-            )
+            quarantine_filter = "error_details IS NOT NULL"
             df = df.filter(quarantine_filter)
-
-            # 3. Now apply the status logic
-            df = df.withColumn(
-                "recovery_status",
-                when(
-                    col("reprocessing_id").isNotNull() & col("error_details").isNull(),
-                    lit("success"),
-                )
-                .when(col("error_details").isNotNull(), lit("failed"))
-                .otherwise(lit("initial")),
-            ).withColumn("last_modified_time", current_timestamp())
 
             # Cleanup reserved columns
             reserved = ["_change_type", "_commit_version", "_commit_timestamp"]
@@ -317,24 +286,24 @@ class StreamingTableBuilder:
             return df
 
         # 4. DLT Apply Changes (The Upsert)
-        # Important: We must include 'reprocessing_id' in the keys to ensure
-        # the merge closes the loop correctly.
+
         dlt.apply_changes(
             target=target,
             source=f"{safe_name}_prepared",
-            keys=["reprocessing_id"],  # This is now our primary join key for Quarantine
+            keys=config.primary_keys,
             sequence_by=col("last_modified_time"),
             stored_as_scd_type=1,
         )
 
     @classmethod
-    def register_quarantine_ready_view(
+    def register_reprocessing_ready_view(
         cls,
         config,
         transformer,
         view_name: str,
         extra_condition: str | None = None,  # e.g. "processed_at IS NULL"
-        q_table_override: str | None = None,  # when you want to pass a specific source
+        reprocessing_table_override: str
+        | None = None,  # when you want to pass a specific source
     ) -> str:
         """
         Registers a view that:
@@ -346,55 +315,42 @@ class StreamingTableBuilder:
         """
 
         # Derive quarantine table name if not explicitly provided
-        if q_table_override:
-            q_source = q_table_override
+        if reprocessing_table_override:
+            reprocessing_source = reprocessing_table_override
         else:
             if config.catalog and config.schema:
-                q_source = f"ctl_external_contractors_v4c_silver.{config.schema}.{config.table}_reprocess_staging"
+                reprocessing_source = (
+                    f"{config.catalog}.{config.schema}.{config.table}_reprocess_staging"
+                )
             else:
-                q_source = f"{config.table}_reprocess_staging"
-        q_source = f"ctl_external_contractors_v4c_silver.alchemerdb.{config.table}_reprocess_staging"
+                reprocessing_source = f"{config.table}_reprocess_staging"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)
 
         try:
 
             @dp.view(name=safe_view_name)
-            def quarantine_ready_view():
-                from utils.quarantine_manager import QuarantineManager
+            def reprocessing_ready_view():
+                from utils.reprocessing_manager import ReprocessingManager
 
-                df = QuarantineManager.build_ready_replay_df(
-                    source=q_source,
+                df = ReprocessingManager.build_reprocessing_df(
+                    source=reprocessing_source,
                     transformer=transformer,
                     extra_condition=extra_condition,
                     streaming=True,  # continuous replay
                 )
-                # if df is None:
-                #     spark = SparkSession.getActiveSession()
-                #     # Use the schema of the table we are eventually merging into
-                #     target_schema = spark.table(f"{config.catalog}.{config.schema}.{config.table}").schema
-                #     return spark.createDataFrame([], schema=target_schema)
 
-                ready_df = (
-                    df.filter("lower(recovery_status) = 'ready'")
-                    .withColumn("recovery_status", lit("reprocessing"))
-                    .withColumn("reprocessed_flag", lit(True))
-                )
-
-                if "enqueue_time" in ready_df.columns:
-                    ready_df = ready_df.withColumn(
+                if "enqueue_time" in df.columns:
+                    ready_df = df.withColumn(
                         "enqueue_time", col("enqueue_time").cast("string")
                     )
-
-                # if transformer:
-                #     ready_df = transformer.transform()(ready_df)
 
                 return ready_df
 
         except Exception:
-            from utils.quarantine_manager import QuarantineManager
+            from utils.reprocessing_manager import ReprocessingManager
 
-            df = QuarantineManager.build_ready_replay_df(
-                source=q_source,
+            df = ReprocessingManager.build_reprocessing_df(
+                source=reprocessing_source,
                 transformer=transformer,
                 extra_condition=extra_condition,
                 streaming=False,  # temp view works in batch mode
@@ -406,13 +362,8 @@ class StreamingTableBuilder:
                     f"{config.catalog}.{config.schema}.{config.table}"
                 ).schema
                 return spark.createDataFrame([], schema=target_schema)
-            ready_df = (
-                df.filter("lower(recovery_status) = 'ready'")
-                .withColumn("recovery_status", lit("reprocessing"))
-                .withColumn("reprocessed_flag", lit(True))
-            )
-            ready_df.createOrReplaceTempView(safe_view_name)
-            if transformer:
-                ready_df = transformer.transform()(ready_df)
 
+            df.createOrReplaceTempView(safe_view_name)
+            if transformer:
+                df = transformer.transform()(df)
         return safe_view_name

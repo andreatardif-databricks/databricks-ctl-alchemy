@@ -140,11 +140,11 @@ class MergeLoader(BaseLoader):
         if layer != "silver" and reprocessing_staging_exists:
             # Register quarantine ready view
             full_replay_view_name = f"{self.config.table}_reprocessing_ready_view"
-            StreamingTableBuilder.register_quarantine_ready_view(
+            StreamingTableBuilder.register_reprocessing_ready_view(
                 config=self.config,
                 transformer=transformer,
                 view_name=full_replay_view_name,
-                q_table_override=reprocessing_staging_table,
+                reprocessing_table_override=reprocessing_staging_table,
             )
             StreamingTableBuilder.register_cdc_flow(
                 target=target_table,

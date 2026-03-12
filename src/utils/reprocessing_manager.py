@@ -42,6 +42,5 @@ class QuarantineManager:
             if "TABLE_OR_VIEW_NOT_FOUND" in str(e) or "not found" in str(e).lower():
                 return None
             raise e
-        df = df.drop("quarantined_at") if "quarantined_at" in df.columns else df
 
         return df
