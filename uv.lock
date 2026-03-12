@@ -11,7 +11,6 @@ dependencies = [
     { name = "phonenumbers" },
     { name = "pycryptodome" },
     { name = "pyspark" },
-    { name = "pytest" },
     { name = "pyyaml" },
 ]
 
@@ -27,21 +26,25 @@ dev = [
     { name = "phonenumbers" },
     { name = "pre-commit" },
     { name = "pycryptodome" },
-    { name = "pyspark" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-dotenv" },
     { name = "pytest-xdist" },
     { name = "ruff" },
 ]
+integration = [
+    { name = "chispa" },
+    { name = "pandas" },
+    { name = "pyspark" },
+    { name = "pytest" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "pandas", specifier = ">=2.3.3" },
+    { name = "pandas", specifier = ">=2.0.0" },
     { name = "phonenumbers", specifier = ">=9.0.19" },
     { name = "pycryptodome", specifier = ">=3.23.0" },
-    { name = "pyspark", specifier = ">=4.1.1" },
-    { name = "pytest", specifier = ">=9.0.2" },
+    { name = "pyspark", specifier = ">=3.5.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
@@ -57,12 +60,17 @@ dev = [
     { name = "phonenumbers" },
     { name = "pre-commit", specifier = ">=4.3.0" },
     { name = "pycryptodome" },
-    { name = "pyspark", specifier = ">=4.1.1" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-dotenv", specifier = ">=0.5.2" },
     { name = "pytest-xdist", specifier = ">=3.5.0" },
     { name = "ruff", specifier = ">=0.14.2" },
+]
+integration = [
+    { name = "chispa" },
+    { name = "pandas" },
+    { name = "pyspark", specifier = ">=4.0.0" },
+    { name = "pytest" },
 ]
 
 [[package]]
