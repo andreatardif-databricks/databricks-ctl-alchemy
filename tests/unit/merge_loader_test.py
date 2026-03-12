@@ -11,7 +11,7 @@ integration tests in a live DLT pipeline.
 import os
 import sys
 from datetime import datetime, timedelta
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from chispa.dataframe_comparer import assert_df_equality
@@ -143,7 +143,10 @@ def test_deduplication_logic_with_1000_records(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-def test_merge_loader_registers_cdc_flow_correctly(mock_cdc, mock_view, mock_streaming):
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
+def test_merge_loader_registers_cdc_flow_correctly(
+    mock_quarantine, mock_cdc, mock_view, mock_streaming
+):
     """
     Verify MergeLoader calls StreamingTableBuilder.register_cdc_flow with correct params.
 
@@ -153,13 +156,18 @@ def test_merge_loader_registers_cdc_flow_correctly(mock_cdc, mock_view, mock_str
     - sequence_by column is passed correctly
     - Flow is registered after streaming table and view
     """
+    mock_spark = MagicMock()
+    # Optionally mock the return of the table check
+    mock_spark.sql.return_value.count.return_value = 0
     config = PipelineConfig(
         table="test_table",
+        spark=mock_spark,
         catalog="test_catalog",
         schema="test_schema",
         primary_keys=["id"],
         sequence_by=["enqueue_time"],
         loader="merge",
+        metadata={"layer": "silver"},
     )
 
     loader = MergeLoader(config)
@@ -169,6 +177,7 @@ def test_merge_loader_registers_cdc_flow_correctly(mock_cdc, mock_view, mock_str
     assert mock_streaming.called, "Streaming table must be registered"
     assert mock_view.called, "View must be registered"
     assert mock_cdc.called, "CDC flow must be registered"
+    assert mock_quarantine.called, "Quarantine flow must be registered for Silver layer"
 
     # Verify CDC flow was called with exact parameters
     mock_cdc.assert_called_once()
