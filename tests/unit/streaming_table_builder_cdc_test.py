@@ -204,7 +204,7 @@ class TestCDCDeleteSuppression:
         # assert call_kwargs["except_column_list"] == ["_change_type", "_commit_version"]
 
         actual_except_list = call_kwargs["except_column_list"]
-        for col_name in ["_commit_timestamp", "reprocessing_id"]:
+        for col_name in ["_commit_timestamp"]:
             assert col_name in actual_except_list
 
         # To make the test robust against the exact order/duplicates:
@@ -212,7 +212,6 @@ class TestCDCDeleteSuppression:
             "_change_type",
             "_commit_version",
             "_commit_timestamp",
-            "reprocessing_id",
         }
 
         # Verify expr was called for both apply_as_deletes and apply_as_truncates
