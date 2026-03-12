@@ -1,0 +1,38 @@
+# .github/workflows/integration-tests.yml
+name: Integration Tests
+
+on: [push, pull_request]
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # Matches your local 3.12 version
+
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+
+      - name: Install dependencies
+        # Use --no-dev to ensure databricks-connect is NOT installed
+        run: uv sync --no-dev
+
+      - name: Run integration tests
+        # 1. We use --confcutdir to ignore the root tests/conftest.py
+        # 2. We use uv run to ensure the clean venv is used
+        run: |
+          uv run pytest tests/integration/ \
+            -v \
+            --tb=short \
+            --confcutdir=tests/integration \
+            -m "not slow"
