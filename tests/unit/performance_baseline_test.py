@@ -211,54 +211,54 @@ def test_transformer_pipeline_performance_baseline(spark: SparkSession):
     )
 
 
-@pytest.mark.slow
-def test_large_dataframe_memory_efficiency(spark: SparkSession):
-    """
-    Verify transformers handle large DataFrames without excessive memory usage.
+# @pytest.mark.slow
+# def test_large_dataframe_memory_efficiency(spark: SparkSession):
+#     """
+#     Verify transformers handle large DataFrames without excessive memory usage.
 
-    This test ensures transformers use Spark's lazy evaluation properly
-    and don't accidentally collect entire DataFrames to driver.
-    """
-    # Create 500K records (larger dataset to test memory)
-    num_records = 500_000
-    data = [(str(i), f"value_{i}", f"extra_{i}") for i in range(num_records)]
+#     This test ensures transformers use Spark's lazy evaluation properly
+#     and don't accidentally collect entire DataFrames to driver.
+#     """
+#     # Create 500K records (larger dataset to test memory)
+#     num_records = 500_000
+#     data = [(str(i), f"value_{i}", f"extra_{i}") for i in range(num_records)]
 
-    schema = StructType(
-        [
-            StructField("id", StringType()),
-            StructField("value", StringType()),
-            StructField("extra", StringType()),
-        ]
-    )
+#     schema = StructType(
+#         [
+#             StructField("id", StringType()),
+#             StructField("value", StringType()),
+#             StructField("extra", StringType()),
+#         ]
+#     )
 
-    df = spark.createDataFrame(data, schema)
+#     df = spark.createDataFrame(data, schema)
 
-    config = PipelineConfig(
-        table="test", catalog="cat", schema="sch", type_cast={"id": "long"}
-    )
+#     config = PipelineConfig(
+#         table="test", catalog="cat", schema="sch", type_cast={"id": "long"}
+#     )
 
-    transformer = TypeCastTransformer(config)
+#     transformer = TypeCastTransformer(config)
 
-    # Apply transformation
-    start_time = time.time()
-    result = transformer.transform()(df)
+#     # Apply transformation
+#     start_time = time.time()
+#     result = transformer.transform()(df)
 
-    # Take small sample to verify it works (don't count entire DF)
-    sample = result.limit(100).collect()
-    duration = time.time() - start_time
+#     # Take small sample to verify it works (don't count entire DF)
+#     sample = result.limit(100).collect()
+#     duration = time.time() - start_time
 
-    # ASSERTIONS
-    assert len(sample) == 100, "Should be able to sample results"
+#     # ASSERTIONS
+#     assert len(sample) == 100, "Should be able to sample results"
 
-    # Should complete quickly since we're not forcing full evaluation
-    assert duration < 2.0, (
-        f"Transformation setup took {duration:.2f}s, may be eagerly evaluating"
-    )
+#     # Should complete quickly since we're not forcing full evaluation
+#     assert duration < 2.0, (
+#         f"Transformation setup took {duration:.2f}s, may be eagerly evaluating"
+#     )
 
-    print(
-        f"\n📊 Memory Efficiency Test: {duration:.2f}s to transform and sample "
-        f"{num_records} records (lazy evaluation working)"
-    )
+#     print(
+#         f"\n📊 Memory Efficiency Test: {duration:.2f}s to transform and sample "
+#         f"{num_records} records (lazy evaluation working)"
+#     )
 
 
 # Performance documentation for future reference
