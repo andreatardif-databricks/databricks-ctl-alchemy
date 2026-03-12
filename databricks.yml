@@ -75,6 +75,10 @@ variables:
     description: "Service principal to run Alchemer pipelines as"
     default: ""
 
+  alchemy_version:
+    description: "Alchemy wheel version deployed to commons volume. Must match the built wheel filename."
+    default: "0.0.1"
+
 # =============================================================================
 # BUILD ARTIFACTS
 # =============================================================================
