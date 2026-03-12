@@ -35,8 +35,9 @@ class StreamingTableBuilder:
         Args:
             config: PipelineConfig object containing table settings
         """
+        layer = getattr(config, "metadata", {}).get("layer")
         # Construct full table name if catalog/schema are provided
-        if config.catalog and config.schema:
+        if config.catalog and config.schema and layer == "silver":
             table_name = f"{config.catalog}.{config.schema}.{config.table}"
             quarantine_table_name = (
                 f"{config.catalog}.{config.schema}.{config.table}_quarantine"

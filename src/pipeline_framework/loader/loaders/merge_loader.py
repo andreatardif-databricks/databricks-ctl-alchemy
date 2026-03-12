@@ -89,9 +89,10 @@ class MergeLoader(BaseLoader):
             transformer: Optional transformer to apply
             quarantine_name: Name of the quarantine table
         """
+        layer = getattr(self.config, "metadata", {}).get("layer")
         # Construct clean view name once
         view_name = f"{self.config.table}_view"
-        if self.config.catalog and self.config.schema:
+        if self.config.catalog and self.config.schema and layer == "silver":
             full_view_name = (
                 f"{self.config.catalog}.{self.config.schema}.{view_name}".replace(
                     ".", "_"
@@ -102,7 +103,7 @@ class MergeLoader(BaseLoader):
 
         # Construct target table name
         target_quarantine_table = None
-        if self.config.catalog and self.config.schema:
+        if self.config.catalog and self.config.schema and layer == "silver":
             target_table = (
                 f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
             )
@@ -111,7 +112,6 @@ class MergeLoader(BaseLoader):
             target_table = self.config.table
             target_quarantine_table = f"{self.config.table}_quarantine"
 
-        layer = getattr(self.config, "metadata", {}).get("layer")
         # spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
 
         # First register the streaming table

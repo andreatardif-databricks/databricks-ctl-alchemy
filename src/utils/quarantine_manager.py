@@ -2,7 +2,6 @@
 import re
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import lit
 
 
 class QuarantineManager:
@@ -35,8 +34,6 @@ class QuarantineManager:
                 df = spark.sql(src)
             else:
                 if streaming:
-                    # option("ignoreChanges", "true") is useful for Delta streaming
-                    # but will fail if the table doesn't exist
                     df = spark.readStream.option("ignoreChanges", "true").table(src)
                 else:
                     df = spark.table(src)
@@ -45,29 +42,6 @@ class QuarantineManager:
             if "TABLE_OR_VIEW_NOT_FOUND" in str(e) or "not found" in str(e).lower():
                 return None
             raise e
-
-        # 2) Filter to ready
-        predicate = "recovery_status = 'ready'"
-        if extra_condition and extra_condition.strip():
-            predicate = f"({predicate}) AND ({extra_condition})"
-        df = df.filter(predicate)
-
-        # 3) Drop quarantine-only columns if present
-        drop_cols = [c for c in ("recovery_status") if c in df.columns]
-        if drop_cols:
-            df = df.drop(*drop_cols)
-        df = df.withColumn(
-            "error_details",
-            lit(None).cast(
-                "array<struct<error_code:string, transformer:string, field:string, error_message:string, exception:string, timestamp:string>>"
-            ),
-        )
-        # # 4) Re-apply the full silver transformation pipeline
-        # if transformer:
-        #     # This matches your existing usage pattern elsewhere
-        #     df = transformer.transform()(df)
-
-        # df = df.withColumn("last_modified_time", F.col("quarantined_at"))
         df = df.drop("quarantined_at") if "quarantined_at" in df.columns else df
 
         return df
