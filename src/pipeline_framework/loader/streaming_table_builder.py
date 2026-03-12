@@ -273,14 +273,10 @@ class StreamingTableBuilder:
         # Note: Using dlt.apply_changes is the DLT way to perform Upserts
         @dp.view(name=f"{safe_name}_prepared")
         def prepare_data():
-            spark = (
-                SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
-            )
-
             # 1. Load Data (SQL or Table)
             src = source.strip()
             is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
-            df = spark.sql(src) if is_sql else dlt.read_stream(src)
+            df = config.spark.sql(src) if is_sql else dlt.read_stream(src)
             # 2. Apply Transformer and Filter
             if transformer:
                 df = transformer.transform()(df)
@@ -405,7 +401,7 @@ class StreamingTableBuilder:
             if df is None:
                 spark = SparkSession.getActiveSession()
                 # Use the schema of the table we are eventually merging into
-                target_schema = spark.table(
+                target_schema = config.spark.table(
                     f"{config.catalog}.{config.schema}.{config.table}"
                 ).schema
                 return spark.createDataFrame([], schema=target_schema)
