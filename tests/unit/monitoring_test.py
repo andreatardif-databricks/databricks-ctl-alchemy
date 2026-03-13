@@ -1,5 +1,6 @@
 """Unit tests for the new monitoring module"""
 
+import json
 import sys
 import time
 from pathlib import Path
@@ -15,12 +16,19 @@ from pipeline_framework.monitoring.operational_metric import OperationalMetric
 
 
 class DummyResponse:
-    def __init__(self, status_code):
+    def __init__(self, status_code, text: str = ""):
         self.status_code = status_code
+        self.text = text
 
     def raise_for_status(self):
         if self.status_code >= 400:
             raise Exception(f"HTTP {self.status_code}")
+
+    def json(self):
+        try:
+            return json.loads(self.text)
+        except Exception:
+            return {}
 
 
 def test_datadog_metric_to_json_default_timestamp():

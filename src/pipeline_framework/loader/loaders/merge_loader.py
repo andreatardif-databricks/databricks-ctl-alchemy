@@ -43,7 +43,7 @@ class MergeLoader(BaseLoader):
 
         # perform all pipeline registration steps within the metric context
         with OperationalMetric(
-            table_name=getattr(self.config, "full_table_name", self.config.table),
+            table_name=self.config.table,
             labels=getattr(self.config, "monitoring_labels", {}),
             monitoring_client=getattr(self.config, "monitoring_client", None),
         ) as oms:

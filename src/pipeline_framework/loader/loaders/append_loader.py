@@ -33,7 +33,7 @@ class AppendLoader(BaseLoader):
         # wrap the registration in an OperationalMetric to capture duration and
         # success/failure; callers may optionally register record counts.
         with OperationalMetric(
-            table_name=getattr(self.config, "full_table_name", self.config.table),
+            table_name=self.config.table,
             labels=getattr(self.config, "monitoring_labels", {}),
             monitoring_client=getattr(self.config, "monitoring_client", None),
         ) as oms:
