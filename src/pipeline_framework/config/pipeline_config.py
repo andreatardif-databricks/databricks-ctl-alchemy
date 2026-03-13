@@ -123,6 +123,7 @@ class PipelineConfig:
         layer: str,
         env: str = "dev",
         affiliate_suffix: str | None = None,
+        workspace: str | None = None,
         catalog: str = "",
         schema: str = "",
         user_prefix: str | None = None,
@@ -157,9 +158,14 @@ class PipelineConfig:
         """
         # Load YAML with environment variable substitution
         loader = ConfigLoader()
-        config = loader.load_and_substitute(
-            yaml_path, {"env": env, "affiliate_suffix": affiliate_suffix}
-        )
+        substitutions: dict[str, str] = {
+            "env": env,
+            "affiliate_suffix": affiliate_suffix,
+        }
+        if workspace is not None:
+            substitutions["workspace"] = workspace
+
+        config = loader.load_and_substitute(yaml_path, substitutions)
 
         # Find the table definition
         tables = config.get("tables", [])

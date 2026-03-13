@@ -17,6 +17,7 @@ _shared:
     config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/salesforce/tables.conf
     env: ${var.bundle_env}
     user_prefix: ${var.user_prefix}
+    workspace: ${workspace.host}
 
 resources:
   pipelines:

@@ -9,17 +9,18 @@ _shared:
     - "pycryptodome==3.23.0"
     - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
     - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
-  
+
   libraries: &common_libraries
     - file:
         path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
-  
+
   base_configuration: &base_configuration
     bundle.sourcePath: ${workspace.file_path}
     config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
     env: ${var.bundle_env}
     affiliate_suffix: ${var.affiliate_suffix}
     user_prefix: ${var.user_prefix}
+    workspace: ${workspace.host}
 
 resources:
   pipelines:

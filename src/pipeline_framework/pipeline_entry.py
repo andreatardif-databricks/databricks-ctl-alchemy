@@ -63,9 +63,11 @@ def main(
     logger.info("User prefix: %s", user_prefix)
 
     # Load YAML to get table list
+    workspace = spark.conf.get("workspace") if spark is not None else None
     loader = ConfigLoader()
     config = loader.load_and_substitute(
-        config_path, {"env": env, "affiliate_suffix": affiliate_suffix}
+        config_path,
+        {"env": env, "affiliate_suffix": affiliate_suffix, "workspace": workspace},
     )
     tables = config.get("tables", [])
 
@@ -89,6 +91,7 @@ def main(
             layer=layer,
             env=env,
             affiliate_suffix=affiliate_suffix,
+            workspace=workspace,
             user_prefix=user_prefix,
             spark=spark,
         )

@@ -1,8 +1,11 @@
 """Unit tests for the new monitoring module"""
 
+import json
 import sys
 import time
 from pathlib import Path
+
+import requests
 
 # Ensure src in path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
@@ -22,13 +25,24 @@ class DummyResponse:
 
 
 def test_datadog_metric_to_json_default_timestamp():
-    m = DatadogMetric("foo", 123.4, tags=["a:1"])
+    # exercise new flat entry structure
+    now = int(time.time())
+    m = DatadogMetric(
+        timestamp=now,
+        service="S",
+        env="E",
+        workspace="W",
+        duration=1.2,
+        status="success",
+    )
     js = m.to_json()
-    assert js["metric"] == "foo"
-    assert js["points"][0][1] == 123.4
-    assert "a:1" in js["tags"]
-    # timestamp should be close to now
-    assert abs(js["points"][0][0] - time.time()) < 5
+    assert js["timestamp"] == now
+    assert js["service"] == "S"
+    assert js["env"] == "E"
+    assert js["workspace"] == "W"
+    assert "records_written" not in js
+    assert js["duration"] == 1.2
+    assert js["status"] == "success"
 
 
 def test_monitoring_client_retry_and_success(monkeypatch):
@@ -42,59 +56,151 @@ def test_monitoring_client_retry_and_success(monkeypatch):
 
     monkeypatch.setattr("requests.post", fake_post)
     client = MonitoringClient(api_key="key")
-    # should not raise
-    client.push_metrics([DatadogMetric("m", 1, tags=[])])
+    # should not raise; use minimal log entry
+    client.push_metrics([{"service": "Alchemy"}])
     assert len(calls) == 3
 
 
 def test_monitoring_client_retry_exhausted(monkeypatch, caplog):
-    # always return retryable failure
+    # always return retryable failure; expect eventual exception
     def bad_post(url, headers, json, timeout):
         return DummyResponse(504)
 
     monkeypatch.setattr("requests.post", bad_post)
     client = MonitoringClient(api_key="key")
     caplog.set_level("WARNING")
-    client.push_metrics([DatadogMetric("m", 1, tags=[])])
-    # should log a warning about failure
+    import pytest
+
+    with pytest.raises(Exception) as excinfo:
+        client.push_metrics([{"service": "Alchemy"}])
+    assert "retryable status" in str(excinfo.value)
     assert "Failed to push metrics" in caplog.text
 
 
+def test_monitoring_client_nonretryable_failure(monkeypatch):
+    # simulate a 400 error and confirm the payload appears in the exception
+    def bad_post(url, headers, json, timeout):
+        return DummyResponse(400)
+
+    monkeypatch.setattr("requests.post", bad_post)
+    client = MonitoringClient(api_key="key")
+    import pytest
+
+    entry = {"foo": "bar"}
+    with pytest.raises(requests.exceptions.HTTPError) as excinfo:
+        client.push_metrics([entry])
+    msg = str(excinfo.value)
+    assert "Status - 400" in msg
+    assert "Payload" in msg
+    assert str(entry) in msg
+
+
+def test_monitoring_client_drops_none_fields(monkeypatch):
+    captured = {}
+
+    def fake_post(url, headers, json, timeout):
+        captured["json"] = json
+        return DummyResponse(200)
+
+    monkeypatch.setattr("requests.post", fake_post)
+    client = MonitoringClient(api_key="key")
+    # pipeline_id and hostname are None and should be removed
+    client.push_metrics([{"service": "S", "pipeline_id": None, "hostname": None}])
+    payload = captured["json"][0]
+    assert "pipeline_id" not in payload
+    assert "hostname" not in payload
+
+
 def test_monitoring_client_from_secret_scope_none(monkeypatch):
-    # simulate secret manager failure
+    # simulate secret manager failure should raise
     monkeypatch.setattr(
         "utils.secret_manager.get_secret_from_databricks_secret_manager",
         lambda secret_scope, secret_key, dbutils: None,
     )
-    client = MonitoringClient.from_secret_scope("scope", "key")
-    assert client is None
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        MonitoringClient.from_secret_scope("scope", "key")
 
 
 def test_operational_metric_no_client():
     oms = OperationalMetric("tbl", labels={"x": "y"}, monitoring_client=None)
     with oms:
-        oms.register_records_written(5)
         oms.register_processed_successfully()
-    # metrics should accumulate
-    assert any(m.name == "records_written" for m in oms.metrics)
-    # send_metrics must not error and clear metrics
+    # send_metrics must not error even if client is None
     oms.send_metrics()
-    assert oms.metrics == []
 
 
 def test_operational_metric_with_dummy_client():
     collected = []
 
     class DummyClient:
-        def push_metrics(self, metrics):
-            collected.extend(metrics)
+        def push_metrics(self, entries):
+            collected.extend(entries)
 
     oms = OperationalMetric(
-        "tbl", labels={"env": "dev"}, monitoring_client=DummyClient()
+        "tbl",
+        labels={"service": "S", "env": "dev", "workspace": "W"},
+        monitoring_client=DummyClient(),
     )
     with oms:
-        oms.register_records_written(7)
         oms.register_processed_failed()
     oms.send_metrics()
-    assert any(m.name == "records_written" and m.value == 7 for m in collected)
-    assert any(m.name == "table_process_failed" for m in collected)
+    # should have exactly one log entry containing expected keys
+    assert len(collected) == 1
+    entry = collected[0]
+    # records_written is no longer included in the payload
+    assert entry["status"] == "failed"
+    assert entry["service"] == "S"
+    assert entry["env"] == "dev"
+    assert entry["workspace"] == "W"
+    assert entry["table_name"] == "tbl"
+    assert entry["ddsource"] == "databricks"
+
+
+def test_push_metrics_includes_labels(monkeypatch, caplog):
+    # intercept HTTP post to inspect payload
+    captured = {}
+
+    def fake_post(url, headers, json, timeout):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        return DummyResponse(200)
+
+    monkeypatch.setattr("requests.post", fake_post)
+    client = MonitoringClient(api_key="key")
+    entry_template = {"service": "Alchemy"}
+    client.push_metrics([entry_template])
+
+    assert "url" in captured and captured["url"].endswith("/logs")
+    payload = captured["json"]
+    assert isinstance(payload, list)
+    entry = payload[0]
+    # should be wrapped inside a message
+    assert "message" in entry
+    inner = json.loads(entry["message"])
+    assert inner.get("records_written") is None
+    assert entry.get("service") == "Alchemy"
+
+
+def test_monitoring_client_tags_extraction(monkeypatch):
+    captured = {}
+
+    def fake_post(url, headers, json, timeout):
+        captured["json"] = json
+        return DummyResponse(200)
+
+    monkeypatch.setattr("requests.post", fake_post)
+    client = MonitoringClient(api_key="key")
+
+    # include an extra field and an explicit tags list
+    entry = {"service": "S", "foo": "bar", "tags": ["x:1"]}
+    client.push_metrics([entry])
+    payload = captured["json"]
+    assert isinstance(payload, list)
+    entry2 = payload[0]
+    assert "tags" in entry2
+    # expected both inferred and explicit tags
+    assert "foo:bar" in entry2["tags"]
+    assert "x:1" in entry2["tags"]

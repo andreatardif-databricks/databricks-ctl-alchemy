@@ -15,7 +15,6 @@ class OperationalMetric:
     ``send_metrics()`` is invoked (typically at the end of a table run).
 
     The metrics that are surfaced in the MVP are:
-      * ``records_written`` (numeric)
       * ``duration`` (seconds, float)
       * ``table_processed_successfully`` or ``table_process_failed`` (value=1)
 
@@ -32,7 +31,6 @@ class OperationalMetric:
         self.table_name = table_name
         self.labels = labels or {}
         self.monitoring_client = monitoring_client
-        self.metrics: list[DatadogMetric] = []
         self._started_at: float | None = None
         self._success: bool | None = None
 
@@ -44,14 +42,14 @@ class OperationalMetric:
         duration = 0.0
         if self._started_at is not None:
             duration = time.time() - self._started_at
-        self.register_duration(duration)
+        # determine status
         if exc_type:
-            # failure already recorded by caller if they wished, but ensure metric
-            self.register_processed_failed()
+            self._success = False
         elif self._success is None:
-            # if caller never called success/failed explicitly assume success
-            self.register_processed_successfully()
-        # do not send here; leave it to caller to avoid double-sends
+            self._success = True
+        # save computed duration
+        self._duration = duration
+        # do not send here; caller will invoke send_metrics()
 
     def _build_tags(self) -> list[str]:
         tags = []
@@ -62,43 +60,58 @@ class OperationalMetric:
         tags.append(f"table_name:{self.table_name}")
         return tags
 
-    def register_records_written(self, count: int) -> None:
-        self.metrics.append(
-            DatadogMetric("records_written", float(count), tags=self._build_tags())
-        )
-
     def register_processed_successfully(self) -> None:
+        """Mark the table run as successful."""
         self._success = True
-        self.metrics.append(
-            DatadogMetric("table_processed_successfully", 1.0, tags=self._build_tags())
-        )
 
     def register_processed_failed(self) -> None:
+        """Mark the table run as failed."""
         self._success = False
-        self.metrics.append(
-            DatadogMetric("table_process_failed", 1.0, tags=self._build_tags())
-        )
 
     def register_duration(self, seconds: float) -> None:
-        self.metrics.append(DatadogMetric("duration", seconds, tags=self._build_tags()))
+        """Duration will be calculated automatically in __exit__; method
+        exists for clarity but not strictly required."""
+        # callers don't need to call this directly anymore
+        pass
 
     def send_metrics(self) -> None:
-        """Batch-push all collected metrics and clear the buffer.
+        """Construct single log entry and send via monitoring client.
 
-        If no monitoring client is configured the call is a no-op.  Any exception
-        thrown by the client is propagated, allowing the caller to detect and
-        react to Datadog connectivity/authorization issues.
+        Entry schema:
+        {
+            "timestamp": <epoch>,
+            "ddsource": "databricks",
+            "service": <labels.service>,
+            "env": <labels.env>,
+            "workspace": <labels.workspace>,
+            "records_written": <int>,
+            "duration": <float>,
+            "status": "success"|"failed"
+        }
+
+        If the client is not configured or not available this method will simply
+        log a debug message and return.
         """
         if not self.monitoring_client:
             logger.debug("Monitoring client not configured; skipping send")
             return
+
+        # create a DatadogMetric instance with all required fields
+        metric = DatadogMetric(
+            timestamp=int(time.time()),
+            ddsource="databricks",
+            duration=getattr(self, "_duration", 0.0),
+            status="success" if self._success else "failed",
+            service=self.labels.get("service"),
+            env=self.labels.get("env"),
+            workspace=self.labels.get("workspace"),
+            table_name=self.table_name,
+        )
+
         try:
-            self.monitoring_client.push_metrics(self.metrics)
+            self.monitoring_client.push_metrics([metric.to_json()])
         except Exception as exc:
             logger.warning(
                 "Failed to push metrics for table %s: %s", self.table_name, exc
             )
             raise
-        finally:
-            # clear regardless of outcome so subsequent runs start clean
-            self.metrics = []

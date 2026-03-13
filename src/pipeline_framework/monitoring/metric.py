@@ -1,44 +1,44 @@
-import time
 from dataclasses import dataclass
 
 
 @dataclass
 class DatadogMetric:
-    """Lightweight representation of a single Datadog metric point.
+    """Log entry structure used by the operational monitoring framework.
 
-    This is tailored for the Datadog v2 `series` API; the helper method
-    ``to_json`` produces a dictionary suitable for inclusion in the
-    payload that the API expects.
+    Metrics are represented as flat JSON objects to be delivered to the
+    Datadog log intake API.  Using a dataclass gives us type hints and
+    easy serialization.
 
-    Attributes:
-        name: metric name (e.g. "records_written").
-        value: numeric value for the metric.
-        tags: list of tag strings in the form "key:value".
-        timestamp: Unix epoch seconds for the point.  If not supplied, the
-            current time will be used when serializing.
+    Fields correspond to the final payload keys; any ``None`` value is omitted
+    during serialization.
     """
 
-    name: str
-    value: float
-    tags: list[str]
-    timestamp: float | None = None
-    # datadog metric type enum: 0=gauge,1=count,2=rate, etc.
-    metric_type: int = 0  # default gauge
+    timestamp: int
+    ddsource: str = "databricks"
+    service: str | None = None
+    env: str | None = None
+    workspace: str | None = None
+    table_name: str | None = None
+    duration: float = 0.0
+    status: str = "success"
 
     def to_json(self) -> dict:
-        """Return representation suitable for Datadog v2 series API.
+        """Return a dictionary suitable for JSON encoding.
 
-        The API expects a payload such as::
-
-            {"metric": "my.metric", "points": [[ts, value]], "tags": [...]}
-
+        ``None`` values are not included in the result.
         """
-        ts = self.timestamp if self.timestamp is not None else int(time.time())
-        # Datadog v2 series API expects a type (gauge, count, etc.); gauge is
-        # appropriate for our per-table metrics.
-        return {
-            "metric": self.name,
-            "points": [{"timestamp": ts, "value": self.value}],
-            "tags": self.tags,
-            "type": self.metric_type,
+        base = {
+            "timestamp": self.timestamp,
+            "ddsource": self.ddsource,
+            "duration": self.duration,
+            "status": self.status,
         }
+        if self.service is not None:
+            base["service"] = self.service
+        if self.env is not None:
+            base["env"] = self.env
+        if self.workspace is not None:
+            base["workspace"] = self.workspace
+        if self.table_name is not None:
+            base["table_name"] = self.table_name
+        return base
