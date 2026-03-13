@@ -1,6 +1,5 @@
 """Unit tests for the new monitoring module"""
 
-import json
 import sys
 import time
 from pathlib import Path
@@ -177,14 +176,12 @@ def test_push_metrics_includes_labels(monkeypatch, caplog):
     payload = captured["json"]
     assert isinstance(payload, list)
     entry = payload[0]
-    # should be wrapped inside a message
-    assert "message" in entry
-    inner = json.loads(entry["message"])
-    assert inner.get("records_written") is None
+    # should contain expected top level fields
     assert entry.get("service") == "Alchemy"
+    assert entry.get("details") is not None
 
 
-def test_monitoring_client_tags_extraction(monkeypatch):
+def test_monitoring_client_details_extraction(monkeypatch):
     captured = {}
 
     def fake_post(url, headers, json, timeout):
@@ -194,13 +191,13 @@ def test_monitoring_client_tags_extraction(monkeypatch):
     monkeypatch.setattr("requests.post", fake_post)
     client = MonitoringClient(api_key="key")
 
-    # include an extra field and an explicit tags list
-    entry = {"service": "S", "foo": "bar", "tags": ["x:1"]}
+    # include an extra field and an explicit details list
+    entry = {"service": "S", "foo": "bar", "details": ["x:1"]}
     client.push_metrics([entry])
     payload = captured["json"]
     assert isinstance(payload, list)
     entry2 = payload[0]
-    assert "tags" in entry2
-    # expected both inferred and explicit tags
-    assert "foo:bar" in entry2["tags"]
-    assert "x:1" in entry2["tags"]
+    assert "details" in entry2
+    # expected both inferred and explicit details
+    assert "foo:bar" in entry2["details"]
+    assert "x:1" in entry2["details"]

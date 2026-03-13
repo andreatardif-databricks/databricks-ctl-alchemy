@@ -51,15 +51,6 @@ class OperationalMetric:
         self._duration = duration
         # do not send here; caller will invoke send_metrics()
 
-    def _build_tags(self) -> list[str]:
-        tags = []
-        # standard tags from labels dict
-        for k, v in self.labels.items():
-            tags.append(f"{k}:{v}")
-        # always include table_name tag
-        tags.append(f"table_name:{self.table_name}")
-        return tags
-
     def register_processed_successfully(self) -> None:
         """Mark the table run as successful."""
         self._success = True
@@ -68,29 +59,14 @@ class OperationalMetric:
         """Mark the table run as failed."""
         self._success = False
 
-    def register_duration(self, seconds: float) -> None:
-        """Duration will be calculated automatically in __exit__; method
-        exists for clarity but not strictly required."""
-        # callers don't need to call this directly anymore
-        pass
-
     def send_metrics(self) -> None:
-        """Construct single log entry and send via monitoring client.
+        """Build a metric payload and send it to the monitoring client.
 
-        Entry schema:
-        {
-            "timestamp": <epoch>,
-            "ddsource": "databricks",
-            "service": <labels.service>,
-            "env": <labels.env>,
-            "workspace": <labels.workspace>,
-            "records_written": <int>,
-            "duration": <float>,
-            "status": "success"|"failed"
-        }
+        The payload is intentionally flat so it can be indexed as a log entry in
+        Datadog. It includes standard labels (service/env/workspace/table_name)
+        and runtime information (duration, status).
 
-        If the client is not configured or not available this method will simply
-        log a debug message and return.
+        If no monitoring client is configured, this is a no-op.
         """
         if not self.monitoring_client:
             logger.debug("Monitoring client not configured; skipping send")

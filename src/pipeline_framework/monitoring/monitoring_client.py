@@ -63,9 +63,7 @@ class MonitoringClient:
         # transform each raw entry into the required log structure
         payload = []
         for val in entries:
-            # base message is the JSON of the metric payload
             entry: dict[str, Any] = {
-                # "message": json.dumps(val),
                 "ddsource": val.get("ddsource", "databricks"),
                 # service default can be overridden via labels passed in val itself
                 "service": val.get("service", "Alchemy"),
@@ -76,58 +74,29 @@ class MonitoringClient:
                 if val.get(opt) is not None:
                     entry[opt] = val[opt]
 
-            # tags may either be provided explicitly or inferred from any
-            # leftover keys on the value dict.  keys used in the top‑level
-            # message body (and the obsolete records_written field) are reserved
-            # and should not be converted to tags.
-            tags: list[str] = []
-            if "tags" in val and isinstance(val["tags"], list):
-                tags = list(val["tags"])
+            # details may either be provided explicitly or inferred from any
+            # leftover keys on the value dict.
+            details: list[str] = []
+            if isinstance(val.get("details"), list):
+                details = list(val["details"])
 
             reserved = {
                 "service",
                 "pipeline_id",
                 "hostname",
                 "env",
-                "tags",
-                "records_written",
+                "details",
                 "ddsource",
+                "table_name",
             }
             for k, v in val.items():
                 if k in reserved:
                     continue
-                tags.append(f"{k}:{v}")
+                details.append(f"{k}:{v}")
 
-            if tags:
-                entry["details"] = tags
+            if details:
+                entry["details"] = details
             payload.append(entry)
-
-        # for debugging: override with the hard‑coded "old" payload if the
-        # environment variable is set.  this mimics the structure you were
-        # sending previously when logs were visible and allows quick comparison
-        # without having to change callers.
-        # if os.environ.get("DD_LEGACY_PAYLOAD"):
-        # payload = [
-        #     {
-        #         "env": "external_contractors_v4c",
-        #         "message": '{"timestamp": 1773341274, "ddsource": "databricks", "records_written": 0, "duration": 0.5464684963226318, "status": "success", "service": "AlchemyTest", "env": "external_contractors_v4c", "workspace": "${workspace}"}',
-        #         "ddsource": "databricks",
-        #         # "metric": "duration",
-        #         # "points": [
-        #         #     {"timestamp": 1773241868, "value": 0.27982497215270996}
-        #         # ],
-        #         "service": "AlchemyTest",
-        #         # "tags": [
-        #         #     "service:AlchemyTest",
-        #         #     "env:external_contractors_v4c",
-        #         #     "workspace:${workspace}",
-        #         #     "table_name:sujith_c_mohan_leadhistory",
-        #         # ],
-        #         # "type": 0,
-        #         # "workspace": "${workspace}",
-        #         # 'env': 'external_contractors_v4c'
-        #     }
-        # ]
 
         # sanity check
         if not isinstance(payload, list):
