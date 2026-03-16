@@ -1,0 +1,350 @@
+name: Create Release & Deploy to Stage
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Create Release {0} and Deploy to Stage', inputs.VERSION_INCREMENT) || format('Release from Tag - {0}', github.ref_name) }}
+
+on:
+  push:
+    # Sequence of patterns matched against refs/tags
+    tags:
+      - 'v*' # Push events to matching v*, i.e. v1.0.0, v20.15.10
+  workflow_dispatch:
+    inputs:
+      VERSION_INCREMENT:
+        type: choice
+        default: minor
+        required: true
+        description: Version increment level (major, minor, or patch)
+        options:
+          - major
+          - minor
+          - patch
+      SOURCE_BRANCH:
+        type: string
+        default: dev
+        required: true
+        description: Source branch to create release from
+      SKIP_TESTS:
+        type: boolean
+        default: false
+        description: Skip unit tests (e.g. when cluster lacks dependencies)
+
+jobs:
+  # =============================================================================
+  # MANUAL WORKFLOW - Test, then create version/tag/release
+  # =============================================================================
+  
+  test-before-tag-manual:
+    name: Test Branch Before Tagging
+    if: github.event_name == 'workflow_dispatch' && !inputs.SKIP_TESTS
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+    secrets: inherit
+
+  create-version-tag-and-release:
+    name: Create Version, Tag and Release
+    needs: test-before-tag-manual
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && !cancelled() && (needs.test-before-tag-manual.result == 'success' || needs.test-before-tag-manual.result == 'skipped')
+    permissions:
+      contents: write
+    outputs:
+      new_version: ${{ steps.version.outputs.new_version }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.SOURCE_BRANCH }}
+          fetch-depth: 0
+
+      - name: Get latest tag and calculate next version
+        id: version
+        run: |
+          # Get the latest tag matching v*.*.*
+          LATEST_TAG=$(git tag -l "v*.*.*" --sort=-v:refname | head -n 1)
+          
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No existing tags found, starting with v1.0.0"
+            LATEST_TAG="v0.0.0"
+          fi
+          
+          echo "Latest tag: $LATEST_TAG"
+          
+          # Remove 'v' prefix and split version
+          VERSION=${LATEST_TAG#v}
+          IFS='.' read -r -a VERSION_PARTS <<< "$VERSION"
+          MAJOR="${VERSION_PARTS[0]}"
+          MINOR="${VERSION_PARTS[1]}"
+          PATCH="${VERSION_PARTS[2]}"
+          
+          # Increment based on input
+          case "${{ inputs.VERSION_INCREMENT }}" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+          esac
+          
+          NEW_VERSION="v${MAJOR}.${MINOR}.${PATCH}"
+          echo "New version: $NEW_VERSION"
+          
+          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "previous_version=$LATEST_TAG" >> $GITHUB_OUTPUT
+
+      - name: Create and push tag (if not exists)
+        id: create_tag
+        run: |
+          TAG_NAME="${{ steps.version.outputs.new_version }}"
+          
+          # Fetch all tags from remote
+          git fetch --tags
+          
+          # Check if tag already exists
+          if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Tag $TAG_NAME already exists, skipping tag creation"
+            echo "tag_created=false" >> $GITHUB_OUTPUT
+            echo "tag_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "Creating new tag $TAG_NAME"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            
+            git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
+            git push origin "$TAG_NAME"
+            
+            echo "tag_created=true" >> $GITHUB_OUTPUT
+            echo "tag_exists=false" >> $GITHUB_OUTPUT
+            echo "Tag $TAG_NAME created and pushed successfully"
+          fi
+
+      - name: Generate release notes
+        id: release_notes
+        run: |
+          echo "## What's Changed" > release_notes.md
+          echo "" >> release_notes.md
+          echo "**Version:** ${{ steps.version.outputs.new_version }}" >> release_notes.md
+          echo "**Previous Version:** ${{ steps.version.outputs.previous_version }}" >> release_notes.md
+          echo "**Source Branch:** ${{ inputs.SOURCE_BRANCH }}" >> release_notes.md
+          echo "**Increment Type:** ${{ inputs.VERSION_INCREMENT }}" >> release_notes.md
+          echo "" >> release_notes.md
+          echo "### Commits Since Last Release" >> release_notes.md
+          echo "" >> release_notes.md
+          
+          # Get commits between tags
+          if [ "${{ steps.version.outputs.previous_version }}" != "v0.0.0" ]; then
+            git log ${{ steps.version.outputs.previous_version }}..HEAD --pretty=format:"- %s (%h)" >> release_notes.md
+          else
+            git log --pretty=format:"- %s (%h)" >> release_notes.md
+          fi
+          
+          cat release_notes.md
+
+      - name: Check if release exists
+        id: check_release
+        run: |
+          TAG_NAME="${{ steps.version.outputs.new_version }}"
+          
+          # Check if release already exists
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists"
+            echo "release_exists=true" >> $GITHUB_OUTPUT
+            RELEASE_URL=$(gh release view "$TAG_NAME" --json url -q .url)
+            echo "release_url=$RELEASE_URL" >> $GITHUB_OUTPUT
+          else
+            echo "Release $TAG_NAME does not exist, will create"
+            echo "release_exists=false" >> $GITHUB_OUTPUT
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create GitHub Release
+        id: create_release
+        if: steps.check_release.outputs.release_exists == 'false'
+        run: |
+          TAG_NAME="${{ steps.version.outputs.new_version }}"
+          
+          # Create release using gh CLI
+          gh release create "$TAG_NAME" \
+            --title "Release $TAG_NAME" \
+            --notes-file release_notes.md
+          
+          echo "Release created successfully"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get release URL
+        id: get_release
+        run: |
+          TAG_NAME="${{ steps.version.outputs.new_version }}"
+          RELEASE_URL=$(gh release view "$TAG_NAME" --json url -q .url)
+          echo "release_url=$RELEASE_URL" >> $GITHUB_OUTPUT
+          echo "Release URL: $RELEASE_URL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Summary
+        run: |
+          echo "### Release Created Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version**: ${{ steps.version.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Previous Version**: ${{ steps.version.outputs.previous_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Increment Type**: ${{ inputs.VERSION_INCREMENT }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Source Branch**: ${{ inputs.SOURCE_BRANCH }}" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "${{ steps.create_tag.outputs.tag_created }}" == "true" ]; then
+            echo "- **Tag Status**: Created new tag" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- **Tag Status**: Tag already exists (reusing)" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          if [ "${{ steps.check_release.outputs.release_exists }}" == "false" ]; then
+            echo "- **Release Status**: Created new release" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- **Release Status**: Release already exists (reusing)" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          echo "- **Release URL**: ${{ steps.get_release.outputs.release_url }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Next: Deploying to ctl-stage..." >> $GITHUB_STEP_SUMMARY
+
+  # =============================================================================
+  # AUTOMATIC WORKFLOW - Test tag, then create release
+  # =============================================================================
+
+  test-before-release-auto:
+    name: Test Tag Before Release
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+    secrets: inherit
+
+  create-release-auto:
+    name: Create Release from Tag
+    needs: test-before-release-auto
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if release exists
+        id: check_release
+        run: |
+          TAG_NAME="${{ github.ref_name }}"
+          
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release already exists for tag $TAG_NAME"
+            echo "release_exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "Release does not exist, will create"
+            echo "release_exists=false" >> $GITHUB_OUTPUT
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create Release
+        if: steps.check_release.outputs.release_exists == 'false'
+        run: |
+          TAG_NAME="${{ github.ref_name }}"
+          
+          cat > release_notes.md << 'EOF'
+          ## What's Changed
+          
+          Release from automated workflow
+          
+          See commit history for detailed changes.
+          EOF
+          
+          gh release create "$TAG_NAME" \
+            --title "Release $TAG_NAME" \
+            --notes-file release_notes.md
+          
+          echo "Release created successfully"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Get release URL
+        id: get_release
+        run: |
+          TAG_NAME="${{ github.ref_name }}"
+          RELEASE_URL=$(gh release view "$TAG_NAME" --json url -q .url)
+          echo "html_url=$RELEASE_URL" >> $GITHUB_OUTPUT
+          echo "Release URL: $RELEASE_URL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Summary
+        run: |
+          echo "### Release Created Successfully" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Tag**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Release URL**: ${{ steps.get_release.outputs.html_url }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "${{ steps.check_release.outputs.release_exists }}" == "false" ]; then
+            echo "- **Status**: Created new release" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- **Status**: Release already exists" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "This release will trigger stage and production deployment workflows." >> $GITHUB_STEP_SUMMARY
+
+  # =============================================================================
+  # STAGE DEPLOYMENT (Manual workflow only)
+  # =============================================================================
+
+  publish-public-wheels-stage:
+    name: Publish Public Wheels for Stage
+    needs: create-version-tag-and-release
+    if: github.event_name == 'workflow_dispatch' && !cancelled() && needs.create-version-tag-and-release.result == 'success'
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-stage
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-stage
+      project_packages_group: stage
+    secrets: inherit
+
+  publish-private-wheel-stage:
+    name: Publish Private Wheel for Stage
+    needs: create-version-tag-and-release
+    if: github.event_name == 'workflow_dispatch' && !cancelled() && needs.create-version-tag-and-release.result == 'success'
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: ctl-stage
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-stage
+      project_packages_group: stage
+      git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+    secrets: inherit
+
+  deploy-stage:
+    name: Deploy to Stage
+    needs: [publish-public-wheels-stage, publish-private-wheel-stage, create-version-tag-and-release]
+    if: github.event_name == 'workflow_dispatch' && !cancelled() && needs.publish-public-wheels-stage.result == 'success' && needs.publish-private-wheel-stage.result == 'success'
+    uses: ./.github/workflows/deploy-databricks.yml
+    with:
+      environment: ctl-stage
+      dab_target: stage
+      aws_region: us-east-1
+      git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+      github_environment: ctl-databricks/ctl-stage
+    secrets: inherit

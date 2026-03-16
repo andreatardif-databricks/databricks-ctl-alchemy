@@ -11,22 +11,17 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for production environment
+      affiliate_suffix: "ctl" # Chimera production tables
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
-      admin_user: aschnorr@crisistextline.org
-    
-    resources:
-      pipelines:
-        chimeradb_bronze_dlt_pipeline:
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-        chimeradb_silver_dlt_pipeline:
-          permissions:
-            - user_name: ${var.admin_user}
-              level: CAN_MANAGE
-    
+      admin_group: users  # TODO: set to the appropriate prod admin group
+
+      # service principals for pipeline execution — set real UUIDs before promoting to prod
+      run_as_chimera_sp: ""
+      run_as_salesforce_sp: ""
+      run_as_alchemer_sp: ""
+
     git:
       branch: main

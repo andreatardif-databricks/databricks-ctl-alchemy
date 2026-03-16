@@ -27,6 +27,9 @@ from config.config_loader import ConfigLoader  # noqa: E402
 from config.pipeline_config import PipelineConfig  # noqa: E402
 from pipeline_coordinator import StreamingPipelineCoordinator  # noqa: E402
 
+sys.path.append(os.path.abspath(".."))
+from utils.datadog_event_hook import send_to_datadog  # noqa: F401
+
 logger = logging.getLogger(__name__)
 
 
@@ -34,6 +37,7 @@ def main(
     config_path: str,
     layer: str,
     env: str = "dev",
+    affiliate_suffix: str | None = None,
     user_prefix: str = None,
     spark: SparkSession = None,
 ):
@@ -44,6 +48,10 @@ def main(
         config_path: Path to unified tables.yml configuration file
         layer: 'bronze' or 'silver' - determines which layer to execute
         env: Environment name (dev, stg, prod) for variable substitution
+        affiliate_suffix: Affiliate-specific suffix for partitioned table names
+                         (e.g. 'ctl' for prod/stage, 'dedryrun' for dev).
+                         Set via DLT pipeline configuration 'affiliate_suffix'.
+                         If None, ${affiliate_suffix} placeholders will not be substituted.
         user_prefix: Optional user prefix for local deployments (email from workspace.current_user.userName).
                     When provided, firstname is extracted and prefixed to table and schema names.
         spark: SparkSession instance
@@ -51,11 +59,14 @@ def main(
     logger.info("Loading config from %s", config_path)
     logger.info("Layer: %s", layer)
     logger.info("Environment: %s", env)
+    logger.info("Affiliate suffix: %s", affiliate_suffix)
     logger.info("User prefix: %s", user_prefix)
 
     # Load YAML to get table list
     loader = ConfigLoader()
-    config = loader.load_and_substitute(config_path, {"env": env})
+    config = loader.load_and_substitute(
+        config_path, {"env": env, "affiliate_suffix": affiliate_suffix}
+    )
     tables = config.get("tables", [])
 
     logger.info("Found %d tables to process for %s layer", len(tables), layer)
@@ -77,6 +88,7 @@ def main(
             table_name=table_name,
             layer=layer,
             env=env,
+            affiliate_suffix=affiliate_suffix,
             user_prefix=user_prefix,
             spark=spark,
         )
@@ -105,6 +117,10 @@ if __name__ == "__main__":
     layer = spark.conf.get("layer", "bronze")
     env = spark.conf.get("env", "dev")
 
+    # affiliate_suffix is set per environment in databricks.yml / environments/*.yml
+    # e.g. 'ctl' for stage/prod, 'dedryrun' for dev
+    affiliate_suffix = spark.conf.get("affiliate_suffix", "ctl")
+
     # For local deployments: user_prefix is set to workspace.current_user.userName (email format)
     # For non-local deployments: user_prefix defaults to null (from databricks.yml)
     user_prefix = spark.conf.get("user_prefix", None)
@@ -120,8 +136,9 @@ if __name__ == "__main__":
     logger.info("Using config path: %s", config_path)
     logger.info("Using layer: %s", layer)
     logger.info("Using environment: %s", env)
+    logger.info("Using affiliate_suffix: %s", affiliate_suffix)
     logger.info(
         "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
         user_prefix,
     )
-    main(config_path, layer, env, user_prefix, spark)
+    main(config_path, layer, env, affiliate_suffix, user_prefix, spark)

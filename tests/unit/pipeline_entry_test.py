@@ -44,7 +44,10 @@ tables:
 
         try:
             config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="test_table", layer="bronze"
+                yaml_path=temp_path,
+                table_name="test_table",
+                layer="bronze",
+                affiliate_suffix="test",
             )
 
             # Should still have the original identity, not the override attempt
@@ -80,7 +83,10 @@ tables:
 
         try:
             config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="callers", layer="silver"
+                yaml_path=temp_path,
+                table_name="callers",
+                layer="silver",
+                affiliate_suffix="test",
             )
 
             # Critical assertion: merge loader must have primary_keys
@@ -134,16 +140,28 @@ tables:
         try:
             # Build configs for both tables and both layers
             bronze_callers = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="callers", layer="bronze"
+                yaml_path=temp_path,
+                table_name="callers",
+                layer="bronze",
+                affiliate_suffix="test",
             )
             bronze_counselors = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="counselors", layer="bronze"
+                yaml_path=temp_path,
+                table_name="counselors",
+                layer="bronze",
+                affiliate_suffix="test",
             )
             silver_callers = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="callers", layer="silver"
+                yaml_path=temp_path,
+                table_name="callers",
+                layer="silver",
+                affiliate_suffix="test",
             )
             silver_counselors = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="counselors", layer="silver"
+                yaml_path=temp_path,
+                table_name="counselors",
+                layer="silver",
+                affiliate_suffix="test",
             )
 
             # All configs should have primary_keys from defaults
@@ -189,7 +207,10 @@ tables:
 
         try:
             config = PipelineConfig.from_unified_yaml(
-                yaml_path=temp_path, table_name="raw_json", layer="bronze"
+                yaml_path=temp_path,
+                table_name="raw_json",
+                layer="bronze",
+                affiliate_suffix="test",
             )
 
             # Should use the explicit empty identity from config, not defaults

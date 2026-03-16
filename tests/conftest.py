@@ -1,6 +1,7 @@
 """This file configures pytest."""
 
 import os
+from importlib.metadata import version as pkg_version
 
 from databricks.connect import DatabricksEnv, DatabricksSession
 
@@ -23,7 +24,7 @@ def _get_catalog_and_env() -> tuple[str, str]:
     Examples:
     - ctl-dev -> (ctl, dev)
     - ctl-prod -> (ctl, prod)
-    - ctl-stage -> (ctl, stg)
+    - ctl-stage -> (ctl, stage)
     - ctl-external-contractors -> (ctl, external_contractors_v4c)
     - tai-prod -> (tai, prod)
 
@@ -35,7 +36,6 @@ def _get_catalog_and_env() -> tuple[str, str]:
     # Special mappings where env name != bundle_env
     ENV_MAPPINGS = {
         "external-contractors": "external_contractors_v4c",
-        "stage": "stg",
     }
 
     env_name = (
@@ -65,8 +65,9 @@ custom_libraries = ["phonenumbers"]
 
 # Dynamically construct the project packages path based on workspace
 catalog_prefix, bundle_env = _get_catalog_and_env()
+_alchemy_version = pkg_version("alchemy")
 project_packages = [
-    f"/Volumes/{catalog_prefix}_{bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    f"/Volumes/{catalog_prefix}_{bundle_env}_silver/commons/external_libraries/alchemy-{_alchemy_version}-py3-none-any.whl"
 ]
 
 

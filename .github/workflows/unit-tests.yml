@@ -1,6 +1,9 @@
 name: Python Tests
 
 on:
+  pull_request:
+    branches:
+      - dev
   workflow_call:
     inputs:
       environment:
@@ -8,6 +11,11 @@ on:
         required: false
         type: string
         default: 'ctl-dev'
+      github_environment:
+        description: 'GitHub environment name (e.g., ctl-databricks/ctl-dev-tests, ctl-databricks/ctl-stage)'
+        required: false
+        type: string
+        default: 'ctl-databricks/ctl-dev-tests'
   workflow_dispatch:
     inputs:
       environment:
@@ -15,6 +23,11 @@ on:
         required: false
         type: string
         default: 'ctl-dev'
+      github_environment:
+        description: 'GitHub environment name (e.g., ctl-databricks/ctl-dev-tests, ctl-databricks/ctl-stage)'
+        required: false
+        type: string
+        default: 'ctl-databricks/ctl-dev-tests'
 
 env:
   AWS_REGION: us-east-1
@@ -23,7 +36,7 @@ jobs:
   test:
     name: Run Tests
     runs-on: ubuntu-latest
-    environment: ctl-databricks/ctl-dev-tests
+    environment: ${{ inputs.github_environment || 'ctl-databricks/ctl-dev-tests' }}
     permissions:
       id-token: write
       contents: read

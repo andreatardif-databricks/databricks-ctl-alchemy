@@ -8,6 +8,7 @@ We use a **reusable workflow** approach to minimize code duplication. All deploy
 
 | Workflow | File | Trigger | Target Environment |
 |----------|------|---------|-------------------|
+| **Create Release & Deploy to Stage** | `create-release-from-tag.yml` | Manual trigger OR push to `v*` tags | Creates release, then deploys to ctl-stage (manual only) |
 | Deploy to Dev | `ctl-dev-deploy.yml` | Push to `dev` or PR to `dev` | ctl-dev |
 | Deploy to External Contractors | `ctl-external-contractors-deploy.yml` | Push to `dev` or PR to `dev` | ctl-external-contractors |
 | Deploy to Staging | `ctl-stage-deploy.yml` | GitHub Release published (from `dev`) | ctl-stage |
@@ -180,19 +181,38 @@ Watch the workflows in: **Actions** tab
 Expected: Both workflows run and deploy to `ctl-dev` and `ctl-external-contractors` workspaces.
 
 ### Test Staging Deployment
+
+**Method 1: Automated with Stage Deployment (Recommended)**
+1. Go to GitHub → **Actions** → **Create Release & Deploy to Stage** workflow
+2. Click **Run workflow**
+3. Select:
+   - **VERSION_INCREMENT**: `patch` (for testing)
+   - **SOURCE_BRANCH**: `dev`
+4. Click **Run workflow**
+5. Workflow will automatically:
+   - Read latest tag and calculate next version
+   - Create and push the new tag
+   - Create GitHub Release with changelog
+   - Publish Python wheels for stage
+   - Run unit tests
+   - Deploy to `ctl-stage` via DAB
+
+**Method 2: Manual Tag Push (Triggers Separate Workflow)**
 ```bash
-# After merging the PR to main
-# From GitHub UI:
-# 1. Go to Releases → Draft a new release
-# 2. Tag: v0.1.0
-# 3. Target: main
-# 4. Title: Test Release v0.1.0
-# 5. Publish release
+# After merging the PR to dev
+git checkout dev
+git pull origin dev
+
+# Create and push a tag
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
-Watch the workflow in: **Actions** tab → **Deploy to Staging** (once created)
+Watch the workflows in: **Actions** tab → **Create Release** (for Method 1) or **Deploy to Staging** (for Method 2)
 
-Expected: Deploys to `ctl-stage` workspace.
+Expected: 
+1. **Method 1**: Single workflow run that creates release and deploys to stage
+2. **Method 2**: Two separate workflows - release creation, then stage deployment via `ctl-stage-deploy.yml`
 
 ### Test Production Deployment
 ```bash
@@ -219,13 +239,13 @@ Expected:
 │ 1. Clone repo                                                    │
 │ 2. Create feature branch from main                              │
 │ 3. Make changes and push                                         │
-│ 4. Create PR to main                                            │
+│ 4. Create PR to dev                                             │
 └────────────────────────┬────────────────────────────────────────┘
                          ↓
            ┌─────────────────────────────────────────┐
            │ PR opened/updated triggers workflows    │
-           │ - databricks-deploy-dev.yml             │
-           │ - databricks-deploy-external-...yml     │
+           │ - ctl-dev-deploy.yml                    │
+           │ - ctl-external-contractors-deploy.yml   │
            └─────────────┬───────────────────────────┘
                          ↓
            ┌──────────────────────────────────────┐
@@ -234,28 +254,47 @@ Expected:
            └─────────────┬────────────────────────┘
                          ↓
            ┌─────────────────────────────┐
-           │ Code Review → Merge to main │
+           │ Code Review → Merge to dev  │
            └─────────────┬───────────────┘
                          ↓
            ┌─────────────────────────────────────────┐
-           │ Create GitHub Release v1.0.0 from main │
-           │ Triggers: staging deployment workflow   │
+           │ Create Release (2 options):             │
+           │                                         │
+           │ A) Manual: GHA → Run workflow           │
+           │    - Choose major/minor/patch           │
+           │    - Auto-calculates next version       │
+           │    - Creates tag + release              │
+           │    - Deploys to stage (same workflow)   │
+           │                                         │
+           │ B) Manual: Push tag v1.0.0              │
+           │    git tag v1.0.0                       │
+           │    git push origin v1.0.0               │
+           │    - Auto-creates release               │
+           │    - Triggers separate stage workflow   │
            └─────────────┬───────────────────────────┘
                          ↓
-           ┌─────────────────────────────┐
-           │ Deploy to ctl-stage         │
-           └─────────────┬───────────────┘
+           ┌─────────────────────────────────────────┐
+           │ GitHub Release created (v1.0.0)         │
+           │ (create-release-from-tag.yml)           │
+           └─────────────┬───────────────────────────┘
+                         ↓
+           ┌─────────────────────────────────────────┐
+           │ If Option A: Deploy to stage continues  │
+           │ If Option B: Triggers ctl-stage-deploy  │
+           └─────────────┬───────────────────────────┘
+                         ↓
+           ┌─────────────────────────────────────────┐
+           │ Stage Deployment:                       │
+           │ - Publish Python wheels                 │
+           │ - Run unit tests                        │
+           │ - Deploy bundle via DAB                 │
+           └─────────────┬───────────────────────────┘
                          ↓
            ┌─────────────────────────────┐
            │ Validate in staging         │
            │ - Run tests                 │
            │ - Check data quality        │
            └─────────────┬───────────────┘
-                         ↓
-           ┌──────────────────────────────────────────┐
-           │ Manual trigger: production deployment    │
-           │ Input: version v1.0.0 (same as staging)  │
-           └─────────────┬────────────────────────────┘
                          ↓
            ┌──────────────────────────────────────────┐
            │ ⏸️  PAUSED - Waiting for approval        │

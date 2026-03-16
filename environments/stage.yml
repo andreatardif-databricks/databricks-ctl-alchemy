@@ -1,0 +1,30 @@
+targets:
+  stage:
+    mode: production
+    workspace:
+      host: https://dbc-36c5863a-d602.cloud.databricks.com
+      root_path: ${var.bundle_source_path}
+
+    variables:
+      bundle_env: stage
+      bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
+      serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
+      user_prefix: "" # No table prefixing for shared staging environment
+      affiliate_suffix: "ctl" # Chimera production tables
+
+      # =========================================================================
+      # Identity Definitions (define once, reference everywhere with ${var.*})
+      # =========================================================================
+      admin_group: users
+      run_as_chimera_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f # ctl-stage-us-east-1-chimera
+      run_as_salesforce_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f
+      run_as_alchemer_sp: d39718d7-c051-4f83-97ea-bbb4540cc28f
+
+      # Service credential for AWS Secrets Manager access on DLT classic compute (serverless: false)
+      # UC credential registered in hermes: terraform/accounts/us-staging/ctl-stage/unity_catalog.tf
+      service_credential_name: "ctl-stage-us-east-1-aws-secrets-manager"
+      datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:092841053073:secret:datadog/ctl-stage-us-east-1-datadog-api-key-IvVTp7"
+
+    presets:
+      artifacts_dynamic_version: true
+      name_prefix: '[stage]'

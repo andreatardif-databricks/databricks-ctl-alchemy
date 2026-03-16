@@ -11,39 +11,23 @@ targets:
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared development environment
+      affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
       admin_group: databricks-ctl-dev-us-east-1-data-eng
       deploy_sp: b65862f3-146a-4247-80ba-ba2d4f14d5ee  # Same as github_actions_sp
-      run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
 
-    run_as:
-      service_principal_name: ${var.run_as_sp}
+      # service principals used to execute the pipelines
+      run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+      run_as_salesforce_sp: 219242cc-b594-43f4-890c-1ab57a91ccde
+      run_as_alchemer_sp: 89d7525e-5d5c-45fd-bfcd-9feadfd2c317
+
 
     permissions:
       - service_principal_name: ${var.deploy_sp}
         level: CAN_MANAGE
-    
-    resources:
-      pipelines:
-        chimeradb_bronze_dlt_pipeline:
-          permissions:
-            - group_name: ${var.admin_group}
-              level: CAN_MANAGE
-            - service_principal_name: ${var.deploy_sp}
-              level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
-              level: CAN_MANAGE
-        chimeradb_silver_dlt_pipeline:
-          permissions:
-            - group_name: ${var.admin_group}
-              level: CAN_MANAGE
-            - service_principal_name: ${var.deploy_sp}
-              level: CAN_MANAGE
-            - service_principal_name: ${var.run_as_sp}
-              level: CAN_MANAGE
     
     presets:
       artifacts_dynamic_version: true

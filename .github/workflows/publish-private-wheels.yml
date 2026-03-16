@@ -33,6 +33,10 @@ on:
       project_packages_group:
         required: true
         type: string
+      git_ref:
+        description: 'Git ref (branch, tag, or SHA) to build from'
+        required: false
+        type: string
     secrets:
       AWS_ROLE_ARN:
         required: false
@@ -119,15 +123,42 @@ jobs:
             ls -la dist >&2
             exit 1
           fi
-          TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
-          echo "Uploading $(basename "$WHEEL") to $TARGET_DIR/"
-          databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$(basename "$WHEEL")"
+          WHEEL_NAME="$(basename "$WHEEL")"
+          
+          # Define upload targets (legacy per-schema volumes)
+          if [ "${{ inputs.project_packages_group }}" = "stage" ]; then
+            TARGETS=("chimeradb")
+          else
+            TARGETS=("chimeradb" "alchemerdb" "salesforcedb")
+          fi
+
+          for DB in "${TARGETS[@]}"; do
+            TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${DB}/external_libraries"
+            echo "-------------------------------------------"
+            echo "Target: ${DB}"
+            echo "Ensuring directory exists: $TARGET_DIR"
+            databricks fs mkdirs "$TARGET_DIR" || true
+            echo "Uploading $WHEEL_NAME to $TARGET_DIR/"
+            databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$WHEEL_NAME"
+          done
+
+          # Dual-write: also upload to shared commons volume
+          COMMONS_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries"
+          echo "-------------------------------------------"
+          echo "Target: commons (shared)"
+          echo "Ensuring directory exists: $COMMONS_DIR"
+          databricks fs mkdirs "$COMMONS_DIR" || true
+          echo "Uploading $WHEEL_NAME to $COMMONS_DIR/"
+          databricks fs cp --overwrite "$WHEEL" "$COMMONS_DIR/$WHEEL_NAME"
       - name: Summary
         run: |
-          echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
+          echo "### Published Private Wheels" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
           echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
-          echo "- UC Volume dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          echo "- UC Volume Chimera dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ inputs.project_packages_group }}" != "stage" ]; then
+            echo "- UC Volume Alchemer dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchemerdb/external_libraries" >> $GITHUB_STEP_SUMMARY
+            echo "- UC Volume Salesforce dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/salesforcedb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "- UC Volume Commons dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries" >> $GITHUB_STEP_SUMMARY

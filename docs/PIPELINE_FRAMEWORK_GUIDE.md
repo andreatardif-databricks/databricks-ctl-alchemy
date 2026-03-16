@@ -215,6 +215,119 @@ layer_defaults:
 
 ---
 
+## Configuration Model
+
+Each data source is described by a **single `tables.conf`** file. There are no per-environment variants of this file — environment differences are resolved at runtime through variable interpolation.
+
+### File Layout
+
+```
+src/pipeline_framework/pipelines/<source>/
+├── pipelines.yml      ← Databricks pipeline definitions (bronze + silver)
+└── tables.conf        ← Single unified table config for ALL environments
+```
+
+### Variable Interpolation Flow
+
+Two variables are injected into `tables.conf` at runtime by `ConfigLoader.apply_environment_substitution`:
+
+| Variable | Set In | Purpose |
+|---|---|---|
+| `${env}` | `pipelines.yml` → `env: ${var.bundle_env}` | Resolves S3 bucket paths, catalog names |
+| `${affiliate_suffix}` | `pipelines.yml` → `affiliate_suffix: ${var.affiliate_suffix}` | Resolves Chimera source table name suffix |
+
+Both substitutions are plain string replacements across the entire raw YAML before it is parsed — so they work anywhere in the file, including in `table:` name fields.
+
+### affiliate_suffix Per Environment
+
+`affiliate_suffix` is declared once in `databricks.yml` and overridden in each `environments/*.yml`:
+
+```
+databricks.yml              default: ctl
+  environments/dev.yml        affiliate_suffix: dedryrun
+  environments/dev_local.yml  affiliate_suffix: dedryrun
+  environments/stage.yml      affiliate_suffix: ctl
+  environments/prod.yml       affiliate_suffix: ctl
+  environments/external_contractors_v4c.yml        affiliate_suffix: dedryrun
+  environments/external_contractors_v4c_local.yml  affiliate_suffix: dedryrun
+```
+
+| Target | `bundle_env` | `affiliate_suffix` | Example resolved table |
+|---|---|---|---|
+| `dev` / `dev_local` | `dev` | `dedryrun` | `follow_up_prompts_dedryrun` |
+| `stage` | `stage` | `ctl` | `follow_up_prompts_ctl` |
+| `prod` | `prod` | `ctl` | `follow_up_prompts_ctl` |
+| `external_contractors_v4c` | `external_contractors_v4c` | `dedryrun` | `follow_up_prompts_dedryrun` |
+
+### tables.conf Structure
+
+```yaml
+---
+# Optional: Private AI configuration (Chimera-specific)
+privateai:
+  privateai_url: "https://..."
+  privateai_config: ...
+  privateai_batch_size: 500
+
+# Pipeline-wide defaults for bronze and silver layers.
+# Individual tables inherit these and can override selectively.
+layer_defaults:
+  bronze:
+    reader: json
+    loader: merge
+    source_prefix: s3://...-ctl-${env}-redpanda-ingest-raw/ctl-${env}-cdc/public/
+    identity: [id]
+    transformers:
+      - load_timestamp
+
+  silver:
+    reader: streaming_table
+    loader: merge
+    source_catalog: ctl_${env}_bronze
+    source_schema: chimeradb
+    identity: [id]
+    read_change_feed: true
+    stored_as_scd_type: 1
+    transformers:
+      - load_timestamp
+      - batch_privateai_scrubber
+
+# One entry per table. ${affiliate_suffix} resolves at runtime.
+tables:
+  - table: follow_up_prompts_${affiliate_suffix}
+    sequence_by: updated_at
+    bronze: {}            # inherits all layer_defaults.bronze
+    silver:               # extends layer_defaults.silver
+      transformers_extend:
+        - redaction
+      redaction:
+        - name: {condition: null, redaction_value: "[redacted]"}
+
+  - table: follow_ups_${affiliate_suffix}
+    sequence_by: updated_at
+    bronze: {}
+    silver: {}
+```
+
+### Adding a New Chimera Table
+
+A single entry in `tables.conf` — no other files need to change:
+
+```yaml
+- table: my_new_table_${affiliate_suffix}
+  sequence_by: updated_at
+  bronze: {}
+  silver: {}
+```
+
+The framework resolves `${affiliate_suffix}` for every target environment automatically.
+
+### Adding a New Data Source (Non-Chimera)
+
+Create a new `tables.conf` alongside a new `pipelines.yml` under `src/pipeline_framework/pipelines/<source>/`. Thread any source-specific variables through `pipelines.yml` the same way `affiliate_suffix` is threaded for Chimera. There is no requirement for per-environment config files.
+
+---
+
 ## How to Add a New Data Source
 
 ### Step 1: Add Table to tables.yml
@@ -382,11 +495,11 @@ The project uses environment-specific YAML files for configuration:
 
 | Environment | Target | Deployment Path | Permissions |
 |-------------|--------|-----------------|-------------|
-| **dev** | `dev` | `/Workspace/Shared/.bundle/alchemy/dev/files` | deploy_sp, run_as_sp, admin_group |
-| **dev_local** | `dev_local` | `/Workspace/Users/${user}/.bundle/alchemy/dev/files` | run_as_sp, admin_group |
-| **stg** | `stg` | `/Workspace/Shared/.bundle/alchemy/stg/files` | run_as_sp, admin_group |
-| **prod** | `prod` | `/Workspace/Shared/.bundle/alchemy/prod/files` | admin_user |
-| **external_contractors_v4c** | `external_contractors_v4c` | `/Workspace/Shared/.bundle/alchemy/external_contractors_v4c/files` | deploy_sp, run_as_sp, admin groups |
+| **dev** | `dev` | `/Workspace/Shared/.bundle/alchemy/dev/files` | deploy_sp, run_as_chimera_sp/run_as_salesforce_sp, admin_group |
+| **dev_local** | `dev_local` | `/Workspace/Users/${user}/.bundle/alchemy/dev/files` | run_as_chimera_sp/run_as_salesforce_sp, admin_group |
+| **stg** | `stg` | `/Workspace/Shared/.bundle/alchemy/stg/files` | run_as_chimera_sp/run_as_salesforce_sp, admin_group |
+| **prod** | `prod` | `/Workspace/Shared/.bundle/alchemy/prod/files` | admin_user (optional run_as vars) |
+| **external_contractors_v4c** | `external_contractors_v4c` | `/Workspace/Shared/.bundle/alchemy/external_contractors_v4c/files` | deploy_sp, run_as_chimera_sp/run_as_salesforce_sp, admin groups |
 
 ### Key Configuration Files
 
@@ -411,16 +524,24 @@ variables:
   bundle_env: dev
   bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
   serverless: false
+  affiliate_suffix: dedryrun   # Chimera source table suffix for this env
   admin_group: databricks-ctl-dev-us-east-1-data-eng
   deploy_sp: b65862f3-146a-4247-80ba-ba2d4f14d5ee
-  run_as_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+  # identities used to execute pipelines (chimeradb vs salesforce)
+  run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
+  run_as_salesforce_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
 
-run_as:
-  service_principal_name: ${var.run_as_sp}
-
-permissions:
-  - service_principal_name: ${var.deploy_sp}
-    level: CAN_MANAGE
+# per-pipeline run_as blocks override any global run_as
+resources:
+  pipelines:
+    chimeradb_bronze_dlt_pipeline:
+      run_as:
+        service_principal_name: ${var.run_as_chimera_sp}
+      permissions: ...
+    salesforce_bronze_dlt_pipeline:
+      run_as:
+        service_principal_name: ${var.run_as_salesforce_sp}
+      permissions: ...
 ```
 
 ### Deployment Workflow Details
@@ -467,7 +588,7 @@ This command:
 
 **Service Principals:**
 - `deploy_sp`: Manages bundle deployment, has CAN_MANAGE on pipelines
-- `run_as_sp`: Executes DLT pipelines
+- `run_as_chimera_sp` / `run_as_salesforce_sp`: Identities used by individual pipelines
 
 ### Common Deployment Issues & Solutions
 

@@ -63,19 +63,48 @@ Once code review is complete and dev testing is successful:
 
 ### Step 5: Cut Release for Staging from Dev
 
-Create a GitHub Release from the dev branch to deploy to staging:
+**Method 1: Automated Version Management (Recommended)**
 
-1. Go to GitHub → **Releases** → **Draft a new release**
-2. Click **Choose a tag** → Enter `v1.0.0` (follows semantic versioning)
-3. **Target**: Select `dev` branch (important!)
-4. **Release title**: `Release v1.0.0`
-5. **Description**: Add release notes describing changes
-6. Click **Publish release**
+Use GitHub Actions to automatically calculate and create the version:
 
-**Result**: Publishing the release triggers THREE workflows:
-- `ctl-stage-deploy.yml` → Deploys immediately to ctl-stage ✅
-- `tai-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
-- `ctl-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
+1. Go to GitHub → **Actions** → **Create Release** workflow
+2. Click **Run workflow**
+3. Select options:
+   - **VERSION_INCREMENT**: Choose `major`, `minor`, or `patch`
+   - **SOURCE_BRANCH**: `dev` (default)
+4. Click **Run workflow**
+
+**What happens automatically:**
+1. Workflow reads the latest tag (e.g., `v1.0.0`)
+2. Calculates next version based on your choice:
+   - `major`: `v1.0.0` → `v2.0.0` (breaking changes)
+   - `minor`: `v1.0.0` → `v1.1.0` (new features)
+   - `patch`: `v1.0.0` → `v1.0.1` (bug fixes)
+3. Creates and pushes the new tag
+4. Creates GitHub Release with changelog
+5. **Automatically deploys to ctl-stage** ✅
+   - Publishes Python wheels
+   - Runs unit tests
+   - Deploys bundle via DAB
+6. Production deployments await approval:
+   - `tai-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
+   - `ctl-prod-deploy.yml` → **Pauses waiting for approval** ⏸️
+
+**Method 2: Manual Tag Push**
+
+If you prefer to create tags manually:
+
+```bash
+# Make sure you're on the dev branch
+git checkout dev
+git pull origin dev
+
+# Create and push a tag (follows semantic versioning)
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+This will automatically create a GitHub Release and trigger the `ctl-stage-deploy.yml` workflow separately.
 
 ### Step 6: Test in Staging
 
@@ -176,6 +205,14 @@ git push origin hotfix/v1.0.1-fix-critical-bug
 
 We use a **reusable workflow** approach with environment-specific caller workflows:
 
+### Workflow 0: Automated Release Creation from Tags
+- **File**: `.github/workflows/create-release-from-tag.yml`
+- **Triggers**:
+  - Push to tags matching `v*` pattern (e.g., `v1.0.0`, `v2.1.3`)
+- **Purpose**: Automatically creates GitHub Releases when tags are pushed
+- **Note**: This eliminates manual release creation in GitHub UI
+- **Result**: Created release triggers staging and production deployment workflows
+
 ### Workflow 1: Deploy to Dev Environments
 - **Files**:
   - `.github/workflows/ctl-dev-deploy.yml`
@@ -226,6 +263,20 @@ Configure in GitHub Settings → Branches:
 - Require linear history (recommended)
 
 ## FAQ
+
+**Q: How do I create a release now that it's automated?**
+You have two options:
+1. **Recommended**: Use GitHub Actions → Create Release workflow → Run workflow → Choose version increment (major/minor/patch). The workflow automatically reads the last tag and calculates the next version.
+2. **Manual**: Push a tag from the dev branch: `git tag v1.0.0 && git push origin v1.0.0`. The workflow will automatically create the GitHub Release.
+
+**Q: How does the automatic version calculation work?**
+When you trigger the workflow manually, it:
+1. Finds the latest tag (e.g., `v1.0.0`)
+2. Increments based on your choice: major (`v2.0.0`), minor (`v1.1.0`), or patch (`v1.0.1`)
+3. Creates the tag and release automatically
+
+**Q: What happens if I push a tag with an invalid format?**
+The workflow only triggers on tags matching the `v*` pattern (e.g., `v1.0.0`). Tags without the `v` prefix or non-version tags won't trigger the workflow.
 
 **Q: Why do we deploy to dev on PR creation instead of on merge?**
 Deploying on PR creation allows you to test your changes in the dev environments before merging to main. This catches issues early.
