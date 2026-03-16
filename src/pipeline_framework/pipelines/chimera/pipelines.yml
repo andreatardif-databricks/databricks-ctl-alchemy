@@ -42,15 +42,18 @@ resources:
       run_as:
         service_principal_name: ${var.run_as_chimera_sp}
       permissions:
-        - group_name: ${var.admin_group}
+        - group_name: ${var.admin_group_v4c}
+          level: CAN_MANAGE
+        - group_name: ${var.admin_group_data_eng}
           level: CAN_MANAGE
         - service_principal_name: ${var.run_as_chimera_sp}
-          level: CAN_RUN
+          level: CAN_MANAGE
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
       configuration:
         <<: *base_configuration
+        env: dev
         layer: bronze
         
         
