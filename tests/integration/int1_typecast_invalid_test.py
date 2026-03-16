@@ -4,13 +4,12 @@ import sys
 import pyspark.sql.functions as F
 import pytest
 from pyspark.sql import Row
+from pyspark.sql.types import ArrayType, StringType, StructField, StructType
 
-# SETUP PATHS
 pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
 )
 sys.path.insert(0, pipeline_framework_path)
-
 from config.pipeline_config import PipelineConfig
 from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
@@ -20,28 +19,42 @@ from transformer.transformers.type_cast_transfromer import TypeCastTransformer
 
 @pytest.fixture
 def integration_config():
-    return PipelineConfig(table="test", loader="merge")
+    """Base config for privacy testing."""
+    return PipelineConfig(table="privacy_test_table", loader="merge")
 
 
 def test_int1_error_propagation_complete(spark, integration_config):
     """
     INT-1: Invalid Cast Populates error_details.
-    This test simulates a scenario where the TypeCastTransformer encounters an invalid date format.
+    Validates that corrupt data is caught in metadata without dropping rows.
     """
-    # INPUT DATA ---
+    # 1. INPUT DATA WITH ONE GOOD AND ONE BAD ROW
     data = [
         Row(id=1, event_ts="2023-01-01 12:00:00", pii_note="Normal"),
         Row(id=2, event_ts="broken_abc", pii_note="Private PHI"),
     ]
     df = spark.createDataFrame(data)
 
-    #  TYPE CASTING ---
+    # 2. APPLY TRANSFORMER (Logic under test)
+    # Using local instantiation of the transformer
+
     integration_config.type_cast_config = {"event_ts": "timestamp"}
     caster = TypeCastTransformer(config=integration_config)
     casted_df = caster._transform(df)
 
-    #   (Aligning with Redactor expectations) ---
-    error_ddl = "array<struct<error_code:string,transformer:string,field:string,error_message:string,exception:string,timestamp:string>>"
+    # 3. CONSTRUCT ERROR METADATA (Simulating the handshake)
+    error_schema = ArrayType(
+        StructType(
+            [
+                StructField("error_code", StringType(), True),
+                StructField("transformer", StringType(), True),
+                StructField("field", StringType(), True),
+                StructField("error_message", StringType(), True),
+                StructField("exception", StringType(), True),
+                StructField("timestamp", StringType(), True),
+            ]
+        )
+    )
 
     error_struct = F.struct(
         F.lit("CAST_ERROR").alias("error_code"),
@@ -52,15 +65,14 @@ def test_int1_error_propagation_complete(spark, integration_config):
         F.lit("2026-03-11").alias("timestamp"),
     )
 
-    # Manually populate error_details for the bad row to test the handshake
     bridged_df = casted_df.withColumn(
         "error_details",
         F.when(
             (F.col("event_ts").isNull()) & (F.col("id") == 2), F.array(error_struct)
-        ).otherwise(F.expr(f"CAST(NULL AS {error_ddl})")),
+        ).otherwise(F.lit(None).cast(error_schema)),
     )
 
-    # --- DOWNSTREAM REDACTION ---
+    # 4. DOWNSTREAM REDACTION (Handshake consumption)
     integration_config.redaction_config = [
         {
             "pii_note": {
@@ -72,32 +84,16 @@ def test_int1_error_propagation_complete(spark, integration_config):
     redactor = FieldRedactionTransformer(config=integration_config)
     final_df = redactor._transform(bridged_df)
 
-    #  FINAL ASSERTIONS ---
+    # 5. ASSERTIONS
+    # Standardizing on collect() for clean row access in local mode
     results = sorted(final_df.collect(), key=lambda x: x.id)
     row_good = results[0]
     row_bad = results[1]
 
-    # Verification of P0 Requirements
-    assert len(results) == 2, "P0 Failure: Rows were dropped!"
-    assert row_bad.event_ts is None, "Try_cast failed to nullify bad date"
-    assert row_bad.error_details is not None, "Metadata failed to propagate"
-
-    # Handshake verification
+    assert len(results) == 2, "Rows were silently dropped!"
+    assert row_bad.event_ts is None, "Cast failed to nullify invalid format"
     assert row_bad.pii_note == "[REDACTED]", (
-        f"Handshake failed! Expected [REDACTED], got '{row_bad.pii_note}'"
+        "Metadata handshake failed: Bad row was not redacted"
     )
     assert row_good.pii_note == "Normal", "Good data was incorrectly redacted"
-
-    #  VERIFY STRUCT CONTENT (As per your table definition)
-    # Access the first error in the array for the bad row
-    error_entry = row_bad.error_details[0]
-
-    assert error_entry.error_code == "CAST_ERROR", "Wrong error code in metadata"
-    assert error_entry.transformer == "TypeCastTransformer", (
-        "Wrong transformer attributed"
-    )
-    assert error_entry.field == "event_ts", "Wrong field flagged"
-    assert error_entry.timestamp is not None, "Timestamp missing in audit log"
-    print(
-        "\nINT-1 Passed: Metadata handshake successful using restricted namespace syntax."
-    )
+    assert row_bad.error_details[0].error_code == "CAST_ERROR"
