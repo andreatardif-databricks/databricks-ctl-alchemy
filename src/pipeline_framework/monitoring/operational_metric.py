@@ -49,7 +49,21 @@ class OperationalMetric:
             self._success = True
         # save computed duration
         self._duration = duration
-        # do not send here; caller will invoke send_metrics()
+
+        # Send metrics as part of the context manager exit so callers don't need
+        # to remember to call send_metrics(). If metric submission fails, we
+        # log it and (unless it’s masking a real pipeline exception) propagate it.
+        try:
+            self.send_metrics()
+        except Exception as exc:
+            logger.warning(
+                "Failed to push metrics for table %s in context manager: %s",
+                self.table_name,
+                exc,
+            )
+            # Only raise if there is no other exception being propagated
+            if exc_type is None:
+                raise
 
     def register_processed_successfully(self) -> None:
         """Mark the table run as successful."""
@@ -81,6 +95,7 @@ class OperationalMetric:
             service=self.labels.get("service"),
             env=self.labels.get("env"),
             workspace=self.labels.get("workspace"),
+            layer=self.labels.get("layer"),
             table_name=self.table_name,
         )
 

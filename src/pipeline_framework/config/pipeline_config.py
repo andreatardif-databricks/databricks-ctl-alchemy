@@ -316,6 +316,8 @@ class PipelineConfig:
         if monitoring_cfg.get("enabled"):
             pc.monitoring_enabled = True
             pc.monitoring_labels = monitoring_cfg.get("labels", {})
+            # Ensure the pipeline layer is included in monitoring labels
+            pc.monitoring_labels.setdefault("layer", layer)
             from pipeline_framework.monitoring.monitoring_client import MonitoringClient
 
             pc.monitoring_client = MonitoringClient.from_secret_scope(

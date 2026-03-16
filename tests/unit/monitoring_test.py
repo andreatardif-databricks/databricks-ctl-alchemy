@@ -131,7 +131,9 @@ def test_monitoring_client_from_secret_scope_none(monkeypatch):
 
 
 def test_operational_metric_no_client():
-    oms = OperationalMetric("tbl", labels={"x": "y"}, monitoring_client=None)
+    oms = OperationalMetric(
+        "tbl", labels={"x": "y", "layer": "bronze"}, monitoring_client=None
+    )
     with oms:
         oms.register_processed_successfully()
     # send_metrics must not error even if client is None
@@ -147,7 +149,12 @@ def test_operational_metric_with_dummy_client():
 
     oms = OperationalMetric(
         "tbl",
-        labels={"service": "S", "env": "dev", "workspace": "W"},
+        labels={
+            "service": "S",
+            "env": "dev",
+            "workspace": "W",
+            "layer": "bronze",
+        },
         monitoring_client=DummyClient(),
     )
     with oms:
@@ -161,6 +168,7 @@ def test_operational_metric_with_dummy_client():
     assert entry["service"] == "S"
     assert entry["env"] == "dev"
     assert entry["workspace"] == "W"
+    assert entry["layer"] == "bronze"
     assert entry["table_name"] == "tbl"
     assert entry["ddsource"] == "databricks"
 

@@ -64,7 +64,6 @@ class MergeLoader(BaseLoader):
                 else:
                     target_table = self.config.table
                     target_quarantine_table = f"{self.config.table}_quarantine"
-
                 # Finally register AUTO CDC flow for merging/updating data
                 # The view serves as the source for the CDC flow
                 # AUTO CDC automatically detects and processes CDF from source tables
@@ -95,4 +94,3 @@ class MergeLoader(BaseLoader):
             except Exception:
                 oms.register_processed_failed()
                 raise
-        oms.send_metrics()

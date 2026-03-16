@@ -18,6 +18,7 @@ class DatadogMetric:
     service: str | None = None
     env: str | None = None
     workspace: str | None = None
+    layer: str | None = None
     table_name: str | None = None
     duration: float = 0.0
     status: str = "success"
@@ -39,6 +40,8 @@ class DatadogMetric:
             base["env"] = self.env
         if self.workspace is not None:
             base["workspace"] = self.workspace
+        if self.layer is not None:
+            base["layer"] = self.layer
         if self.table_name is not None:
             base["table_name"] = self.table_name
         return base

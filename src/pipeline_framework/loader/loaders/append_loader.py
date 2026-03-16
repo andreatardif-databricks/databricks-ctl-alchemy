@@ -50,4 +50,3 @@ class AppendLoader(BaseLoader):
             except Exception:
                 oms.register_processed_failed()
                 raise
-        oms.send_metrics()
