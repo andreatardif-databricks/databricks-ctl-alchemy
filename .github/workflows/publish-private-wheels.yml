@@ -125,28 +125,34 @@ jobs:
           fi
           WHEEL_NAME="$(basename "$WHEEL")"
           
-          # Define upload targets
+          # Define upload targets (legacy per-schema volumes)
           if [ "${{ inputs.project_packages_group }}" = "stage" ]; then
             TARGETS=("chimeradb")
           else
             TARGETS=("chimeradb" "alchemerdb" "salesforcedb")
           fi
-          
 
           for DB in "${TARGETS[@]}"; do
             TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/${DB}/external_libraries"
-            
             echo "-------------------------------------------"
             echo "Target: ${DB}"
             echo "Ensuring directory exists: $TARGET_DIR"
             databricks fs mkdirs "$TARGET_DIR" || true
-            
             echo "Uploading $WHEEL_NAME to $TARGET_DIR/"
             databricks fs cp --overwrite "$WHEEL" "$TARGET_DIR/$WHEEL_NAME"
           done
+
+          # Dual-write: also upload to shared commons volume
+          COMMONS_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries"
+          echo "-------------------------------------------"
+          echo "Target: commons (shared)"
+          echo "Ensuring directory exists: $COMMONS_DIR"
+          databricks fs mkdirs "$COMMONS_DIR" || true
+          echo "Uploading $WHEEL_NAME to $COMMONS_DIR/"
+          databricks fs cp --overwrite "$WHEEL" "$COMMONS_DIR/$WHEEL_NAME"
       - name: Summary
         run: |
-          echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
+          echo "### Published Private Wheels" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
           echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
@@ -155,3 +161,4 @@ jobs:
             echo "- UC Volume Alchemer dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/alchemerdb/external_libraries" >> $GITHUB_STEP_SUMMARY
             echo "- UC Volume Salesforce dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/salesforcedb/external_libraries" >> $GITHUB_STEP_SUMMARY
           fi
+          echo "- UC Volume Commons dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries" >> $GITHUB_STEP_SUMMARY

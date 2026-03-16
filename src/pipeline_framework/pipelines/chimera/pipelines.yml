@@ -7,8 +7,8 @@
 _shared:
   dependencies: &common_dependencies
     - "pycryptodome==3.23.0"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/alchemy-${var.alchemy_version}-py3-none-any.whl"
   
   libraries: &common_libraries
     - file:
@@ -20,6 +20,12 @@ _shared:
     env: ${var.bundle_env}
     affiliate_suffix: ${var.affiliate_suffix}
     user_prefix: ${var.user_prefix}
+    # UC Service Credential name for AWS SM access — passed explicitly to
+    # getServiceCredentialsProvider() in code (stage/prod only; empty elsewhere).
+    service_credential_name: ${var.service_credential_name}
+    # ARN of the Datadog API key in AWS SM — read by datadog_event_hook.py when set.
+    # Empty for dev/v4c environments (uses Databricks secret scope instead).
+    datadog_secret_arn: ${var.datadog_secret_arn}
 
 resources:
   pipelines:

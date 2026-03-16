@@ -9,11 +9,19 @@ logging.basicConfig(
 )
 
 
-def get_secret_from_aws_secret_manager(secret_arn: str, aws_region: str) -> str:
+def get_secret_from_aws_secret_manager(
+    secret_arn: str, aws_region: str, botocore_session=None
+) -> str:
     """
-    Returns value from secret which is located in AWS Secret Manager
-    :param secret_arn:
-    :param aws_region:
+    Returns value from secret which is located in AWS Secret Manager.
+
+    :param secret_arn: Full ARN of the secret.
+    :param aws_region: AWS region where the secret lives.
+    :param botocore_session: Optional botocore session.  Pass
+        ``dbutils.credentials.getServiceCredentialsProvider(None)`` (or the
+        credential name explicitly) to use a Unity Catalog Service Credential
+        instead of the default boto3 credential chain.  When *None* the
+        standard EC2/env-var credential chain is used.
     :return: secret value
     """
 
@@ -33,7 +41,10 @@ def get_secret_from_aws_secret_manager(secret_arn: str, aws_region: str) -> str:
         raise ImportError("botocore is required to handle AWS exceptions") from e
 
     try:
-        client = boto3.client(service_name="secretsmanager", region_name=aws_region)
+        session = boto3.Session(
+            botocore_session=botocore_session, region_name=aws_region
+        )
+        client = session.client(service_name="secretsmanager")
         secret = client.get_secret_value(SecretId=secret_arn)["SecretString"]
         logger.info(
             f"Value from AWS Secret manager has been received successfully from arn: {secret_arn}"
