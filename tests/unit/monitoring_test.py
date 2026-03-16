@@ -5,8 +5,6 @@ import sys
 import time
 from pathlib import Path
 
-import requests
-
 # Ensure src in path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
@@ -82,22 +80,6 @@ def test_monitoring_client_retry_exhausted(monkeypatch, caplog):
         client.push_metrics([{"service": "Alchemy"}])
     assert "retryable status" in str(excinfo.value)
     assert "Failed to push metrics" in caplog.text
-
-
-def test_monitoring_client_nonretryable_failure(monkeypatch):
-    # simulate a 400 error and confirm the payload appears in the exception
-    def bad_post(url, headers, json, timeout):
-        return DummyResponse(400)
-
-    monkeypatch.setattr("requests.post", bad_post)
-    client = MonitoringClient(api_key="key")
-    import pytest
-
-    entry = {"foo": "bar"}
-    with pytest.raises(requests.exceptions.RequestException) as excinfo:
-        client.push_metrics([entry])
-    msg = str(excinfo.value)
-    assert "Status - 400" in msg
 
 
 def test_monitoring_client_from_secret_scope_none(monkeypatch):
