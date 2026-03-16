@@ -37,7 +37,7 @@ jobs:
   integration-test:
     name: Run Integration Tests
     runs-on: ubuntu-latest
-    environment: ${{ env.GH_ENV }}
+    environment: ${{ inputs.github_environment || 'ctl-databricks/ctl-dev-tests' }}
     permissions:
       id-token: write
       contents: read
