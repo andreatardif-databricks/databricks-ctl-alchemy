@@ -2,6 +2,7 @@
 import re
 
 from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
 
 
 class ReprocessingManager:
@@ -12,10 +13,9 @@ class ReprocessingManager:
     @classmethod
     def build_reprocessing_df(
         cls,
-        source: str,  # quarantine table/view name OR SELECT SQL
-        transformer,  # your silver transformer pipeline (same object you pass today)
-        extra_condition: str
-        | None = None,  # optional extra predicate e.g., "processed_at IS NULL"
+        source: str,  # reprocessing table/view name OR SELECT SQL
+        transformer,
+        extra_condition: str | None = None,
         streaming: bool = True,  # read as stream if table supports it
     ) -> DataFrame:
         """
@@ -42,5 +42,35 @@ class ReprocessingManager:
             if "TABLE_OR_VIEW_NOT_FOUND" in str(e) or "not found" in str(e).lower():
                 return None
             raise e
+        if "reprocessing_data" in df.columns:
+            spark = SparkSession.getActiveSession()
+
+            # Use spark.table(src) to get a batch view of the reprocessing table
+            batch_df = spark.table(src)
+
+            sample_row = (
+                batch_df.select("reprocessing_data")
+                .filter(F.col("reprocessing_data").isNotNull())
+                .first()
+            )
+
+            if sample_row:
+                json_sample = sample_row["reprocessing_data"]
+
+                # Infer schema from the sample string
+                json_schema = (
+                    spark.range(1)
+                    .select(F.schema_of_json(F.lit(json_sample)))
+                    .collect()[0][0]
+                )
+
+                # NOW apply that schema to the original STREAMING 'df'
+                df = df.withColumn(
+                    "parsed_record",
+                    F.from_json(F.col("reprocessing_data"), json_schema),
+                )
+
+                df = df.select("*", "parsed_record.*")
+                df = df.drop("reprocessing_data", "parsed_record")
 
         return df

@@ -14,6 +14,7 @@ from pyspark.sql.functions import (
     col,
     current_timestamp,
     expr,
+    lit,
     struct,
 )
 from reader.base_reader import BaseReader
@@ -24,6 +25,25 @@ logger = logging.getLogger(__name__)
 
 class StreamingTableBuilder:
     """Class-based utilities for building and registering streaming tables"""
+
+    @classmethod
+    def register_generic_reprocessing_table(cls, catalog: str, schema: str = "system"):
+        """
+        Register the generic reprocessing table for all pipelines
+        Args:
+            catalog: The catalog name (e.g., ctl_dev_silver)
+            schema: The schema name (default: system)
+        """
+        reprocessing_table_name = f"{catalog}.{schema}.reprocessing_records"
+
+        # Create the generic reprocessing table with the new schema
+        dp.create_streaming_table(
+            name=reprocessing_table_name,
+            table_properties={
+                "pipelines.autoOptimize.managed": "true",
+                "pipelines.autoOptimize.zOrderCols": "source_table",
+            },
+        )
 
     @classmethod
     def register_streaming_table(cls, config: PipelineConfig):
@@ -321,51 +341,82 @@ class StreamingTableBuilder:
             reprocessing_source = reprocessing_table_override
         else:
             if config.catalog and config.schema:
-                reprocessing_source = (
-                    f"{config.catalog}.{config.schema}.{config.table}_reprocess_staging"
-                )
+                reprocessing_source = f"{config.catalog}.system.reprocessing_records"
             else:
-                reprocessing_source = f"{config.table}_reprocess_staging"
+                reprocessing_source = "reprocessing_records"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)
 
         try:
 
             @dp.view(name=safe_view_name)
-            def reprocessing_ready_view():
+            def quarantine_ready_view():
                 from utils.reprocessing_manager import ReprocessingManager
+
+                # For generic quarantine table, we need to filter by source_table
+                source_condition = f"source_table = '{config.table}'"
+                if extra_condition:
+                    combined_condition = f"({source_condition}) AND ({extra_condition})"
+                else:
+                    combined_condition = source_condition
 
                 df = ReprocessingManager.build_reprocessing_df(
                     source=reprocessing_source,
                     transformer=transformer,
-                    extra_condition=extra_condition,
+                    extra_condition=combined_condition,
                     streaming=True,  # continuous replay
                 )
 
-                if "enqueue_time" in df.columns:
-                    df = df.withColumn(
-                        "enqueue_time", col("enqueue_time").cast("string")
+                if df is not None:
+                    ready_df = (
+                        df.withColumn("recovery_status", lit("reprocessing"))
+                        .withColumn("reprocessed_flag", lit(True))
+                        .withColumn("last_modified_time", current_timestamp())
                     )
-                df = df.withColumn("last_modified_time", current_timestamp())
-                return df
+
+                    if "enqueue_time" in ready_df.columns:
+                        ready_df = ready_df.withColumn(
+                            "enqueue_time", col("enqueue_time").cast("string")
+                        )
+
+                    return ready_df
+                else:
+                    # Return empty dataframe with correct schema
+                    spark = SparkSession.getActiveSession()
+                    target_table_fqn = (
+                        f"`{config.catalog}`.`{config.schema}`.`{config.table}`"
+                    )
+                    target_schema = spark.table(target_table_fqn).schema
+                    return spark.createDataFrame([], schema=target_schema)
 
         except Exception:
             from utils.reprocessing_manager import ReprocessingManager
 
+            # For generic quarantine table, we need to filter by source_table
+            source_condition = f"source_table = '{config.table}'"
+            if extra_condition:
+                combined_condition = f"({source_condition}) AND ({extra_condition})"
+            else:
+                combined_condition = source_condition
+
             df = ReprocessingManager.build_reprocessing_df(
                 source=reprocessing_source,
                 transformer=transformer,
-                extra_condition=extra_condition,
+                extra_condition=combined_condition,
                 streaming=False,  # temp view works in batch mode
             )
             if df is None:
                 spark = SparkSession.getActiveSession()
                 # Use the schema of the table we are eventually merging into
-                target_schema = config.spark.table(
-                    f"{config.catalog}.{config.schema}.{config.table}"
-                ).schema
+                target_table_fqn = (
+                    f"`{config.catalog}`.`{config.schema}`.`{config.table}`"
+                )
+                target_schema = spark.table(target_table_fqn).schema
                 return spark.createDataFrame([], schema=target_schema)
-
-            df.createOrReplaceTempView(safe_view_name)
+            ready_df = df.withColumn("recovery_status", lit("reprocessing")).withColumn(
+                "reprocessed_flag", lit(True)
+            )
+            ready_df.createOrReplaceTempView(safe_view_name)
             if transformer:
-                df = transformer.transform()(df)
+                ready_df = transformer.transform()(ready_df)
+
         return safe_view_name

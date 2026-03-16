@@ -117,43 +117,55 @@ class MergeLoader(BaseLoader):
         # First register the streaming table
         StreamingTableBuilder.register_streaming_table(self.config)
 
-        # Check if quarantine table exists (critical for replay flow setup)
-        reprocessing_staging_exists = False
+        if layer != "silver":
+            # Check if quarantine table exists (critical for replay flow setup)
+            reprocessing_staging_exists = False
 
-        if self.config.catalog and self.config.schema:
-            reprocessing_staging_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_reprocess_staging"
-        else:
-            reprocessing_staging_table = f"{self.config.table}_reprocess_staging"
+            if self.config.catalog and self.config.schema:
+                reprocessing_staging_table = (
+                    f"{self.config.catalog}.system.reprocessing_records"
+                )
+            else:
+                reprocessing_staging_table = "reprocessing_records"
 
-        if reprocessing_staging_table:
-            logger.info(
-                f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"
-            )
-            reprocessing_staging_exists = _table_exists_sql(
-                self.config.spark, reprocessing_staging_table
-            )
-            logger.info(
-                f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
-            )
+            if reprocessing_staging_table:
+                logger.info(
+                    f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"
+                )
+                reprocessing_staging_exists = _table_exists_sql(
+                    self.config.spark, reprocessing_staging_table
+                )
+                logger.info(
+                    f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
+                )
 
-        # Register quarantine replay flow only if table exists
-        if layer != "silver" and reprocessing_staging_exists:
-            # Register quarantine ready view
-            full_replay_view_name = f"{self.config.table}_reprocessing_ready_view"
-            StreamingTableBuilder.register_reprocessing_ready_view(
-                config=self.config,
-                transformer=transformer,
-                view_name=full_replay_view_name,
-                reprocessing_table_override=reprocessing_staging_table,
-            )
-            StreamingTableBuilder.register_cdc_flow(
-                target=target_table,
-                source=full_replay_view_name,
-                primary_keys=self.config.primary_keys,
-                sequence_by=["last_modified_time"] + self.config.sequence_by,
-                flow_name=f"{self.config.table}_replay_flow",
-                layer="bronze",
-            )
+            # Register quarantine replay flow only if table exists
+            if reprocessing_staging_exists:
+                reprocessing_df = self.config.spark.table(
+                    f"{self.config.catalog}.system.reprocessing_records"
+                )
+                filtered_df = reprocessing_df.filter(
+                    reprocessing_df["source_table"] == self.config.table
+                )
+                if not filtered_df.isEmpty():
+                    # Register quarantine ready view
+                    full_replay_view_name = (
+                        f"{self.config.table}_reprocessing_ready_view"
+                    )
+                    StreamingTableBuilder.register_reprocessing_ready_view(
+                        config=self.config,
+                        transformer=transformer,
+                        view_name=full_replay_view_name,
+                        reprocessing_table_override=reprocessing_staging_table,
+                    )
+                    StreamingTableBuilder.register_cdc_flow(
+                        target=target_table,
+                        source=full_replay_view_name,
+                        primary_keys=self.config.primary_keys,
+                        sequence_by=["last_modified_time"] + self.config.sequence_by,
+                        flow_name=f"{self.config.table}_replay_flow",
+                        layer="bronze",
+                    )
 
         # Then register a view with the processed data
         StreamingTableBuilder.register_view(
