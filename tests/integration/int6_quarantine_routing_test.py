@@ -32,7 +32,6 @@ def test_int6_quarantine_logic_propagation(spark, integration_config, mock_dlt):
 
     # Check if the final registration call included the error column
     # We inspect the mock to see what was passed to DLT
-    args, kwargs = mock_dlt.create_streaming_table.call_args
 
     # In your framework, if error columns exist, they must be preserved
     # so DLT can filter them into a 'quarantine' view.
