@@ -67,6 +67,8 @@ class MonitoringClient:
                 "ddsource": val.get("ddsource", "databricks"),
                 # service default can be overridden via labels passed in val itself
                 "service": val.get("service", "Alchemy"),
+                "env": val.get("env"),
+                "table_name": val.get("table_name"),
             }
 
             # details may either be provided explicitly or inferred from any
