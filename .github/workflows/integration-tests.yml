@@ -86,7 +86,8 @@ jobs:
 
       - name: Run integration tests
         env:
-          DATABRICKS_WORKSPACE: ${{ env.TARGET_ENV }}
+          DATABRICKS_SERVERLESS_COMPUTE_ID: auto
+          DATABRICKS_WORKSPACE: ${{ inputs.environment || 'ctl-dev' }}
         run: |
           echo "Running integration tests against: $DATABRICKS_WORKSPACE"
           # Serial execution recommended for integration to prevent resource contention
