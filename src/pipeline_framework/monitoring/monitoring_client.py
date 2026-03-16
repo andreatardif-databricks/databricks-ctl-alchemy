@@ -68,11 +68,6 @@ class MonitoringClient:
                 # service default can be overridden via labels passed in val itself
                 "service": val.get("service", "Alchemy"),
             }
-            # only include optional keys if they are not None; this avoids
-            # sending null values that some ingestion pipelines filter out
-            for opt in ("pipeline_id", "hostname", "env", "table_name"):
-                if val.get(opt) is not None:
-                    entry[opt] = val[opt]
 
             # details may either be provided explicitly or inferred from any
             # leftover keys on the value dict.
@@ -82,8 +77,6 @@ class MonitoringClient:
 
             reserved = {
                 "service",
-                "pipeline_id",
-                "hostname",
                 "env",
                 "details",
                 "ddsource",
