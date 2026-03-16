@@ -126,22 +126,30 @@ jobs:
           python -m pip download --only-binary=:all: "${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}" -d dist
           echo "Downloaded artifacts:" && ls -la dist
           
-          # Upload to UC Volume
+          # Upload to legacy per-schema UC Volume
           TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
           echo "Ensuring target directory exists: $TARGET_DIR"
           databricks fs mkdirs "$TARGET_DIR" || true
-          
-          # Upload all wheels
           for wheel in dist/*.whl; do
             echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
             databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
           done
+
+          # Dual-write: also upload to shared commons volume
+          COMMONS_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries"
+          echo "Ensuring commons directory exists: $COMMONS_DIR"
+          databricks fs mkdirs "$COMMONS_DIR" || true
+          for wheel in dist/*.whl; do
+            echo "Uploading $(basename "$wheel") to $COMMONS_DIR/"
+            databricks fs cp --overwrite "$wheel" "$COMMONS_DIR/$(basename "$wheel")"
+          done
       - name: Summary
         run: |
-          echo "### 📦 Published Public Wheels" >> $GITHUB_STEP_SUMMARY
+          echo "### Published Public Wheels" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- Environment: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
           echo "- Region: ${{ inputs.aws_region }}" >> $GITHUB_STEP_SUMMARY
           echo "- UC Volume dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries" >> $GITHUB_STEP_SUMMARY
+          echo "- UC Volume Commons dir: /Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries" >> $GITHUB_STEP_SUMMARY
           echo "- pycryptodome: ${{ inputs.pycryptodome_version }}" >> $GITHUB_STEP_SUMMARY
           echo "- ${{ inputs.phone_package_name }}: ${{ inputs.phone_package_version }}" >> $GITHUB_STEP_SUMMARY

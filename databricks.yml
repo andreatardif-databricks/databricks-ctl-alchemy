@@ -75,6 +75,18 @@ variables:
     description: "Service principal to run Alchemer pipelines as"
     default: ""
 
+  service_credential_name:
+    description: "UC Service Credential name for AWS Secrets Manager access on DLT classic compute. Set per environment when serverless: false. Leave empty for serverless environments."
+    default: ""
+
+  datadog_secret_arn:
+    description: "ARN of the Datadog API key secret in AWS Secrets Manager. Set per environment when service_credential_name is configured (classic compute). Leave empty for serverless environments which use Databricks secret scopes."
+    default: ""
+
+  alchemy_version:
+    description: "Alchemy wheel version deployed to commons volume. Must match the built wheel filename."
+    default: "0.0.1"
+
 # =============================================================================
 # BUILD ARTIFACTS
 # =============================================================================
@@ -94,8 +106,12 @@ sync:
 # INCLUDES (resource definitions and environment configurations)
 # =============================================================================
 include:
-  # Pipeline definitions (bronze, silver, jobs, etc.)
-  - src/pipeline_framework/pipelines/**/*.yml
+  # Production-ready pipelines — add explicit path here when promoting to stage/prod
+  - src/pipeline_framework/pipelines/chimera/*.yml
+
+  # WIP pipelines — uncomment on feature branches to deploy to dev only
+  # - src/pipeline_framework/pipelines/salesforce/**/*.yml
+  # - src/pipeline_framework/pipelines/alchemer/**/*.yml
 
   # Environment-specific configurations (dev, stage, prod, etc.)
   - environments/*.yml

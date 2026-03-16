@@ -7,9 +7,9 @@
 _shared:
   dependencies: &common_dependencies
     - "pycryptodome==3.23.0"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
-    - "/Volumes/ctl_${var.bundle_env}_silver/chimeradb/external_libraries/alchemy-0.0.1-py3-none-any.whl"
-
+    - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/alchemy-${var.alchemy_version}-py3-none-any.whl"
+  
   libraries: &common_libraries
     - file:
         path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
@@ -21,6 +21,12 @@ _shared:
     affiliate_suffix: ${var.affiliate_suffix}
     user_prefix: ${var.user_prefix}
     workspace: ${workspace.host}
+    # UC Service Credential name for AWS SM access — passed explicitly to
+    # getServiceCredentialsProvider() in code (stage/prod only; empty elsewhere).
+    service_credential_name: ${var.service_credential_name}
+    # ARN of the Datadog API key in AWS SM — read by datadog_event_hook.py when set.
+    # Empty for dev/v4c environments (uses Databricks secret scope instead).
+    datadog_secret_arn: ${var.datadog_secret_arn}
 
 resources:
   pipelines:
@@ -34,6 +40,13 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      run_as:
+        service_principal_name: ${var.run_as_chimera_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_chimera_sp}
+          level: CAN_RUN
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
@@ -51,6 +64,13 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      run_as:
+        service_principal_name: ${var.run_as_chimera_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_chimera_sp}
+          level: CAN_RUN
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
