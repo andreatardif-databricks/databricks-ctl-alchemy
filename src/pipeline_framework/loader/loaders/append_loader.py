@@ -2,12 +2,16 @@
 Append loader using streaming tables for append operations
 """
 
+import logging
+
 from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
 # import here to avoid circular dependency at package import time
 from monitoring.operational_metric import OperationalMetric
+
+logger = logging.getLogger(__name__)
 
 
 class AppendLoader(BaseLoader):
@@ -30,23 +34,29 @@ class AppendLoader(BaseLoader):
             reader: Reader instance to get data
             transformer: Optional transformer to apply
         """
-        # wrap the registration in an OperationalMetric to capture duration and
-        # success/failure; callers may optionally register record counts.
-        with OperationalMetric(
-            table_name=self.config.table,
-            labels=getattr(self.config, "monitoring_labels", {}),
-            monitoring_client=getattr(self.config, "monitoring_client", None),
-        ) as oms:
-            try:
-                # First register the streaming table
-                StreamingTableBuilder.register_streaming_table(self.config)
+        try:
+            # wrap the registration in an OperationalMetric to capture duration and
+            # success/failure; callers may optionally register record counts.
+            with OperationalMetric(
+                table_name=self.config.table,
+                labels=getattr(self.config, "monitoring_labels", {}),
+                monitoring_client=getattr(self.config, "monitoring_client", None),
+            ) as oms:
+                try:
+                    # First register the streaming table
+                    StreamingTableBuilder.register_streaming_table(self.config)
 
-                # Then build append flow to it
-                StreamingTableBuilder.build_append_flow(
-                    self.config, reader, transformer
-                )
+                    # Then build append flow to it
+                    StreamingTableBuilder.build_append_flow(
+                        self.config, reader, transformer
+                    )
 
-                oms.register_processed_successfully()
-            except Exception:
-                oms.register_processed_failed()
-                raise
+                    oms.register_processed_successfully()
+                except Exception:
+                    oms.register_processed_failed()
+                    raise
+        except Exception as exc:
+            logger.exception(
+                f"Failed to build and register append flow for table {self.config.table}: {exc}"
+            )
+            return
