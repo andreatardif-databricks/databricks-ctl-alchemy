@@ -75,6 +75,14 @@ variables:
     description: "Service principal to run Alchemer pipelines as"
     default: ""
 
+  service_credential_name:
+    description: "UC Service Credential name for AWS Secrets Manager access on DLT classic compute. Set per environment when serverless: false. Leave empty for serverless environments."
+    default: ""
+
+  datadog_secret_arn:
+    description: "ARN of the Datadog API key secret in AWS Secrets Manager. Set per environment when service_credential_name is configured (classic compute). Leave empty for serverless environments which use Databricks secret scopes."
+    default: ""
+
   alchemy_version:
     description: "Alchemy wheel version deployed to commons volume. Must match the built wheel filename."
     default: "0.0.1"

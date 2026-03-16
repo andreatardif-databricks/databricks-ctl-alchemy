@@ -21,6 +21,12 @@ _shared:
     affiliate_suffix: ${var.affiliate_suffix}
     bundle_env: ${var.bundle_env}
     user_prefix: ${var.user_prefix}
+    # UC Service Credential name for AWS SM access — passed explicitly to
+    # getServiceCredentialsProvider() in code (stage/prod only; empty elsewhere).
+    service_credential_name: ${var.service_credential_name}
+    # ARN of the Datadog API key in AWS SM — read by datadog_event_hook.py when set.
+    # Empty for dev/v4c environments (uses Databricks secret scope instead).
+    datadog_secret_arn: ${var.datadog_secret_arn}
 
 resources:
   pipelines:

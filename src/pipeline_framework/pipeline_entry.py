@@ -27,6 +27,9 @@ from config.config_loader import ConfigLoader  # noqa: E402
 from config.pipeline_config import PipelineConfig  # noqa: E402
 from pipeline_coordinator import StreamingPipelineCoordinator  # noqa: E402
 
+sys.path.append(os.path.abspath(".."))
+from utils.datadog_event_hook import send_to_datadog  # noqa: F401
+
 logger = logging.getLogger(__name__)
 
 
