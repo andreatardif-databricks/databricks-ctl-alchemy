@@ -1,7 +1,6 @@
 import os
 import sys
 
-import pytest
 from pyspark.sql import Row
 
 # 1. SETUP PATHS
@@ -10,17 +9,10 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from config.pipeline_config import PipelineConfig
 from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
 from transformer.transformers.vrd_transformer import VRDTransformer
-
-
-@pytest.fixture
-def integration_config():
-    """Base config for privacy testing."""
-    return PipelineConfig(table="privacy_test_table", loader="merge")
 
 
 def test_int2_privacy_pipeline_complete(spark, integration_config):

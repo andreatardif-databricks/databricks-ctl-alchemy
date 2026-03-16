@@ -1,28 +1,14 @@
+import copy
 import os
 import sys
-from unittest.mock import MagicMock, patch
 
 import pytest
+from loader.loader_factory import create_pipeline_loader
 
 pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
 )
 sys.path.insert(0, pipeline_framework_path)
-
-
-@pytest.fixture
-def integration_config():
-    from config.pipeline_config import PipelineConfig
-
-    return PipelineConfig(table="test", loader="merge")
-
-
-# Mock DLT to allow local object construction
-mock_dp = MagicMock()
-with patch.dict(sys.modules, {"pyspark.pipelines": mock_dp}):
-    from loader.loader_factory import create_pipeline_loader
-
-import copy  # <--- Add this import at the top
 
 
 def test_int4_full_pipeline_object_construction(spark, integration_config):

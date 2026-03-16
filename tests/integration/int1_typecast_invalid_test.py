@@ -2,7 +2,6 @@ import os
 import sys
 
 import pyspark.sql.functions as F
-import pytest
 from pyspark.sql import Row
 from pyspark.sql.types import ArrayType, StringType, StructField, StructType
 
@@ -10,17 +9,10 @@ pipeline_framework_path = os.path.join(
     os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
 )
 sys.path.insert(0, pipeline_framework_path)
-from config.pipeline_config import PipelineConfig
 from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
 from transformer.transformers.type_cast_transfromer import TypeCastTransformer
-
-
-@pytest.fixture
-def integration_config():
-    """Base config for privacy testing."""
-    return PipelineConfig(table="privacy_test_table", loader="merge")
 
 
 def test_int1_error_propagation_complete(spark, integration_config):
