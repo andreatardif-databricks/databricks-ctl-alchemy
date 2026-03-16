@@ -98,7 +98,8 @@ def test_monitoring_client_nonretryable_failure(monkeypatch):
         client.push_metrics([entry])
     msg = str(excinfo.value)
     assert "Status - 400" in msg
-    assert str(entry) in msg
+    # payload is transformed before being sent, so look for the transformed field
+    assert "foo:bar" in msg
 
 
 def test_monitoring_client_drops_none_fields(monkeypatch):
@@ -120,7 +121,7 @@ def test_monitoring_client_drops_none_fields(monkeypatch):
 def test_monitoring_client_from_secret_scope_none(monkeypatch):
     # simulate secret manager failure should raise
     monkeypatch.setattr(
-        "utils.secret_manager.get_secret_from_databricks_secret_manager",
+        "pipeline_framework.monitoring.monitoring_client.get_secret_from_databricks_secret_manager",
         lambda secret_scope, secret_key, dbutils: None,
     )
     import pytest
