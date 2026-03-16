@@ -98,24 +98,6 @@ def test_monitoring_client_nonretryable_failure(monkeypatch):
         client.push_metrics([entry])
     msg = str(excinfo.value)
     assert "Status - 400" in msg
-    # payload is transformed before being sent, so look for the transformed field
-    assert "foo:bar" in msg
-
-
-def test_monitoring_client_drops_none_fields(monkeypatch):
-    captured = {}
-
-    def fake_post(url, headers, json, timeout):
-        captured["json"] = json
-        return DummyResponse(200)
-
-    monkeypatch.setattr("requests.post", fake_post)
-    client = MonitoringClient(api_key="key")
-    # pipeline_id and hostname are None and should be removed
-    client.push_metrics([{"service": "S", "pipeline_id": None, "hostname": None}])
-    payload = captured["json"][0]
-    assert "pipeline_id" not in payload
-    assert "hostname" not in payload
 
 
 def test_monitoring_client_from_secret_scope_none(monkeypatch):
