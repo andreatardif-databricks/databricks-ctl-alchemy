@@ -27,25 +27,6 @@ class StreamingTableBuilder:
     """Class-based utilities for building and registering streaming tables"""
 
     @classmethod
-    def register_generic_reprocessing_table(cls, catalog: str, schema: str = "system"):
-        """
-        Register the generic reprocessing table for all pipelines
-        Args:
-            catalog: The catalog name (e.g., ctl_dev_silver)
-            schema: The schema name (default: system)
-        """
-        reprocessing_table_name = f"{catalog}.{schema}.reprocessing_records"
-
-        # Create the generic reprocessing table with the new schema
-        dp.create_streaming_table(
-            name=reprocessing_table_name,
-            table_properties={
-                "pipelines.autoOptimize.managed": "true",
-                "pipelines.autoOptimize.zOrderCols": "source_table",
-            },
-        )
-
-    @classmethod
     def register_streaming_table(cls, config: PipelineConfig):
         """
         Register a streaming table in the pipeline

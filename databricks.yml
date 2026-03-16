@@ -111,7 +111,7 @@ include:
 
   # WIP pipelines — uncomment on feature branches to deploy to dev only
   # - src/pipeline_framework/pipelines/salesforce/**/*.yml
-  - src/pipeline_framework/pipelines/alchemer/*.yml
+  # - src/pipeline_framework/pipelines/alchemer/**/*.yml
 
   # Environment-specific configurations (dev, stage, prod, etc.)
   - environments/*.yml

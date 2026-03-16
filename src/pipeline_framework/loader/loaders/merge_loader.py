@@ -112,13 +112,11 @@ class MergeLoader(BaseLoader):
             target_table = self.config.table
             target_quarantine_table = f"{self.config.table}_quarantine"
 
-        # spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
-
         # First register the streaming table
         StreamingTableBuilder.register_streaming_table(self.config)
 
         if layer != "silver":
-            # Check if quarantine table exists (critical for replay flow setup)
+            # Check if reprocessing staging table exists (critical for replay flow setup)
             reprocessing_staging_exists = False
 
             if self.config.catalog and self.config.schema:
@@ -139,7 +137,7 @@ class MergeLoader(BaseLoader):
                     f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
                 )
 
-            # Register quarantine replay flow only if table exists
+            # Register reprocessing replay flow only if table exists
             if reprocessing_staging_exists:
                 reprocessing_df = self.config.spark.table(
                     f"{self.config.catalog}.system.reprocessing_records"
@@ -148,7 +146,7 @@ class MergeLoader(BaseLoader):
                     reprocessing_df["source_table"] == self.config.table
                 )
                 if not filtered_df.isEmpty():
-                    # Register quarantine ready view
+                    # Register reprocessing ready view
                     full_replay_view_name = (
                         f"{self.config.table}_reprocessing_ready_view"
                     )
