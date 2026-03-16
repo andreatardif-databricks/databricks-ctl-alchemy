@@ -159,7 +159,7 @@ def test_operational_metric_with_dummy_client():
     )
     with oms:
         oms.register_processed_failed()
-    oms.send_metrics()
+
     # should have exactly one log entry containing expected keys
     assert len(collected) == 1
     entry = collected[0]
