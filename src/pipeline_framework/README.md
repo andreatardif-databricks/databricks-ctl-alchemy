@@ -1230,42 +1230,6 @@ Raw (S3 Parquet) → Landing (PlatformDBFullLoad) → Transformation (PlatformDB
    - Deep Datadog integration for monitoring and alerting
    - Fine-grained cache/unpersist management for performance
 
-
-### Datadog Operational Metrics
-
-A minimal set of metrics is now emitted per‑table when the monitoring block is
-enabled in the unified YAML.  The implementation lives under
-`src/pipeline_framework/monitoring` and consists of:
-
-* ``DatadogMetric`` dataclass for serialising points to the v2 `series` API.
-* ``MonitoringClient`` that reads the API key from a Databricks secret scope,
-  validates the connection on instantiation, and handles retries on transient
-  errors.
-* ``OperationalMetric`` context manager which captures duration and allows
-  callers to register counts or success/failure events.  Loaders wrap their
-  registration logic with this manager so that every table causes a batch of
-  metrics to be pushed.
-
-Typical YAML configuration:
-
-```yaml
-monitoring:
-  enabled: true
-  datadog_secret_scope: "datadog"
-  datadog_secret_key: "api-key"
-  labels:
-    service: "alchemy-pipeline"
-    env: "${env}"
-    workspace: "${workspace}"
-```
-
-When the API is unreachable the client factory simply returns ``None`` and
-calls to ``OperationalMetric.send_metrics`` are no-ops; pipeline execution is
-never blocked by monitoring.
-
-The unit tests in ``tests/unit/monitoring_test.py`` cover serialization,
-retry behaviour, and the no-op path when the client is missing.
-
 ### DLT Framework Evolution
 
 **Pipeline Flow:**
