@@ -43,12 +43,10 @@ resources:
       run_as:
         service_principal_name: ${var.run_as_chimera_sp}
       permissions:
-        - group_name: ${var.admin_group_v4c}
+        - group_name: ${var.admin_group}
           level: CAN_MANAGE
-        - group_name: ${var.admin_group_data_eng}
-          level: CAN_MANAGE
-        - service_principal_name: ${var.run_as_chimera_sp}
-          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_alchemer_sp}
+          level: CAN_RUN
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
