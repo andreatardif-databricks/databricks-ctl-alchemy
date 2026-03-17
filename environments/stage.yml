@@ -7,6 +7,7 @@ targets:
 
     variables:
       bundle_env: stage
+      s3_env: dev # This variable is used for S3 path construction in the chimera pipelines
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment

@@ -40,6 +40,7 @@ def main(
     affiliate_suffix: str | None = None,
     user_prefix: str = None,
     spark: SparkSession = None,
+    s3_env: str = "dev",
 ):
     """
     Main entry point for pipeline execution
@@ -65,7 +66,7 @@ def main(
     # Load YAML to get table list
     loader = ConfigLoader()
     config = loader.load_and_substitute(
-        config_path, {"env": env, "affiliate_suffix": affiliate_suffix}
+        config_path, {"env": env, "affiliate_suffix": affiliate_suffix, "s3_env": s3_env}
     )
     tables = config.get("tables", [])
 
@@ -88,6 +89,7 @@ def main(
             table_name=table_name,
             layer=layer,
             env=env,
+            s3_env=s3_env,
             affiliate_suffix=affiliate_suffix,
             user_prefix=user_prefix,
             spark=spark,
@@ -116,7 +118,7 @@ if __name__ == "__main__":
     config_path = spark.conf.get("config_path")
     layer = spark.conf.get("layer", "bronze")
     env = spark.conf.get("env", "dev")
-
+    s3_env = spark.conf.get("s3_env", "dev")
     # affiliate_suffix is set per environment in databricks.yml / environments/*.yml
     # e.g. 'ctl' for stage/prod, 'dedryrun' for dev
     affiliate_suffix = spark.conf.get("affiliate_suffix", "ctl")
@@ -141,4 +143,4 @@ if __name__ == "__main__":
         "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
         user_prefix,
     )
-    main(config_path, layer, env, affiliate_suffix, user_prefix, spark)
+    main(config_path, layer, env, affiliate_suffix, user_prefix, spark, s3_env)

@@ -18,6 +18,7 @@ _shared:
     bundle.sourcePath: ${workspace.file_path}
     config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
     env: ${var.bundle_env}
+    s3_env: ${var.s3_env}
     affiliate_suffix: ${var.affiliate_suffix}
     user_prefix: ${var.user_prefix}
     # UC Service Credential name for AWS SM access — passed explicitly to
@@ -42,10 +43,12 @@ resources:
       run_as:
         service_principal_name: ${var.run_as_chimera_sp}
       permissions:
-        - group_name: ${var.admin_group}
+        - group_name: ${var.admin_group_v4c}
+          level: CAN_MANAGE
+        - group_name: ${var.admin_group_data_eng}
           level: CAN_MANAGE
         - service_principal_name: ${var.run_as_chimera_sp}
-          level: CAN_RUN
+          level: CAN_MANAGE
       environment:
         dependencies: *common_dependencies
       libraries: *common_libraries
