@@ -66,7 +66,8 @@ def main(
     # Load YAML to get table list
     loader = ConfigLoader()
     config = loader.load_and_substitute(
-        config_path, {"env": env, "affiliate_suffix": affiliate_suffix, "s3_env": s3_env}
+        config_path,
+        {"env": env, "affiliate_suffix": affiliate_suffix, "s3_env": s3_env},
     )
     tables = config.get("tables", [])
 
