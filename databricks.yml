@@ -19,7 +19,7 @@ variables:
     default: dev
 
   s3_env:
-    description: "The target environment for the s3 path."
+    description: "The target environment for the s3 path. (Used in the chimera pipelines for constructing S3 paths)."
     default: dev
 
   bundle_source_path:
