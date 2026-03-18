@@ -57,7 +57,14 @@ A sample payload sent to Datadog looks like:
 
 ### 1) Configure Monitoring Client
 
-In your pipeline configuration, enable monitoring and provide the Datadog API key via a secret scope. Example:
+In your pipeline configuration, enable monitoring and provide the Datadog API key via either:
+
+1. **Databricks secret scope** (common in external contractor  workspace)
+2. **AWS Secrets Manager ARN** (preferred for higher environments)
+
+The client prefers **AWS Secrets Manager** when `datadog_secret_arn` is provided; otherwise it falls back to the Databricks secret scope.
+
+Example (Databricks secret scope):
 
 ```yaml
 monitoring:
@@ -67,6 +74,20 @@ monitoring:
   labels:
     service: "Alchemy"
     env: "dev"
+    workspace: "<workspace-id-or-url>"
+```
+
+Example (AWS Secrets Manager):
+
+```yaml
+monitoring:
+  enabled: true
+  datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:123456789012:secret:datadog-api-key"
+  datadog_aws_region: "us-east-1"
+  datadog_service_credential_name: "my-uc-service-cred"  # optional
+  labels:
+    service: "Alchemy"
+    env: "stage"
     workspace: "<workspace-id-or-url>"
 ```
 
