@@ -22,10 +22,15 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Environment for test workspace'
+        description: 'Environment for test workspace (e.g., ctl-dev, ctl-external-contractors, ctl-stage, ctl-prod)'
         required: false
         type: string
         default: 'ctl-dev'
+      github_environment:
+        description: 'GitHub environment name (e.g., ctl-databricks/ctl-dev-tests, ctl-databricks/ctl-stage)'
+        required: false
+        type: string
+        default: 'ctl-databricks/ctl-dev-tests'
 
 env:
   AWS_REGION: us-east-1
