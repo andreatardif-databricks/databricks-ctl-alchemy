@@ -5,10 +5,7 @@ from databricks.sdk.runtime import dbutils
 from pyspark import pipelines as dp
 from pyspark.sql import SparkSession
 
-from utils.secret_manager import (
-    get_secret_from_aws_secret_manager,
-    get_secret_from_databricks_secret_manager,
-)
+from utils.secret_manager import get_secret
 
 spark = SparkSession.builder.getOrCreate()
 try:
@@ -18,9 +15,8 @@ except Exception:
 
 # Stage and prod read the Datadog API key directly from AWS Secrets Manager
 # via a UC Service Credential named explicitly per environment (no Databricks
-# secret scope sync needed).
-# Dev and v4c workspaces do not set `datadog_secret_arn` and fall back to
-# the Databricks secret scope (dbutils.secrets).
+# secret scope sync needed). Dev and v4c workspaces do not set
+# `datadog_secret_arn` and fall back to Databricks secret scope.
 try:
     _datadog_secret_arn = spark.conf.get("datadog_secret_arn")
 except Exception:
@@ -31,22 +27,14 @@ try:
 except Exception:
     _service_credential_name = None
 
-if _datadog_secret_arn:
-    # Name the UC Service Credential explicitly — one credential per environment.
-    _botocore_session = dbutils.credentials.getServiceCredentialsProvider(
-        _service_credential_name
-    )
-    DD_API_KEY = get_secret_from_aws_secret_manager(
-        secret_arn=_datadog_secret_arn,
-        aws_region="us-east-1",
-        botocore_session=_botocore_session,
-    )
-else:
-    DD_API_KEY = get_secret_from_databricks_secret_manager(
-        secret_scope="datadog",  # noqa: S106
-        secret_key="api-key",  # noqa: S106
-        dbutils=dbutils,
-    )
+DD_API_KEY = get_secret(
+    secret_scope="datadog",  # noqa: S106
+    secret_key="api-key",  # noqa: S106
+    dbutils=dbutils,
+    aws_secret_arn=_datadog_secret_arn,
+    aws_region="us-east-1",
+    service_credential_name=_service_credential_name,
+)
 DD_LOG_URL = "https://http-intake.logs.datadoghq.com/api/v2/logs"
 
 

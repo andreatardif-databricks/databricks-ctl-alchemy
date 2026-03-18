@@ -1,11 +1,20 @@
 import logging
+import os
+import sys
 import time
 from typing import Any
 
 import requests
 from databricks.sdk.runtime import dbutils
 
-from utils.secret_manager import get_secret_from_databricks_secret_manager
+# Ensure local `utils` package is importable (e.g., when running in environments
+# where the repo root isn't automatically on sys.path or a conflicting `utils`
+# package is installed in the runtime).
+src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+if src_path not in sys.path:
+    sys.path.insert(0, src_path)
+
+from utils.secret_manager import get_secret  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -28,20 +37,32 @@ class MonitoringClient:
 
     @classmethod
     def from_secret_scope(
-        cls, secret_scope: str, secret_key: str
+        cls,
+        secret_scope: str | None = None,
+        secret_key: str | None = None,
+        datadog_secret_arn: str | None = None,
+        aws_region: str = "us-east-1",
+        service_credential_name: str | None = None,
     ) -> "MonitoringClient":
-        """Factory that reads API key from a Databricks secret scope.
+        """Factory that reads the Datadog API key from secret storage.
 
-        Raises if the secret is missing; network errors will be raised when
-        `push_metrics` is called rather than here.
+        For dev workspaces we continue to support Databricks secret scopes.
+        In higher environments we prefer AWS Secrets Manager with a UC service
+        credential.
         """
-        api_key = get_secret_from_databricks_secret_manager(
+        api_key = get_secret(
             secret_scope=secret_scope,
             secret_key=secret_key,
+            aws_secret_arn=datadog_secret_arn,
+            aws_region=aws_region,
             dbutils=dbutils,
+            service_credential_name=service_credential_name,
         )
         if not api_key:
-            msg = f"Datadog API key is empty (scope={secret_scope} key={secret_key})"
+            msg = (
+                "Datadog API key could not be resolved "
+                f"(scope={secret_scope} key={secret_key} arn={datadog_secret_arn})"
+            )
             logger.error(msg)
             raise RuntimeError(msg)
         # constructor does validation and will raise if it fails

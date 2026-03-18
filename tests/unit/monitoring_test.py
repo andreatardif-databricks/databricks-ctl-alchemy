@@ -85,13 +85,31 @@ def test_monitoring_client_retry_exhausted(monkeypatch, caplog):
 def test_monitoring_client_from_secret_scope_none(monkeypatch):
     # simulate secret manager failure should raise
     monkeypatch.setattr(
-        "pipeline_framework.monitoring.monitoring_client.get_secret_from_databricks_secret_manager",
-        lambda secret_scope, secret_key, dbutils: None,
+        "pipeline_framework.monitoring.monitoring_client.get_secret",
+        lambda **kwargs: None,
     )
     import pytest
 
     with pytest.raises(RuntimeError):
         MonitoringClient.from_secret_scope("scope", "key")
+
+
+def test_monitoring_client_from_secret_scope_aws(monkeypatch):
+    # should resolve key from AWS when ARN is provided
+    def fake_get_secret(**kwargs):
+        assert kwargs.get("aws_secret_arn") == "arn:aws:secrets:123"
+        # ensure optional fields are passed through
+        assert kwargs.get("aws_region") == "us-east-1"
+        return "aws-key"
+
+    monkeypatch.setattr(
+        "pipeline_framework.monitoring.monitoring_client.get_secret", fake_get_secret
+    )
+
+    client = MonitoringClient.from_secret_scope(
+        datadog_secret_arn="arn:aws:secrets:123"
+    )
+    assert client.api_key == "aws-key"
 
 
 def test_operational_metric_no_client():

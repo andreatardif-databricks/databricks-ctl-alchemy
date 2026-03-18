@@ -321,8 +321,13 @@ class PipelineConfig:
             from pipeline_framework.monitoring.monitoring_client import MonitoringClient
 
             pc.monitoring_client = MonitoringClient.from_secret_scope(
-                monitoring_cfg.get("datadog_secret_scope"),
-                monitoring_cfg.get("datadog_secret_key"),
+                secret_scope=monitoring_cfg.get("datadog_secret_scope"),
+                secret_key=monitoring_cfg.get("datadog_secret_key"),
+                datadog_secret_arn=monitoring_cfg.get("datadog_secret_arn"),
+                aws_region=monitoring_cfg.get("datadog_aws_region", "us-east-1"),
+                service_credential_name=monitoring_cfg.get(
+                    "datadog_service_credential_name"
+                ),
             )
         else:
             pc.monitoring_enabled = False
