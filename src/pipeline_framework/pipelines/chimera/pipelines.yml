@@ -20,7 +20,7 @@ _shared:
     env: ${var.bundle_env}
     affiliate_suffix: ${var.affiliate_suffix}
     user_prefix: ${var.user_prefix}
-    workspace: ${workspace.host}
+    workspace: ${var.workspace}
     # UC Service Credential name for AWS SM access — passed explicitly to
     # getServiceCredentialsProvider() in code (stage/prod only; empty elsewhere).
     service_credential_name: ${var.service_credential_name}

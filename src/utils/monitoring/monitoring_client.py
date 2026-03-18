@@ -10,7 +10,7 @@ from databricks.sdk.runtime import dbutils
 # Ensure local `utils` package is importable (e.g., when running in environments
 # where the repo root isn't automatically on sys.path or a conflicting `utils`
 # package is installed in the runtime).
-src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if src_path not in sys.path:
     sys.path.insert(0, src_path)
 

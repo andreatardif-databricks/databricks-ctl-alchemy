@@ -8,9 +8,9 @@ from pathlib import Path
 # Ensure src in path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
-from pipeline_framework.monitoring.metric import DatadogMetric
-from pipeline_framework.monitoring.monitoring_client import MonitoringClient
-from pipeline_framework.monitoring.operational_metric import OperationalMetric
+from utils.monitoring.metric import DatadogMetric
+from utils.monitoring.monitoring_client import MonitoringClient
+from utils.monitoring.operational_metric import OperationalMetric
 
 
 class DummyResponse:
@@ -85,7 +85,7 @@ def test_monitoring_client_retry_exhausted(monkeypatch, caplog):
 def test_monitoring_client_from_secret_scope_none(monkeypatch):
     # simulate secret manager failure should raise
     monkeypatch.setattr(
-        "pipeline_framework.monitoring.monitoring_client.get_secret",
+        "utils.monitoring.monitoring_client.get_secret",
         lambda **kwargs: None,
     )
     import pytest
@@ -103,7 +103,7 @@ def test_monitoring_client_from_secret_scope_aws(monkeypatch):
         return "aws-key"
 
     monkeypatch.setattr(
-        "pipeline_framework.monitoring.monitoring_client.get_secret", fake_get_secret
+        "utils.monitoring.monitoring_client.get_secret", fake_get_secret
     )
 
     client = MonitoringClient.from_secret_scope(

@@ -318,7 +318,7 @@ class PipelineConfig:
             pc.monitoring_labels = monitoring_cfg.get("labels", {})
             # Ensure the pipeline layer is included in monitoring labels
             pc.monitoring_labels.setdefault("layer", layer)
-            from pipeline_framework.monitoring.monitoring_client import MonitoringClient
+            from utils.monitoring.monitoring_client import MonitoringClient
 
             pc.monitoring_client = MonitoringClient.from_secret_scope(
                 secret_scope=monitoring_cfg.get("datadog_secret_scope"),

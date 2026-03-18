@@ -3,13 +3,19 @@ Merge loader using streaming tables and CDC flows
 """
 
 import logging
+import os
+import sys
 
 from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
+# Ensure local `utils` package is importable (e.g. when running from an isolated path)
+src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
+if src_path not in sys.path:
+    sys.path.insert(0, src_path)
 # metrics support
-from monitoring.operational_metric import OperationalMetric
+from utils.monitoring.operational_metric import OperationalMetric  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

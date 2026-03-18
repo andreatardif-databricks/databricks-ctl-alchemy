@@ -8,6 +8,7 @@ targets:
     variables:
       bundle_env: stage
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
+      workspace: ${workspace.host}
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared staging environment
       affiliate_suffix: "ctl" # Chimera production tables

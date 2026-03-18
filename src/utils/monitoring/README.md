@@ -59,7 +59,7 @@ A sample payload sent to Datadog looks like:
 
 In your pipeline configuration, enable monitoring and provide the Datadog API key via either:
 
-1. **Databricks secret scope** (common in external contractor  workspace)
+1. **Databricks secret scope** (common in external contractor workspace)
 2. **AWS Secrets Manager ARN** (preferred for higher environments)
 
 The client prefers **AWS Secrets Manager** when `datadog_secret_arn` is provided; otherwise it falls back to the Databricks secret scope.
@@ -94,7 +94,7 @@ monitoring:
 ### 2) Wrap table processing with `OperationalMetric`
 
 ```python
-from pipeline_framework.monitoring.operational_metric import OperationalMetric
+from utils.monitoring.operational_metric import OperationalMetric
 
 with OperationalMetric(
     table_name="my_table",

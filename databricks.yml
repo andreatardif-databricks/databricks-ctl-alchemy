@@ -30,6 +30,10 @@ variables:
     description: "User prefix for table names (Used in local deployments only by setting the value in the _local target ymls). If set, enables local development mode by using prefixed(isolated) tables"
     default: ""
 
+  workspace:
+    description: "Optional workspace identifier/name used for tagging metrics and logs. Set per environment (e.g., dev, stage, prod)."
+    default: ""
+
   affiliate_suffix:
     description: "Environment-specific suffix appended to Chimera source table names. Set per environment (e.g. dedryrun for dev, ctl for stage/prod)."
     default: "ctl"

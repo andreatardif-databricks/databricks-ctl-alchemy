@@ -8,6 +8,7 @@ targets:
     variables:
       bundle_env: external_contractors_v4c # This is actually used as the target for deployment
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
+      workspace: ${workspace.host}
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for shared external contractors environment
       affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
