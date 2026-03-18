@@ -1,4 +1,12 @@
+import os
+import sys
+
 from pyspark.sql import Row
+
+pipeline_framework_path = os.path.join(
+    os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
+)
+sys.path.insert(0, pipeline_framework_path)
 from transformer.transformer_factory import create_transformer_pipeline
 
 

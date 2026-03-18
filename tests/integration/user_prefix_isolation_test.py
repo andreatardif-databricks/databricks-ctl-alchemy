@@ -1,3 +1,10 @@
+import os
+import sys
+
+pipeline_framework_path = os.path.join(
+    os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
+)
+sys.path.insert(0, pipeline_framework_path)
 from config.pipeline_config import PipelineConfig
 
 
