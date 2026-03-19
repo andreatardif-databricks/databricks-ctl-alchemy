@@ -25,52 +25,56 @@ class ReprocessingManager:
         NOTE: The transformer is the same pipeline you pass for your normal silver flow.
         """
         spark = SparkSession.getActiveSession() or SparkSession.builder.getOrCreate()
-        src = source.strip()
-        is_sql = bool(re.match(r"(?is)^\(?\s*select\b", src))
+        reprocessing_source = source.strip()
+        is_sql_query = bool(re.match(r"(?is)^\(?\s*select\b", reprocessing_source))
 
         # 1) Load
         try:
-            if is_sql:
-                df = spark.sql(src)
+            if is_sql_query:
+                reprocessing_data_df = spark.sql(reprocessing_source)
             else:
                 if streaming:
-                    df = spark.readStream.option("ignoreChanges", "true").table(src)
+                    reprocessing_data_df = spark.readStream.option(
+                        "ignoreChanges", "true"
+                    ).table(reprocessing_source)
                 else:
-                    df = spark.table(src)
+                    reprocessing_data_df = spark.table(reprocessing_source)
         except Exception as e:
             # Check if the error message indicates a missing table/view
             if "TABLE_OR_VIEW_NOT_FOUND" in str(e) or "not found" in str(e).lower():
                 return None
             raise e
-        if "reprocessing_data" in df.columns:
+        if "reprocessing_data" in reprocessing_data_df.columns:
             spark = SparkSession.getActiveSession()
 
-            # Use spark.table(src) to get a batch view of the reprocessing table
-            batch_df = spark.table(src)
+            # Use spark.table(reprocessing_source) to get a batch view of the reprocessing table
+            static_reprocessing_data = spark.table(reprocessing_source)
 
-            sample_row = (
-                batch_df.select("reprocessing_data")
+            schema_sample_row = (
+                static_reprocessing_data.select("reprocessing_data")
                 .filter(F.col("reprocessing_data").isNotNull())
                 .first()
             )
 
-            if sample_row:
-                json_sample = sample_row["reprocessing_data"]
+            if schema_sample_row:
+                raw_json_sample = schema_sample_row["reprocessing_data"]
 
                 # Infer schema from the sample string
-                json_schema = (
+                inferred_json_schema = (
                     spark.range(1)
-                    .select(F.schema_of_json(F.lit(json_sample)))
+                    .select(F.schema_of_json(F.lit(raw_json_sample)))
                     .collect()[0][0]
                 )
 
                 # NOW apply that schema to the original STREAMING 'df'
-                df = df.withColumn(
+                unpacked_df = reprocessing_data_df.withColumn(
                     "parsed_record",
-                    F.from_json(F.col("reprocessing_data"), json_schema),
+                    F.from_json(F.col("reprocessing_data"), inferred_json_schema),
                 )
 
-                df = df.select("*", "parsed_record.*")
-                df = df.drop("reprocessing_data", "parsed_record")
+                final_reprocessing_df = unpacked_df.select("*", "parsed_record.*")
+                final_reprocessing_df = final_reprocessing_df.drop(
+                    "reprocessing_data", "parsed_record"
+                )
 
-        return df
+        return final_reprocessing_df

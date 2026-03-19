@@ -7,65 +7,10 @@ import logging
 from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
-from pyspark.sql import SparkSession
+
+from utils.tables_utils import _table_exists_sql
 
 logger = logging.getLogger(__name__)
-
-
-def _table_exists_sql(spark: SparkSession, fqtn: str) -> bool:
-    """
-    Robust UC-safe table existence check for DLT:
-      - Normalizes and validates the fully qualified table name (FQTN)
-      - For 3-part names: uses SHOW TABLES (most reliable in UC)
-      - Raises exceptions on failure so caller can handle/debug
-    """
-    if not fqtn or not fqtn.strip():
-        raise ValueError("Invalid FQTN: empty or whitespace-only string")
-
-    fqtn = fqtn.strip()
-    parts = [p.strip() for p in fqtn.split(".") if p.strip()]
-
-    if not parts:
-        return False
-
-    if len(parts) == 3:
-        catalog, schema, table = parts
-        schema_str = f" IN {catalog}.{schema}"
-        identifiers = [catalog, schema, table]
-    elif len(parts) == 2:
-        schema, table = parts
-        schema_str = f" IN {schema}"
-        identifiers = [schema, table]
-    else:
-        table = parts[0]
-        schema_str = ""
-        identifiers = [table]
-
-    # Validate identifiers to prevent SQL injection
-    for identifier in identifiers:
-        if not all(c.isalnum() or c in "_-" for c in identifier):
-            raise ValueError(f"Invalid identifier format in FQTN: {fqtn}")
-
-    # SHOW TABLES is most reliable for UC tables
-    try:
-        query = f"SHOW TABLES{schema_str} LIKE '{table}'"
-        rows = spark.sql(query).collect()
-        exists = len(rows) > 0
-        logger.info(f"SHOW TABLES result for {fqtn}: exists={exists}")
-        return exists
-    except Exception as show_tables_error:
-        logger.warning(
-            f"SHOW TABLES check failed for {fqtn}: {str(show_tables_error)}. Query: {query}"
-        )
-        # Fallback to DESCRIBE TABLE
-        try:
-            spark.sql(f"DESCRIBE TABLE {fqtn}").limit(1).collect()
-            logger.info(f"Quarantine table found via DESCRIBE: {fqtn}")
-            return True
-        except Exception as describe_error:
-            error_msg = f"Quarantine table check failed for {fqtn}. SHOW TABLES error: {str(show_tables_error)}. DESCRIBE error: {str(describe_error)}"
-            logger.error(error_msg)
-            return False
 
 
 class MergeLoader(BaseLoader):
@@ -170,6 +115,10 @@ class MergeLoader(BaseLoader):
             self.config, reader, transformer, full_view_name
         )
 
+        # Finally register AUTO CDC flow for merging/updating data
+        # The view serves as the source for the CDC flow
+        # AUTO CDC automatically detects and processes CDF from source tables
+        # CRITICAL: Always suppress deletes. Data is never destroyed in any layer.
         if layer == "silver":
             StreamingTableBuilder.register_cdc_flow(
                 target=target_table,
@@ -193,21 +142,6 @@ class MergeLoader(BaseLoader):
                 except_column_list=getattr(self.config, "except_column_list", None),
                 stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
             )
-
-        # Finally register AUTO CDC flow for merging/updating data
-        # The view serves as the source for the CDC flow
-        # AUTO CDC automatically detects and processes CDF from source tables
-        # CRITICAL: Always suppress deletes. Data is never destroyed in any layer.
-        # StreamingTableBuilder.register_cdc_flow(
-        #     target=target_table,
-        #     source=full_view_name,
-        #     primary_keys=self.config.primary_keys,
-        #     sequence_by=self.config.sequence_by,
-        #     apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
-        #     apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
-        #     except_column_list=getattr(self.config, "except_column_list", None),
-        #     stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
-        # )
 
         #    Quarantine target: only errored rows (error_details IS NOT NULL)
         layer = getattr(self.config, "metadata", {}).get("layer")
