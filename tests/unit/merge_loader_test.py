@@ -258,7 +258,7 @@ def test_merge_loader_creates_quarantine_table_for_silver(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_bronze_no_quarantine(
-    spark, mock_quarantine, mock_cdc, mock_view, mock_streaming
+    spark, mock_streaming, mock_view, mock_cdc, mock_quarantine
 ):
     """
     Verify Bronze layer does NOT create quarantine table.
@@ -289,7 +289,7 @@ def test_merge_loader_bronze_no_quarantine(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 def test_merge_loader_without_catalog_schema(
-    spark, mock_cdc, mock_view, mock_streaming
+    spark, mock_streaming, mock_view, mock_cdc
 ):
     """
     Verify MergeLoader works without catalog/schema (simple table names).
@@ -320,7 +320,7 @@ def test_merge_loader_without_catalog_schema(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 def test_merge_loader_passes_optional_cdc_parameters(
-    spark, mock_cdc, mock_view, mock_streaming
+    spark, mock_streaming, mock_view, mock_cdc
 ):
     """
     Verify optional CDC parameters (apply_as_truncates, except_column_list, scd_type)
