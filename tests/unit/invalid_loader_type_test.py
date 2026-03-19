@@ -17,7 +17,6 @@ def test_unit_factory_invalid_loader_type():
     """
     Ensures that an unsupported loader type causes a LOUD failure.
     """
-    # Create a local instance instead of using a fixture
     config = PipelineConfig(table="test", loader="invalid_type_name")
 
     with pytest.raises(ValueError, match="Loader type 'invalid_type_name' not found"):

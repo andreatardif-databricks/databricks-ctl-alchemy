@@ -1,6 +1,5 @@
 import copy
 
-import pytest
 from loader.loader_factory import create_pipeline_loader
 
 
@@ -30,13 +29,3 @@ def test_int4_full_pipeline_object_construction(integration_config):
     # Now this assertion will pass because bronze_loader has its own private copy!
     assert bronze_loader.config.loader == "append"
     assert silver_loader.config.loader == "merge"
-
-
-def test_int4_factory_invalid_loader_type(integration_config):
-    """
-    Ensures that an unsupported loader type causes a LOUD failure.
-    """
-    integration_config.loader = "invalid_type_name"
-
-    with pytest.raises(ValueError, match="Loader type 'invalid_type_name' not found"):
-        create_pipeline_loader(integration_config)
