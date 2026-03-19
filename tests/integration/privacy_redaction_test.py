@@ -1,18 +1,5 @@
-import os
-import sys
-
 from pyspark.sql import Row
-
-# 1. SETUP PATHS
-pipeline_framework_path = os.path.join(
-    os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
-)
-sys.path.insert(0, pipeline_framework_path)
-
-from transformer.transformers.field_redaction_transformer import (
-    FieldRedactionTransformer,
-)
-from transformer.transformers.vrd_transformer import VRDTransformer
+from transformer.transformer_factory import create_transformer_pipeline
 
 
 def test_int2_privacy_pipeline_complete(spark, integration_config):
@@ -52,10 +39,6 @@ def test_int2_privacy_pipeline_complete(spark, integration_config):
     #  VRD FILTER CONFIGURATION ---
     # Requirement: Remove rows where vrd_flag is 'Y'
     integration_config.vrd_filter_config = [{"condition": "F.col('vrd_flag') == 'Y'"}]
-    vrd_transformer = VRDTransformer(config=integration_config)
-
-    # REDACTION CONFIGURATION ---
-    # Requirement: Redact email if redact_me is True
     integration_config.redaction_config = [
         {
             "email": {
@@ -64,13 +47,11 @@ def test_int2_privacy_pipeline_complete(spark, integration_config):
             }
         }
     ]
-    redaction_transformer = FieldRedactionTransformer(config=integration_config)
 
-    #  EXECUTION (The Privacy Chain) ---
-    # Chain: Input -> VRD (Drop) -> Redaction (Mask)
-    # We use _transform to bypass any external pipeline wrappers for direct logic testing
-    filtered_df = vrd_transformer._transform(df)
-    final_df = redaction_transformer._transform(filtered_df)
+    pipeline = create_transformer_pipeline(
+        ["vrd_filter", "redaction"], integration_config
+    )
+    final_df = pipeline.transform()(df)
 
     #  ASSERTIONS ---
     results = sorted(final_df.collect(), key=lambda x: x.id)

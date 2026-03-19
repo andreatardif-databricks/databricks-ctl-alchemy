@@ -1,30 +1,23 @@
 import copy
-import os
-import sys
 
 import pytest
 from loader.loader_factory import create_pipeline_loader
 
-pipeline_framework_path = os.path.join(
-    os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
-)
-sys.path.insert(0, pipeline_framework_path)
 
-
-def test_int4_full_pipeline_object_construction(spark, integration_config):
+def test_int4_full_pipeline_object_construction(integration_config):
     """
     INT-4: Verifies that both Bronze (Append) and Silver (Merge)
     loaders can be constructed from the same base configuration.
     """
 
-    # --- 1. CONSTRUCT BRONZE LAYER ---
+    # --- CONSTRUCT BRONZE LAYER ---
     integration_config.loader = "append"
     integration_config.metadata = {"layer": "bronze"}
 
     # Create the loader using a COPY of the config
     bronze_loader = create_pipeline_loader(copy.deepcopy(integration_config))
 
-    # --- 2. CONSTRUCT SILVER LAYER ---
+    # --- CONSTRUCT SILVER LAYER ---
     # Now we change the original config for the next layer
     integration_config.loader = "merge"
     integration_config.metadata = {"layer": "silver"}
@@ -33,7 +26,7 @@ def test_int4_full_pipeline_object_construction(spark, integration_config):
     # Create the second loader using a COPY
     silver_loader = create_pipeline_loader(copy.deepcopy(integration_config))
 
-    # --- 3. VERIFY INDEPENDENCE ---
+    # --- VERIFY INDEPENDENCE ---
     # Now this assertion will pass because bronze_loader has its own private copy!
     assert bronze_loader.config.loader == "append"
     assert silver_loader.config.loader == "merge"

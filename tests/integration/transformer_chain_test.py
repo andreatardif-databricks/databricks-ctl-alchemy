@@ -1,12 +1,4 @@
-import os
-import sys
-
 from pyspark.sql import Row
-
-pipeline_framework_path = os.path.join(
-    os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
-)
-sys.path.insert(0, pipeline_framework_path)
 from transformer.transformer_factory import create_transformer_pipeline
 
 
@@ -26,7 +18,7 @@ def test_int7_transformer_pipeline_chain(spark, integration_config):
     ]
 
     #  Create the pipeline using your factory
-    # Note: We use the exact strings from your transformer_map
+    # Note: We use the exact strings from the transformer_map
     transformer_list = ["type_cast", "load_timestamp", "redaction"]
     pipeline = create_transformer_pipeline(transformer_list, integration_config)
 

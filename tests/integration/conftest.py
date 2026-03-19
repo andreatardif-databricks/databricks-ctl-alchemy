@@ -2,15 +2,20 @@ import os
 import sys
 from unittest.mock import MagicMock
 
+# --- MOCKING ---
 mock_dp = MagicMock()
 sys.modules["pyspark.pipelines"] = mock_dp
 
 # --- SETUP PATHS ---
-pipeline_framework_path = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "src")
-)
-if pipeline_framework_path not in sys.path:
-    sys.path.insert(0, pipeline_framework_path)
+current_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.abspath(os.path.join(current_dir, "..", ".."))
+src_path = os.path.join(project_root, "src")
+framework_path = os.path.join(src_path, "pipeline_framework")
+
+# 3. Add them to sys.path
+for path in [src_path, framework_path]:
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
 import pytest
 

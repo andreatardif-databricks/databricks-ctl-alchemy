@@ -1,16 +1,4 @@
-import os
-import sys
-from unittest.mock import MagicMock, patch
-
-#  SETUP: Ensure the framework is in the Python path
-pipeline_framework_path = os.path.join(
-    os.path.dirname(__file__), "..", "..", "src", "pipeline_framework"
-)
-sys.path.insert(0, pipeline_framework_path)
-
-#  MOCK: DLT boundary for local execution
-with patch.dict(sys.modules, {"pyspark.pipelines": MagicMock()}):
-    from config.pipeline_config import PipelineConfig
+from config.pipeline_config import PipelineConfig
 
 
 def test_int5_salesforce_silver_path():

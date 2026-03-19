@@ -1,12 +1,13 @@
 from unittest.mock import MagicMock
 
+from loader.loader_factory import create_pipeline_loader
+
 
 def test_append_loader_contract(spark, integration_config, mock_dlt):
     """
     Requirement: AppendLoader calls build_append_flow()
     and does NOT register a CDC flow.
     """
-    from loader.loader_factory import create_pipeline_loader
 
     integration_config.loader = "append"
     # Append doesn't require primary keys - this is what the ticket means
