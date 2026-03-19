@@ -27,20 +27,6 @@ from config.pipeline_config import PipelineConfig
 from loader.loaders.merge_loader import MergeLoader
 
 
-@pytest.fixture(scope="session")
-def spark():
-    return (
-        SparkSession.builder.master("local[1]")
-        .appName("unit-tests")
-        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
-        .config(
-            "spark.sql.catalog.spark_catalog",
-            "org.apache.spark.sql.delta.catalog.DeltaCatalog",
-        )
-        .getOrCreate()
-    )
-
-
 @pytest.fixture
 def sample_data_1000(spark: SparkSession):
     """Generate 1000 sample records for testing"""
@@ -159,7 +145,7 @@ def test_deduplication_logic_with_1000_records(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_registers_cdc_flow_correctly(
-    mock_quarantine, mock_cdc, mock_view, mock_streaming
+    mock_quarantine, mock_cdc, mock_view, mock_streaming, spark: SparkSession
 ):
     """
     Verify MergeLoader calls StreamingTableBuilder.register_cdc_flow with correct params.
@@ -185,6 +171,7 @@ def test_merge_loader_registers_cdc_flow_correctly(
     )
 
     loader = MergeLoader(config)
+    loader.spark = spark
     loader.build_and_register(reader=Mock(), transformer=None)
 
     # Verify all components were called
@@ -216,7 +203,7 @@ def test_merge_loader_registers_cdc_flow_correctly(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_creates_quarantine_table_for_silver(
-    mock_quarantine, mock_cdc, mock_view, mock_streaming
+    mock_quarantine, mock_cdc, mock_view, mock_streaming, spark: SparkSession
 ):
     """
     Verify quarantine table is ONLY created for Silver layer.
@@ -235,6 +222,7 @@ def test_merge_loader_creates_quarantine_table_for_silver(
     )
 
     loader = MergeLoader(config)
+    loader.spark = spark
     loader.build_and_register(reader=Mock(), transformer=None)
 
     # VERIFY: Silver layer creates quarantine table
@@ -258,7 +246,7 @@ def test_merge_loader_creates_quarantine_table_for_silver(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_bronze_no_quarantine(
-    mock_quarantine, mock_cdc, mock_view, mock_streaming, request
+    mock_quarantine, mock_cdc, mock_view, mock_streaming, spark: SparkSession
 ):
     """
     Verify Bronze layer does NOT create quarantine table.
@@ -266,6 +254,7 @@ def test_merge_loader_bronze_no_quarantine(
     Bronze layer uses rescued_data column for malformed records,
     not quarantine tables.
     """
+    mock_spark = MagicMock()
     config = PipelineConfig(
         table="test_table",
         catalog="test_catalog",
@@ -273,10 +262,11 @@ def test_merge_loader_bronze_no_quarantine(
         primary_keys=["id"],
         loader="merge",
         metadata={"layer": "bronze"},
+        spark=mock_spark,
     )
-    spark = request.getfixturevalue("spark")
 
-    loader = MergeLoader(config, spark=spark)
+    loader = MergeLoader(config)
+    loader.spark = spark
     loader.build_and_register(reader=Mock(), transformer=None)
 
     # VERIFY: Bronze layer does NOT call quarantine
@@ -289,23 +279,22 @@ def test_merge_loader_bronze_no_quarantine(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-def test_merge_loader_without_catalog_schema(
-    mock_cdc, mock_view, mock_streaming, request
-):
+def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming):
     """
     Verify MergeLoader works without catalog/schema (simple table names).
 
     This tests backward compatibility with non-Unity Catalog deployments.
     """
+    mock_spark = MagicMock()
     config = PipelineConfig(
         table="simple_table",
         primary_keys=["id"],
         sequence_by=["timestamp"],
         loader="merge",
+        spark=mock_spark,
     )
-    spark = request.getfixturevalue("spark")
 
-    loader = MergeLoader(config, spark=spark)
+    loader = MergeLoader(config)
     loader.build_and_register(reader=Mock(), transformer=None)
 
     # Verify CDC flow was called with simple names
@@ -322,16 +311,18 @@ def test_merge_loader_without_catalog_schema(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 def test_merge_loader_passes_optional_cdc_parameters(
-    mock_cdc, mock_view, mock_streaming, request
+    mock_cdc, mock_view, mock_streaming
 ):
     """
     Verify optional CDC parameters (apply_as_truncates, except_column_list, scd_type)
     are passed through correctly when present in config.
     """
+    mock_spark = MagicMock()
     config = PipelineConfig(
         table="test_table",
         catalog="catalog",
         schema="schema",
+        spark=mock_spark,
         primary_keys=["id"],
         sequence_by=["ts"],
         loader="merge",
@@ -340,9 +331,7 @@ def test_merge_loader_passes_optional_cdc_parameters(
         stored_as_scd_type=2,
     )
 
-    spark = request.getfixturevalue("spark")
-
-    loader = MergeLoader(config, spark=spark)
+    loader = MergeLoader(config)
     loader.build_and_register(reader=Mock(), transformer=None)
 
     call_kwargs = mock_cdc.call_args.kwargs

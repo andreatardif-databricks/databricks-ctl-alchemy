@@ -14,6 +14,9 @@ def is_table_exist(spark: SparkSession, table_full_name: str) -> bool:
     :param table_full_name:
     :return:
     """
+
+    if spark is None:
+        spark = SparkSession.getActiveSession()
     try:
         DeltaTable.forName(spark, table_full_name)
         result = True
