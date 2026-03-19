@@ -5,10 +5,10 @@ on:
     branches:
       - dev
       - stage
-  pull_request:
-    branches:
-      - dev
-      - stage
+  # Nightly Scheduled Run (Cron: 0 6 * * * = 6:00 AM UTC)
+  schedule:
+    - cron: '0 6 * * *'
+    
   workflow_call:
     inputs:
       environment:

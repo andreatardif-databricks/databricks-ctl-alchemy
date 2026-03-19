@@ -27,8 +27,9 @@ To run integration tests locally, ensure your environment is fully synced with a
 The project includes a dedicated workflow file (`.github/workflows/integration-tests.yml`) that automates these checks.
 
 ### Triggers
-* **Automatic**: Runs on every `push` or `pull_request` targeting the `dev` or `stage` branches.
+* **Automatic**: Runs on every `push` targeting the `dev` or `stage` branches.
 * **Manual**: Can be triggered via `workflow_dispatch` with an optional `environment` input (defaulting to `ctl-dev`).
+* **Shedule**: Nightly scheduled run 6:00 AM UTC
 How to Trigger Manually:
 1.  **Navigate** to the **Actions** tab in the GitHub repository.
 2.  **Select** "Deploy Databricks Bundle to External Contractors/dev" from the list of workflows on the left 
