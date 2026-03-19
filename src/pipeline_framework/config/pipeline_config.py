@@ -45,6 +45,8 @@ class PipelineConfig:
     # Pipeline-level configuration
     catalog: str | None = ""
     schema: str | None = ""
+    target_catalog: str | None = ""
+    target_schema: str | None = ""
     table_properties: dict[str, Any] = field(default_factory=dict)
     table_schema: str | None = None
 
@@ -126,6 +128,8 @@ class PipelineConfig:
         workspace: str | None = None,
         catalog: str = "",
         schema: str = "",
+        target_catalog: str | None = None,
+        target_schema: str | None = None,
         user_prefix: str | None = None,
         spark: Any = None,
         service_credential_name: str | None = None,
@@ -293,6 +297,8 @@ class PipelineConfig:
         pc = cls(
             catalog=catalog,
             schema=schema,
+            target_catalog=target_catalog,
+            target_schema=target_schema,
             table=resolved_table_name,
             table_properties=merged_config.get("table_properties", {}),
             table_schema=merged_config.get("table_schema"),

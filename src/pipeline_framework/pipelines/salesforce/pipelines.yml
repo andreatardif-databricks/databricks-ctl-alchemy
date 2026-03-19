@@ -35,6 +35,11 @@ resources:
           level: CAN_MANAGE
         - service_principal_name: ${var.run_as_salesforce_sp}
           level: CAN_RUN
+      configuration:
+        <<: *base_configuration
+        layer: bronze
+        catalog: ctl_${var.bundle_env}_bronze
+        schema: salesforcedb
       ingestion_definition:
         connection_name: ctl-dbx-lfc-poc
         objects:

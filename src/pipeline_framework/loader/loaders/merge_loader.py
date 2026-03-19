@@ -53,8 +53,9 @@ class MergeLoader(BaseLoader):
             full_view_name = view_name.replace(".", "_")
 
         start_time = time.time()
+        metric_table_name = f"{self.config.target_catalog}.{self.config.target_schema}.{self.config.table}"
         oms = OperationalMetric(
-            table_name=self.config.table,
+            table_name=metric_table_name,
             labels=getattr(self.config, "monitoring_labels", {}),
             monitoring_client=getattr(self.config, "monitoring_client", None),
         )

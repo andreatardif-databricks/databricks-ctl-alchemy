@@ -64,6 +64,8 @@ def main(
 
     # Load YAML to get table list
     workspace = spark.conf.get("workspace") if spark is not None else None
+    target_catalog = spark.conf.get("catalog")
+    target_schema = spark.conf.get("schema")
     service_credential_name = spark.conf.get("service_credential_name")
     datadog_secret_arn = spark.conf.get("datadog_secret_arn")
     aws_region = spark.conf.get("aws_region")
@@ -103,6 +105,8 @@ def main(
             env=env,
             affiliate_suffix=affiliate_suffix,
             workspace=workspace,
+            target_catalog=target_catalog,
+            target_schema=target_schema,
             user_prefix=user_prefix,
             spark=spark,
             service_credential_name=service_credential_name,
