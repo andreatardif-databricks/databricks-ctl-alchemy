@@ -258,7 +258,7 @@ def test_merge_loader_creates_quarantine_table_for_silver(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
 def test_merge_loader_bronze_no_quarantine(
-    spark, mock_streaming, mock_view, mock_cdc, mock_quarantine
+    mock_quarantine, mock_cdc, mock_view, mock_streaming, request
 ):
     """
     Verify Bronze layer does NOT create quarantine table.
@@ -274,6 +274,7 @@ def test_merge_loader_bronze_no_quarantine(
         loader="merge",
         metadata={"layer": "bronze"},
     )
+    spark = request.getfixturevalue("spark")
 
     loader = MergeLoader(config, spark=spark)
     loader.build_and_register(reader=Mock(), transformer=None)
@@ -289,7 +290,7 @@ def test_merge_loader_bronze_no_quarantine(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 def test_merge_loader_without_catalog_schema(
-    spark, mock_streaming, mock_view, mock_cdc
+    mock_cdc, mock_view, mock_streaming, request
 ):
     """
     Verify MergeLoader works without catalog/schema (simple table names).
@@ -302,6 +303,7 @@ def test_merge_loader_without_catalog_schema(
         sequence_by=["timestamp"],
         loader="merge",
     )
+    spark = request.getfixturevalue("spark")
 
     loader = MergeLoader(config, spark=spark)
     loader.build_and_register(reader=Mock(), transformer=None)
@@ -320,7 +322,7 @@ def test_merge_loader_without_catalog_schema(
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 def test_merge_loader_passes_optional_cdc_parameters(
-    spark, mock_streaming, mock_view, mock_cdc
+    mock_cdc, mock_view, mock_streaming, request
 ):
     """
     Verify optional CDC parameters (apply_as_truncates, except_column_list, scd_type)
@@ -337,6 +339,8 @@ def test_merge_loader_passes_optional_cdc_parameters(
         except_column_list=["_rescued_data", "_metadata"],
         stored_as_scd_type=2,
     )
+
+    spark = request.getfixturevalue("spark")
 
     loader = MergeLoader(config, spark=spark)
     loader.build_and_register(reader=Mock(), transformer=None)
