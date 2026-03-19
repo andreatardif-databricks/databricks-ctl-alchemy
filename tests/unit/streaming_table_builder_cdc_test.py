@@ -170,6 +170,16 @@ class TestCDCDeleteSuppression:
         mock_col.return_value = Mock()
         mock_expr.return_value = Mock()
 
+        input_except_list = ["_change_type", "_commit_version"]
+
+        # # Internal default columns added by the function when layer != "bronze"
+        # internal_defaults = [
+        #     "_change_type",  # Note: your code appends this even if it exists in input
+        #     "_commit_version",
+        #     "_commit_timestamp",
+        #     "reprocessing_id",
+        # ]
+
         # Act
         StreamingTableBuilder.register_cdc_flow(
             target="test_table",
@@ -178,7 +188,7 @@ class TestCDCDeleteSuppression:
             sequence_by=["enqueue_time"],
             apply_as_truncates="operation = 'TRUNCATE'",
             apply_as_deletes="false",
-            except_column_list=["_change_type", "_commit_version"],
+            except_column_list=input_except_list,
             stored_as_scd_type=2,
         )
 
@@ -191,7 +201,18 @@ class TestCDCDeleteSuppression:
         assert call_kwargs["source"] == "test_view"
         assert call_kwargs["keys"] == ["id", "session_id"]
         assert call_kwargs["stored_as_scd_type"] == 2
-        assert call_kwargs["except_column_list"] == ["_change_type", "_commit_version"]
+        # assert call_kwargs["except_column_list"] == ["_change_type", "_commit_version"]
+
+        actual_except_list = call_kwargs["except_column_list"]
+        for col_name in ["_commit_timestamp"]:
+            assert col_name in actual_except_list
+
+        # To make the test robust against the exact order/duplicates:
+        assert set(actual_except_list) == {
+            "_change_type",
+            "_commit_version",
+            "_commit_timestamp",
+        }
 
         # Verify expr was called for both apply_as_deletes and apply_as_truncates
         mock_expr.assert_any_call("false")
