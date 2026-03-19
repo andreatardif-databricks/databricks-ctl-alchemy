@@ -101,17 +101,14 @@ def get_secret(
     """Resolve a secret value from either Databricks or AWS Secrets Manager.
 
     This helper provides a single entry point for code that needs to acquire
-    secrets without hard-coding which store to use. It is intended for
-    environments where Databricks secret scopes are used in dev, and AWS
-    Secrets Manager is used in higher environments.
+    secrets without hard-coding which store to use.
 
     Priority:
       1. AWS Secrets Manager if ``aws_secret_arn`` is provided.
-      2. Databricks Secret Manager if ``secret_scope`` and ``secret_key`` are
-         provided.
+      2. Databricks Secret Manager using the default scope/key ("datadog"/"api-key").
 
-    :param secret_scope: Databricks secret scope name (required for Databricks)
-    :param secret_key: Databricks secret key name (required for Databricks)
+    :param secret_scope: Databricks secret scope name (default: "datadog")
+    :param secret_key: Databricks secret key name (default: "api-key")
     :param dbutils: Databricks runtime dbutils object (required for Databricks)
     :param aws_secret_arn: AWS Secrets Manager ARN for the secret.
     :param aws_region: AWS region where the secret is stored.
@@ -135,15 +132,14 @@ def get_secret(
             botocore_session=botocore_session,
         )
 
-    if secret_scope and secret_key:
-        if dbutils is None:
-            raise ValueError(
-                "dbutils is required to resolve secrets from Databricks secret scopes"
-            )
-        return get_secret_from_databricks_secret_manager(
-            secret_scope=secret_scope, secret_key=secret_key, dbutils=dbutils
-        )
+    # Fall back to Databricks secret scope/key (defaults: datadog/api-key)
+    secret_scope = secret_scope or "datadog"
+    secret_key = secret_key or "api-key"
 
-    raise ValueError(
-        "Missing secret resolution configuration. Provide either aws_secret_arn or secret_scope/secret_key."
+    if dbutils is None:
+        raise ValueError(
+            "dbutils is required to resolve secrets from Databricks secret scopes"
+        )
+    return get_secret_from_databricks_secret_manager(
+        secret_scope=secret_scope, secret_key=secret_key, dbutils=dbutils
     )

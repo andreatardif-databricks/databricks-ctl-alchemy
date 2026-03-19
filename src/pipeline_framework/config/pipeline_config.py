@@ -128,6 +128,9 @@ class PipelineConfig:
         schema: str = "",
         user_prefix: str | None = None,
         spark: Any = None,
+        service_credential_name: str | None = None,
+        datadog_secret_arn: str | None = None,
+        aws_region: str | None = None,
     ) -> "PipelineConfig":
         """
         Create PipelineConfig from unified multi-table YAML configuration.
@@ -164,6 +167,12 @@ class PipelineConfig:
         }
         if workspace is not None:
             substitutions["workspace"] = workspace
+        if service_credential_name is not None:
+            substitutions["service_credential_name"] = service_credential_name
+        if datadog_secret_arn is not None:
+            substitutions["datadog_secret_arn"] = datadog_secret_arn
+        if aws_region is not None:
+            substitutions["aws_region"] = aws_region
 
         config = loader.load_and_substitute(yaml_path, substitutions)
 
@@ -324,7 +333,7 @@ class PipelineConfig:
                 secret_scope=monitoring_cfg.get("datadog_secret_scope"),
                 secret_key=monitoring_cfg.get("datadog_secret_key"),
                 datadog_secret_arn=monitoring_cfg.get("datadog_secret_arn"),
-                aws_region=monitoring_cfg.get("datadog_aws_region", "us-east-1"),
+                aws_region=monitoring_cfg.get("aws_region", "us-east-1"),
                 service_credential_name=monitoring_cfg.get(
                     "datadog_service_credential_name"
                 ),

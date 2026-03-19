@@ -12,6 +12,9 @@ targets:
       serverless: true # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: ${workspace.current_user.short_name}_ # Enable isolated development with user-specific table names
       affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
+      service_credential_name: "hermes-ctl-dev-aws-secrets-manager"
+      datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/databricks-integrations-api-key-ctl-dev-us-east-1-MPD41D"
+      aws_region: "us-east-1"
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})

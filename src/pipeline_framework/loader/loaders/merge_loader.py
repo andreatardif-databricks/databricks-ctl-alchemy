@@ -5,6 +5,7 @@ Merge loader using streaming tables and CDC flows
 import logging
 import os
 import sys
+import time
 
 from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
@@ -51,68 +52,66 @@ class MergeLoader(BaseLoader):
         else:
             full_view_name = view_name.replace(".", "_")
 
+        start_time = time.time()
+        oms = OperationalMetric(
+            table_name=self.config.table,
+            labels=getattr(self.config, "monitoring_labels", {}),
+            monitoring_client=getattr(self.config, "monitoring_client", None),
+        )
+        success = False
         try:
-            # perform all pipeline registration steps within the metric context
-            with OperationalMetric(
-                table_name=self.config.table,
-                labels=getattr(self.config, "monitoring_labels", {}),
-                monitoring_client=getattr(self.config, "monitoring_client", None),
-            ) as oms:
-                try:
-                    # First register the streaming table
-                    StreamingTableBuilder.register_streaming_table(self.config)
+            # First register the streaming table
+            StreamingTableBuilder.register_streaming_table(self.config)
 
-                    # Then register a view with the processed data
-                    StreamingTableBuilder.register_view(
-                        self.config, reader, transformer, full_view_name
-                    )
+            # Then register a view with the processed data
+            StreamingTableBuilder.register_view(
+                self.config, reader, transformer, full_view_name
+            )
 
-                    # Construct target table name
-                    target_quarantine_table = None
-                    if self.config.catalog and self.config.schema:
-                        target_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
-                        target_quarantine_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
-                    else:
-                        target_table = self.config.table
-                        target_quarantine_table = f"{self.config.table}_quarantine"
-                    # Finally register AUTO CDC flow for merging/updating data
-                    # The view serves as the source for the CDC flow
-                    # AUTO CDC automatically detects and processes CDF from source tables
-                    # CRITICAL: Always suppress deletes. Data is never destroyed in any layer.
-                    StreamingTableBuilder.register_cdc_flow(
-                        target=target_table,
-                        source=full_view_name,
-                        primary_keys=self.config.primary_keys,
-                        sequence_by=self.config.sequence_by,
-                        apply_as_truncates=getattr(
-                            self.config, "apply_as_truncates", None
-                        ),
-                        apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
-                        except_column_list=getattr(
-                            self.config, "except_column_list", None
-                        ),
-                        stored_as_scd_type=getattr(
-                            self.config, "stored_as_scd_type", 1
-                        ),
-                    )
+            # Construct target table name
+            target_quarantine_table = None
+            if self.config.catalog and self.config.schema:
+                target_table = (
+                    f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
+                )
+                target_quarantine_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
+            else:
+                target_table = self.config.table
+                target_quarantine_table = f"{self.config.table}_quarantine"
+            # Finally register AUTO CDC flow for merging/updating data
+            # The view serves as the source for the CDC flow
+            # AUTO CDC automatically detects and processes CDF from source tables
+            # CRITICAL: Always suppress deletes. Data is never destroyed in any layer.
+            StreamingTableBuilder.register_cdc_flow(
+                target=target_table,
+                source=full_view_name,
+                primary_keys=self.config.primary_keys,
+                sequence_by=self.config.sequence_by,
+                apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
+                apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
+                except_column_list=getattr(self.config, "except_column_list", None),
+                stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
+            )
 
-                    #    Quarantine target: only errored rows (error_details IS NOT NULL)
-                    layer = getattr(self.config, "metadata", {}).get("layer")
-                    if target_quarantine_table and layer == "silver":
-                        StreamingTableBuilder.quarantine_append_flow(
-                            target=target_quarantine_table,
-                            source=full_view_name,
-                            config=self.config,
-                            condition="error_details IS NOT NULL",
-                            flow_name=f"{target_quarantine_table}_quarantine_append",
-                        )
+            #    Quarantine target: only errored rows (error_details IS NOT NULL)
+            layer = getattr(self.config, "metadata", {}).get("layer")
+            if target_quarantine_table and layer == "silver":
+                StreamingTableBuilder.quarantine_append_flow(
+                    target=target_quarantine_table,
+                    source=full_view_name,
+                    config=self.config,
+                    condition="error_details IS NOT NULL",
+                    flow_name=f"{target_quarantine_table}_quarantine_append",
+                )
 
-                    oms.register_processed_successfully()
-                except Exception:
-                    oms.register_processed_failed()
-                    raise
+            success = True
         except Exception as exc:
             logger.exception(
-                f"Failed to build and register merge flow for table {self.config.table}: {exc}"
+                "Failed to build and register merge flow for table %s: %s",
+                self.config.table,
+                exc,
             )
-            return
+            raise
+        finally:
+            duration = time.time() - start_time
+            oms.send_metrics(duration=duration, success=success)

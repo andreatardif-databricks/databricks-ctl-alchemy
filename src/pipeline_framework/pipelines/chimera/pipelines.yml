@@ -27,6 +27,7 @@ _shared:
     # ARN of the Datadog API key in AWS SM — read by datadog_event_hook.py when set.
     # Empty for dev/v4c environments (uses Databricks secret scope instead).
     datadog_secret_arn: ${var.datadog_secret_arn}
+    aws_region: ${var.aws_region}
 
 resources:
   pipelines:

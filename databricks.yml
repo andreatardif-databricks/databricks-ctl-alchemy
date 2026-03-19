@@ -34,6 +34,14 @@ variables:
     description: "Optional workspace identifier/name used for tagging metrics and logs. Set per environment (e.g., dev, stage, prod)."
     default: ""
 
+  datadog_secret_arn:
+    description: "ARN of the Datadog API key stored in AWS Secrets Manager. Override per environment when using AWS Secrets Manager."
+    default: ""
+
+  aws_region:
+    description: "AWS region where the Datadog API key secret is stored. Override per environment when using AWS Secrets Manager."
+    default: "us-east-1"
+
   affiliate_suffix:
     description: "Environment-specific suffix appended to Chimera source table names. Set per environment (e.g. dedryrun for dev, ctl for stage/prod)."
     default: "ctl"
@@ -81,10 +89,6 @@ variables:
 
   service_credential_name:
     description: "UC Service Credential name for AWS Secrets Manager access on DLT classic compute. Set per environment when serverless: false. Leave empty for serverless environments."
-    default: ""
-
-  datadog_secret_arn:
-    description: "ARN of the Datadog API key secret in AWS Secrets Manager. Set per environment when service_credential_name is configured (classic compute). Leave empty for serverless environments which use Databricks secret scopes."
     default: ""
 
   alchemy_version:

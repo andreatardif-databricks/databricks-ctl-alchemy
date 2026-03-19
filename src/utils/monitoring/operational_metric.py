@@ -73,7 +73,7 @@ class OperationalMetric:
         """Mark the table run as failed."""
         self._success = False
 
-    def send_metrics(self) -> None:
+    def send_metrics(self, **kwargs) -> None:
         """Build a metric payload and send it to the monitoring client.
 
         The payload is intentionally flat so it can be indexed as a log entry in
@@ -81,17 +81,25 @@ class OperationalMetric:
         and runtime information (duration, status).
 
         If no monitoring client is configured, this is a no-op.
+
+        Accepted kwargs:
+            duration: Optional override for the operation duration.
+            success: Optional override for success status.
         """
         if not self.monitoring_client:
             logger.debug("Monitoring client not configured; skipping send")
             return
 
+        # Use provided values if passed, otherwise fall back to stored state
+        duration = kwargs.get("duration", getattr(self, "_duration", 0.0))
+        success = kwargs.get("success", self._success)
+
         # create a DatadogMetric instance with all required fields
         metric = DatadogMetric(
             timestamp=int(time.time()),
             ddsource="databricks",
-            duration=getattr(self, "_duration", 0.0),
-            status="success" if self._success else "failed",
+            duration=duration,
+            status="success" if success else "failed",
             service=self.labels.get("service"),
             env=self.labels.get("env"),
             workspace=self.labels.get("workspace"),

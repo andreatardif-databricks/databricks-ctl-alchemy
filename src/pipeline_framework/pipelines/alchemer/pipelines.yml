@@ -20,6 +20,9 @@ _shared:
     env: ${var.bundle_env}
     user_prefix: ${var.user_prefix}
     workspace: ${var.workspace}
+    service_credential_name: ${var.service_credential_name}
+    datadog_secret_arn: ${var.datadog_secret_arn}
+    aws_region: ${var.aws_region}
 
 resources:
   pipelines:

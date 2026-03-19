@@ -64,32 +64,22 @@ In your pipeline configuration, enable monitoring and provide the Datadog API ke
 
 The client prefers **AWS Secrets Manager** when `datadog_secret_arn` is provided; otherwise it falls back to the Databricks secret scope.
 
-Example (Databricks secret scope):
-
-```yaml
-monitoring:
-  enabled: true
-  datadog_secret_scope: "datadog"
-  datadog_secret_key: "api-key"
-  labels:
-    service: "Alchemy"
-    env: "dev"
-    workspace: "<workspace-id-or-url>"
-```
-
 Example (AWS Secrets Manager):
 
 ```yaml
 monitoring:
   enabled: true
   datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:123456789012:secret:datadog-api-key"
-  datadog_aws_region: "us-east-1"
+  aws_region: "us-east-1"
   datadog_service_credential_name: "my-uc-service-cred"  # optional
   labels:
     service: "Alchemy"
     env: "stage"
     workspace: "<workspace-id-or-url>"
 ```
+
+> If `datadog_secret_arn` is not set, the client will fall back to a default
+> Databricks secret scope/key (`datadog`/`api-key`).
 
 ### 2) Wrap table processing with `OperationalMetric`
 
