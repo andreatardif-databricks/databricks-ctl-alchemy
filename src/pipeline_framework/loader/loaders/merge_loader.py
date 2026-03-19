@@ -8,7 +8,7 @@ from config.pipeline_config import PipelineConfig
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
-from utils.tables_utils import _table_exists_sql
+from utils.delta_utils import is_table_exist
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +75,8 @@ class MergeLoader(BaseLoader):
                 logger.info(
                     f"Attempting to check reprocessing staging table: {reprocessing_staging_table}"
                 )
-                reprocessing_staging_exists = _table_exists_sql(
-                    self.config.spark, reprocessing_staging_table
+                reprocessing_staging_exists = is_table_exist(
+                    spark=self.config.spark, table_full_name=reprocessing_staging_table
                 )
                 logger.info(
                     f"Quarantine table existence check for {reprocessing_staging_table}: {reprocessing_staging_exists}"
