@@ -67,12 +67,12 @@ class MergeLoader(BaseLoader):
             # First register the streaming table
             StreamingTableBuilder.register_streaming_table(self.config)
 
-            # Construct target table name
-            target_quarantine_table = None
+            # Construct target table name and optional quarantine table for silver layer
             if self.config.catalog and self.config.schema and layer == "silver":
                 target_table = (
                     f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
                 )
+                target_quarantine_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
             else:
                 target_table = self.config.table
                 target_quarantine_table = f"{self.config.table}_quarantine"
