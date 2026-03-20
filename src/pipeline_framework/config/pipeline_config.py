@@ -124,6 +124,7 @@ class PipelineConfig:
         table_name: str,
         layer: str,
         env: str = "dev",
+        bundle_env: str = "dev",
         affiliate_suffix: str | None = None,
         workspace: str | None = None,
         catalog: str = "",
@@ -167,6 +168,7 @@ class PipelineConfig:
         loader = ConfigLoader()
         substitutions: dict[str, str] = {
             "env": env,
+            "bundle_env": bundle_env,
             "affiliate_suffix": affiliate_suffix,
         }
         if workspace is not None:
@@ -293,10 +295,19 @@ class PipelineConfig:
         # Maintain backward compatibility with old json_spec field
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
 
+        final_catalog = catalog or merged_config.get("catalog", "")
+        final_schema = schema or merged_config.get("schema", "")
+
+        if layer == "bronze":
+            if not final_catalog:
+                final_catalog = merged_config.get("source_catalog", "")
+            if not final_schema:
+                final_schema = merged_config.get("source_schema", "")
+
         # Build and return PipelineConfig
         pc = cls(
-            catalog=catalog,
-            schema=schema,
+            catalog=final_catalog,
+            schema=final_schema,
             target_catalog=target_catalog,
             target_schema=target_schema,
             table=resolved_table_name,

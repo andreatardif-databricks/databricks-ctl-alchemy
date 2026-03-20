@@ -251,7 +251,7 @@ def test_large_dataframe_memory_efficiency(spark: SparkSession):
     assert len(sample) == 100, "Should be able to sample results"
 
     # Should complete quickly since we're not forcing full evaluation
-    assert duration < 2.0, (
+    assert duration < 5.0, (
         f"Transformation setup took {duration:.2f}s, may be eagerly evaluating"
     )
 

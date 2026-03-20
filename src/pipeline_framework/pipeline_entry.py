@@ -37,6 +37,7 @@ def main(
     config_path: str,
     layer: str,
     env: str = "dev",
+    bundle_env: str = "dev",
     affiliate_suffix: str | None = None,
     user_prefix: str = None,
     spark: SparkSession = None,
@@ -75,6 +76,7 @@ def main(
         config_path,
         {
             "env": env,
+            "bundle_env": bundle_env,
             "affiliate_suffix": affiliate_suffix,
             "workspace": workspace,
             "service_credential_name": service_credential_name,
@@ -103,6 +105,7 @@ def main(
             table_name=table_name,
             layer=layer,
             env=env,
+            bundle_env=bundle_env,
             affiliate_suffix=affiliate_suffix,
             workspace=workspace,
             target_catalog=target_catalog,
@@ -137,6 +140,7 @@ if __name__ == "__main__":
     config_path = spark.conf.get("config_path")
     layer = spark.conf.get("layer", "bronze")
     env = spark.conf.get("env", "dev")
+    bundle_env = spark.conf.get("bundle_env", "dev")
 
     # affiliate_suffix is set per environment in databricks.yml / environments/*.yml
     # e.g. 'ctl' for stage/prod, 'dedryrun' for dev
@@ -162,4 +166,4 @@ if __name__ == "__main__":
         "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
         user_prefix,
     )
-    main(config_path, layer, env, affiliate_suffix, user_prefix, spark)
+    main(config_path, layer, env, bundle_env, affiliate_suffix, user_prefix, spark)

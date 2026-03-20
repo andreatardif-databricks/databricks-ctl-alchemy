@@ -7,9 +7,9 @@
 _shared:
   dependencies: &common_dependencies
     - "pycryptodome==3.23.0"
-    - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/my_phone_number_utility-0.1.0-py3-none-any.whl"
+    - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/phonenumbers-9.0.21-py2.py3-none-any.whl"
     - "/Volumes/ctl_${var.bundle_env}_silver/commons/external_libraries/alchemy-${var.alchemy_version}-py3-none-any.whl"
-  
+
   libraries: &common_libraries
     - file:
         path: ${workspace.file_path}/src/pipeline_framework/pipeline_entry.py
@@ -18,6 +18,7 @@ _shared:
     bundle.sourcePath: ${workspace.file_path}
     config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/alchemer/tables.conf
     env: ${var.bundle_env}
+    bundle_env: ${var.bundle_env}
     user_prefix: ${var.user_prefix}
     workspace: ${var.workspace}
     service_credential_name: ${var.service_credential_name}
