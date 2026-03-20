@@ -58,12 +58,18 @@ def send_to_datadog(event: dict):
     """
     pipeline_id = f"pipeline_id:{event.get('origin', {}).get('pipeline_id')}"
     workspace_id = f"workspace_id:{event.get('origin', {}).get('org_id')}"
+    table_name = (
+        event.get("origin", {})
+        .get("flow_name", "unknown_table")
+        .replace("_cdc_flow", "")
+    )
 
     # Optionally filter events, e.g. only failures or pipeline completion
     payload = {
         "message": json.dumps(event),
         "ddsource": "databricks",
         "service": "Alchemy",
+        "table_name": table_name,
         "pipeline_id": pipeline_id,
         "hostname": workspace_id,
         "env": env,
