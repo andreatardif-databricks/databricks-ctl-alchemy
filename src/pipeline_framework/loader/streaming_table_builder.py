@@ -146,7 +146,7 @@ class StreamingTableBuilder:
         """
         table_name_only = target.split(".")[-1]
         # Create flow name from target table name
-        default_flow_name = f"{table_name_only}_{layer}_cdc_flow"
+        default_flow_name = f"{table_name_only}_cdc_flow"
         safe_flow_name = flow_name or default_flow_name
 
         # Prepare sequence_by column - required by CDC

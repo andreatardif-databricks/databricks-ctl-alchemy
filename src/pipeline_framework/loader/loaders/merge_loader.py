@@ -67,19 +67,15 @@ class MergeLoader(BaseLoader):
             # First register the streaming table
             StreamingTableBuilder.register_streaming_table(self.config)
 
-            # Then register a view with the processed data
-            StreamingTableBuilder.register_view(
-                self.config, reader, transformer, full_view_name
-            )
             # Construct target table name
             target_quarantine_table = None
             if self.config.catalog and self.config.schema and layer == "silver":
                 target_table = (
                     f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
                 )
-
-            # First register the streaming table
-            StreamingTableBuilder.register_streaming_table(self.config)
+            else:
+                target_table = self.config.table
+                target_quarantine_table = f"{self.config.table}_quarantine"
 
             if layer != "silver":
                 # Check if reprocessing staging table exists (critical for replay flow setup)
@@ -166,8 +162,7 @@ class MergeLoader(BaseLoader):
                     stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
                 )
 
-            #    Quarantine target: only errored rows (error_details IS NOT NULL)
-            layer = getattr(self.config, "metadata", {}).get("layer")
+            #  Quarantine target: only errored rows (error_details IS NOT NULL)
             if target_quarantine_table and layer == "silver":
                 StreamingTableBuilder.quarantine_merge_flow(
                     target=target_quarantine_table,
@@ -175,17 +170,6 @@ class MergeLoader(BaseLoader):
                     config=self.config,
                     condition="error_details IS NOT NULL",
                     flow_name=f"{target_quarantine_table}_quarantine_merge",
-                )
-
-            #    Quarantine target: only errored rows (error_details IS NOT NULL)
-            layer = getattr(self.config, "metadata", {}).get("layer")
-            if target_quarantine_table and layer == "silver":
-                StreamingTableBuilder.quarantine_append_flow(
-                    target=target_quarantine_table,
-                    source=full_view_name,
-                    config=self.config,
-                    condition="error_details IS NOT NULL",
-                    flow_name=f"{target_quarantine_table}_quarantine_append",
                 )
 
             success = True
