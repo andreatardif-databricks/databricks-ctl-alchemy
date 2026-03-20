@@ -31,47 +31,7 @@ class OperationalMetric:
         self.table_name = table_name
         self.labels = labels or {}
         self.monitoring_client = monitoring_client
-        self._started_at: float | None = None
         self._success: bool | None = None
-
-    def __enter__(self) -> "OperationalMetric":
-        self._started_at = time.time()
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        duration = 0.0
-        if self._started_at is not None:
-            duration = time.time() - self._started_at
-        # determine status
-        if exc_type:
-            self._success = False
-        elif self._success is None:
-            self._success = True
-        # save computed duration
-        self._duration = duration
-
-        # Send metrics as part of the context manager exit so callers don't need
-        # to remember to call send_metrics(). If metric submission fails, we
-        # log it and (unless it’s masking a real pipeline exception) propagate it.
-        try:
-            self.send_metrics()
-        except Exception as exc:
-            logger.warning(
-                "Failed to push metrics for table %s in context manager: %s",
-                self.table_name,
-                exc,
-            )
-            # Only raise if there is no other exception being propagated
-            if exc_type is None:
-                raise
-
-    def register_processed_successfully(self) -> None:
-        """Mark the table run as successful."""
-        self._success = True
-
-    def register_processed_failed(self) -> None:
-        """Mark the table run as failed."""
-        self._success = False
 
     def send_metrics(self, **kwargs) -> None:
         """Build a metric payload and send it to the monitoring client.
