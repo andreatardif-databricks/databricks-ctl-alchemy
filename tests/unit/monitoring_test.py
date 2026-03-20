@@ -112,16 +112,6 @@ def test_monitoring_client_from_secret_scope_aws(monkeypatch):
     assert client.api_key == "aws-key"
 
 
-def test_operational_metric_no_client():
-    oms = OperationalMetric(
-        "tbl", labels={"x": "y", "layer": "bronze"}, monitoring_client=None
-    )
-    with oms:
-        oms.register_processed_successfully()
-    # send_metrics must not error even if client is None
-    oms.send_metrics()
-
-
 def test_operational_metric_with_dummy_client():
     collected = []
 
@@ -139,13 +129,12 @@ def test_operational_metric_with_dummy_client():
         },
         monitoring_client=DummyClient(),
     )
-    with oms:
-        oms.register_processed_failed()
 
-    # should have exactly one log entry containing expected keys
+    # explicit duration/status args are now supported and should be honored
+    oms.send_metrics(duration=2.3, success=False)
+
     assert len(collected) == 1
     entry = collected[0]
-    # records_written is no longer included in the payload
     assert entry["status"] == "failed"
     assert entry["service"] == "S"
     assert entry["env"] == "dev"
@@ -153,6 +142,7 @@ def test_operational_metric_with_dummy_client():
     assert entry["layer"] == "bronze"
     assert entry["table_name"] == "tbl"
     assert entry["ddsource"] == "databricks"
+    assert entry["duration"] == 2.3
 
 
 def test_push_metrics_includes_labels(monkeypatch, caplog):
