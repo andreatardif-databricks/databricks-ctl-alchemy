@@ -1,0 +1,126 @@
+name: CDC Smoke Tests
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Smoke Tests - {0} ({1})', inputs.environment, inputs.git_ref) || format('Smoke Tests - {0}', github.ref_name) }}
+
+on:
+  # Called automatically by create-release-from-tag.yml after deploy-stage
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Environment to run smoke tests against (e.g. ctl-stage)'
+        required: true
+        type: string
+      github_environment:
+        description: 'GitHub environment name (e.g. ctl-databricks/ctl-stage)'
+        required: true
+        type: string
+      git_ref:
+        description: 'Git ref (tag or branch) to checkout for the test run'
+        required: true
+        type: string
+
+  # Triggered manually for isolated re-runs or ad-hoc validation
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to run smoke tests against'
+        required: true
+        type: choice
+        default: ctl-stage
+        options:
+          - ctl-stage
+          - ctl-dev
+      github_environment:
+        description: 'GitHub environment name'
+        required: true
+        type: string
+        default: ctl-databricks/ctl-stage
+      git_ref:
+        description: 'Git ref (tag or branch) to checkout'
+        required: false
+        type: string
+        default: dev
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  smoke-test:
+    name: Run CDC Smoke Tests
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-SmokeTests
+
+      - name: Get Databricks credentials from Secrets Manager
+        id: get-databricks-creds
+        run: |
+          ENV="${{ inputs.environment }}"
+          SECRET_ID="${ENV}-us-east-1/${ENV}-us-east-1-github-actions/credentials"
+
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "$SECRET_ID" \
+            --query SecretString \
+            --output text)
+
+          DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')
+          TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
+          echo "::add-mask::$TOKEN"
+          echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
+
+      - name: Run CDC smoke tests
+        env:
+          DATABRICKS_SERVERLESS_COMPUTE_ID: auto
+          DATABRICKS_WORKSPACE: ${{ inputs.environment }}
+        run: |
+          echo "DATABRICKS_WORKSPACE=$DATABRICKS_WORKSPACE"
+          uv run pytest tests/smoke \
+            -v \
+            --tb=short \
+            -m smoke \
+            --junitxml=smoke-results.xml
+
+      - name: Upload smoke test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-results
+          path: smoke-results.xml
+          retention-days: 30
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "### CDC Smoke Test Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Environment**: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Git Ref**: ${{ inputs.git_ref }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Results artifact**: smoke-results.xml" >> $GITHUB_STEP_SUMMARY

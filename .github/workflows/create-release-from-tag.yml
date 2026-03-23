@@ -348,3 +348,18 @@ jobs:
       git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
       github_environment: ctl-databricks/ctl-stage
     secrets: inherit
+
+  # =============================================================================
+  # SMOKE TESTS (Manual workflow only — runs after stage deploy)
+  # =============================================================================
+
+  smoke-test-stage:
+    name: CDC Smoke Tests on Stage
+    needs: [deploy-stage, create-version-tag-and-release]
+    if: github.event_name == 'workflow_dispatch' && !cancelled() && needs.deploy-stage.result == 'success'
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+      git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+    secrets: inherit
