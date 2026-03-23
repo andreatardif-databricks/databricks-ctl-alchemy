@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from loader.loader_factory import create_pipeline_loader
 
@@ -64,3 +64,37 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     assert str(actual_seq_col) == "Column<'load_ts'>" or "load_ts" in str(
         actual_seq_col
     ), f"CDC Flow did not fallback to load_ts! Got: {actual_seq_col}"
+
+
+@patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
+@patch("loader.loaders.merge_loader.DeltaTable.forName")
+def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
+    mock_for_name, mock_table_exist, integration_config, mock_dlt
+):
+    """When reprocessing table exists, MergeLoader reads it via DeltaTable API."""
+    integration_config.loader = "merge"
+    integration_config.primary_keys = ["id"]
+    integration_config.sequence_by = []
+    integration_config.catalog = ""
+    integration_config.schema = ""
+    integration_config.metadata = {"layer": "bronze"}
+    integration_config.spark = MagicMock()
+
+    replay_df = MagicMock()
+    replay_filtered_df = MagicMock()
+    replay_filtered_df.isEmpty.return_value = True
+    replay_df.filter.return_value = replay_filtered_df
+    mock_for_name.return_value.toDF.return_value = replay_df
+
+    loader = create_pipeline_loader(integration_config)
+    mock_dlt.reset_mock()
+
+    loader.build_and_register(reader=MagicMock(), transformer=None)
+
+    mock_table_exist.assert_called_once_with(
+        spark=integration_config.spark, table_full_name="reprocessing_records"
+    )
+    mock_for_name.assert_called_once_with(
+        integration_config.spark, "reprocessing_records"
+    )
+    assert not integration_config.spark.table.called
