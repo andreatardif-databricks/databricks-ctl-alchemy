@@ -41,6 +41,7 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     integration_config.loader = "merge"
     integration_config.primary_keys = ["id"]  # Simulate primary keys provided
     integration_config.sequence_by = []  # Simulate missing config
+    integration_config.spark = spark
 
     loader = create_pipeline_loader(integration_config)
 
