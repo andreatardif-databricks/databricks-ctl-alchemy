@@ -1,0 +1,110 @@
+name: Integration Tests
+
+on:
+  push:
+    branches:
+      - dev
+      - stage
+  # Nightly Scheduled Run (Cron: 0 6 * * * = 6:00 AM UTC)
+  schedule:
+    - cron: '0 6 * * *'
+    
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Environment for test workspace'
+        required: false
+        type: string
+      github_environment:
+        description: 'GitHub environment name'
+        required: false
+        type: string
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment for test workspace (e.g., ctl-dev, ctl-external-contractors, ctl-stage, ctl-prod)'
+        required: false
+        type: string
+        default: 'ctl-dev'
+      github_environment:
+        description: 'GitHub environment name (e.g., ctl-databricks/ctl-dev-tests, ctl-databricks/ctl-stage)'
+        required: false
+        type: string
+        default: 'ctl-databricks/ctl-dev-tests'
+
+env:
+  AWS_REGION: us-east-1
+  # Dynamic mapping: logic to pick environment based on branch
+  TARGET_ENV: ${{ inputs.environment || (github.ref_name == 'stage' && 'ctl-stage' || 'ctl-dev') }}
+  GH_ENV: ${{ inputs.github_environment || (github.ref_name == 'stage' && 'ctl-databricks/ctl-stage' || 'ctl-databricks/ctl-dev-tests') }}
+
+jobs:
+  integration-test:
+    name: Run Integration Tests
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment || 'ctl-databricks/ctl-dev-tests' }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-IntegrationTests
+
+      - name: Get Databricks credentials
+        id: get-databricks-creds
+        run: |
+          # Uses the dynamic TARGET_ENV defined in the env block
+          SECRET_ID="${{ env.TARGET_ENV }}-us-east-1/${{ env.TARGET_ENV }}-us-east-1-github-actions/credentials"
+          
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "$SECRET_ID" \
+            --query SecretString \
+            --output text)
+
+          DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')
+          TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
+          
+          echo "::add-mask::$TOKEN"
+          echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
+
+      - name: Run integration tests
+        env:
+          DATABRICKS_SERVERLESS_COMPUTE_ID: auto
+          DATABRICKS_WORKSPACE: ${{ inputs.environment || 'ctl-dev' }}
+        run: |
+          echo "Running integration tests against: $DATABRICKS_WORKSPACE"
+          # Serial execution recommended for integration to prevent resource contention
+          uv run pytest tests/integration \
+            -v \
+            --tb=long \
+            --junitxml=integration-results.xml
+
+      - name: Upload integration results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-test-results-${{ env.TARGET_ENV }}
+          path: integration-results.xml
+          retention-days: 30
