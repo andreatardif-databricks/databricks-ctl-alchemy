@@ -41,6 +41,7 @@ def test_int8_multi_pipeline_isolation(
         table_name=table,
         layer="silver",
         env="prod",
+        bundle_env="prod",
         affiliate_suffix="ctl",
     )
 
