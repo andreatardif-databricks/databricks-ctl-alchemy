@@ -12,6 +12,7 @@ project_root = os.path.abspath(os.path.join(current_dir, "..", ".."))
 src_path = os.path.join(project_root, "src")
 framework_path = os.path.join(src_path, "pipeline_framework")
 
+
 # 3. Add them to sys.path
 for path in [src_path, framework_path]:
     if path not in sys.path:
@@ -35,25 +36,6 @@ def integration_config():
     from pipeline_framework.config.pipeline_config import PipelineConfig
 
     return PipelineConfig(table="test_table", loader="merge")
-
-
-@pytest.fixture(scope="session", autouse=True)
-def setup_spark_metadata(spark):
-    """
-    Autouse fixture that runs once per session to set up the
-    required commons schema and reprocessing tables.
-    """
-    # 1. Create the 'commons' schema
-    spark.sql("CREATE SCHEMA IF NOT EXISTS commons")
-
-    # 2. Create the reprocessing table with the required schema
-    spark.sql("""
-        CREATE TABLE IF NOT EXISTS commons.reprocessing_records (
-            source_table STRING,
-            load_ts TIMESTAMP
-        ) USING DELTA
-    """)
-    yield
 
 
 @pytest.fixture
