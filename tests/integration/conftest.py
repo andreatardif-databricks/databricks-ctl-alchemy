@@ -37,6 +37,25 @@ def integration_config():
     return PipelineConfig(table="test_table", loader="merge")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def setup_spark_metadata(spark):
+    """
+    Autouse fixture that runs once per session to set up the
+    required commons schema and reprocessing tables.
+    """
+    # 1. Create the 'commons' schema
+    spark.sql("CREATE SCHEMA IF NOT EXISTS commons")
+
+    # 2. Create the reprocessing table with the required schema
+    spark.sql("""
+        CREATE TABLE IF NOT EXISTS commons.reprocessing_records (
+            source_table STRING,
+            load_ts TIMESTAMP
+        ) USING DELTA
+    """)
+    yield
+
+
 @pytest.fixture
 def tmp_yaml(tmp_path):
     def _write(content: str) -> str:
