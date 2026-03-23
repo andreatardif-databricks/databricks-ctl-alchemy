@@ -5,6 +5,7 @@ Merge loader using streaming tables and CDC flows
 import logging
 
 from config.pipeline_config import PipelineConfig
+from delta.tables import DeltaTable
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
@@ -84,7 +85,9 @@ class MergeLoader(BaseLoader):
 
             # Register reprocessing replay flow only if table exists
             if reprocessing_staging_exists:
-                reprocessing_df = self.config.spark.table(reprocessing_staging_table)
+                reprocessing_df = DeltaTable.forName(
+                    self.config.spark, reprocessing_staging_table
+                ).toDF()
                 filtered_df = reprocessing_df.filter(
                     reprocessing_df["source_table"] == self.config.table
                 )
