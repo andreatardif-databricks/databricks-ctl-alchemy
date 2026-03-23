@@ -19,6 +19,7 @@ _shared:
     config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/chimera/tables.conf
     env: ${var.bundle_env}
     affiliate_suffix: ${var.affiliate_suffix}
+    bundle_env: ${var.bundle_env}
     user_prefix: ${var.user_prefix}
     # UC Service Credential name for AWS SM access — passed explicitly to
     # getServiceCredentialsProvider() in code (stage/prod only; empty elsewhere).

@@ -142,9 +142,9 @@ jobs:
           
           # Get commits between tags
           if [ "${{ steps.version.outputs.previous_version }}" != "v0.0.0" ]; then
-            git log ${{ steps.version.outputs.previous_version }}..HEAD --pretty=format:"- %s (%h)" >> release_notes.md
+            git log ${{ steps.version.outputs.previous_version }}..HEAD --pretty=format:"- %s (%h)" --grep="^Merge pull request" >> release_notes.md
           else
-            git log --pretty=format:"- %s (%h)" >> release_notes.md
+            git log --pretty=format:"- %s (%h)" --grep="^Merge pull request" >> release_notes.md
           fi
           
           cat release_notes.md
