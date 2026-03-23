@@ -71,9 +71,7 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
 def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
     mock_for_name, mock_table_exist, integration_config, mock_dlt
 ):
-    """
-    Requirement: When reprocessing table exists, MergeLoader reads it via DeltaTable API.
-    """
+    """When reprocessing table exists, MergeLoader reads it via DeltaTable API."""
     integration_config.loader = "merge"
     integration_config.primary_keys = ["id"]
     integration_config.sequence_by = []

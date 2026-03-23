@@ -315,7 +315,7 @@ def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming
 def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     mock_for_name, mock_table_exists, mock_cdc, mock_view, mock_streaming
 ):
-    """Bronze loader should resolve and read reprocessing table consistently."""
+    """MergeLoader should resolve and read reprocessing table consistently."""
     mock_spark = MagicMock()
     mock_df = MagicMock()
     filtered_df = MagicMock()
