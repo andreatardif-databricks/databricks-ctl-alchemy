@@ -42,6 +42,8 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     integration_config.primary_keys = ["id"]  # Simulate primary keys provided
     integration_config.sequence_by = []  # Simulate missing config
     integration_config.spark = spark
+    integration_config.catalog = "ctl_external_contractors_v4c_bronze"
+    integration_config.schema = "commons"
 
     loader = create_pipeline_loader(integration_config)
 
@@ -59,11 +61,13 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     args, kwargs = mock_dlt.create_auto_cdc_flow.call_args
 
     # In your StreamingTableBuilder, the 'sequence_by' kwarg passed to dp
-    # should be a Column object pointing to 'load_ts'
+    # should be a Column object pointing to 'last_modified_time'
     actual_seq_col = kwargs.get("sequence_by")
-    assert str(actual_seq_col) == "Column<'load_ts'>" or "load_ts" in str(
+    assert str(
         actual_seq_col
-    ), f"CDC Flow did not fallback to load_ts! Got: {actual_seq_col}"
+    ) == "Column<'last_modified_time'>" or "last_modified_time" in str(
+        actual_seq_col
+    ), f"CDC Flow did not fallback to last_modified_time! Got: {actual_seq_col}"
 
 
 @patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
