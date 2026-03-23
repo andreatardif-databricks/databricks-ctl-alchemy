@@ -322,7 +322,7 @@ class StreamingTableBuilder:
             reprocessing_source = reprocessing_table_override
         else:
             if config.catalog and config.schema:
-                reprocessing_source = f"{config.catalog}.system.reprocessing_records"
+                reprocessing_source = f"{config.catalog}.commons.reprocessing_records"
             else:
                 reprocessing_source = "reprocessing_records"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)

@@ -67,7 +67,7 @@ class MergeLoader(BaseLoader):
 
             if self.config.catalog and self.config.schema:
                 reprocessing_staging_table = (
-                    f"{self.config.catalog}.system.reprocessing_records"
+                    f"{self.config.catalog}.commons.reprocessing_records"
                 )
             else:
                 reprocessing_staging_table = "reprocessing_records"
