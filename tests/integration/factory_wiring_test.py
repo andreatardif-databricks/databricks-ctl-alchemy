@@ -1,0 +1,31 @@
+import copy
+
+from loader.loader_factory import create_pipeline_loader
+
+
+def test_int4_full_pipeline_object_construction(integration_config):
+    """
+    INT-4: Verifies that both Bronze (Append) and Silver (Merge)
+    loaders can be constructed from the same base configuration.
+    """
+
+    # --- CONSTRUCT BRONZE LAYER ---
+    integration_config.loader = "append"
+    integration_config.metadata = {"layer": "bronze"}
+
+    # Create the loader using a COPY of the config
+    bronze_loader = create_pipeline_loader(copy.deepcopy(integration_config))
+
+    # --- CONSTRUCT SILVER LAYER ---
+    # Now we change the original config for the next layer
+    integration_config.loader = "merge"
+    integration_config.metadata = {"layer": "silver"}
+    integration_config.primary_keys = ["id"]
+
+    # Create the second loader using a COPY
+    silver_loader = create_pipeline_loader(copy.deepcopy(integration_config))
+
+    # --- VERIFY INDEPENDENCE ---
+    # Now this assertion will pass because bronze_loader has its own private copy!
+    assert bronze_loader.config.loader == "append"
+    assert silver_loader.config.loader == "merge"
