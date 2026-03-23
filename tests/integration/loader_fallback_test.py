@@ -1,3 +1,4 @@
+import os
 from unittest.mock import MagicMock, patch
 
 from loader.loader_factory import create_pipeline_loader
@@ -38,11 +39,31 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     """
     from loader.loader_factory import create_pipeline_loader
 
+    ENV_MAPPINGS = {
+        "external-contractors": "external_contractors_v4c",
+    }
+
+    env_name = (
+        os.getenv("DATABRICKS_WORKSPACE")
+        or os.getenv("DATABRICKS_CONFIG_PROFILE")
+        or "ctl-dev"
+    )
+    # Parse {client}-{env} pattern
+    if "-" in env_name:
+        parts = env_name.split("-", 1)  # Split on first hyphen only
+        catalog_prefix = parts[0]
+        env_part = parts[1]
+
+        # Apply special mappings, otherwise convert hyphens to underscores
+        bundle_env = ENV_MAPPINGS.get(env_part, env_part.replace("-", "_"))
+    else:
+        catalog_prefix, bundle_env = ("ctl", env_name.replace("-", "_"))
+
     integration_config.loader = "merge"
     integration_config.primary_keys = ["id"]  # Simulate primary keys provided
     integration_config.sequence_by = []  # Simulate missing config
     integration_config.spark = spark
-    integration_config.catalog = "ctl_external_contractors_v4c_bronze"
+    integration_config.catalog = f"{catalog_prefix}_{bundle_env}_bronze"
     integration_config.schema = "commons"
 
     loader = create_pipeline_loader(integration_config)
