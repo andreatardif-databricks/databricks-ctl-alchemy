@@ -84,9 +84,7 @@ class MergeLoader(BaseLoader):
 
             # Register reprocessing replay flow only if table exists
             if reprocessing_staging_exists:
-                reprocessing_df = self.config.spark.table(
-                    f"{self.config.catalog}.system.reprocessing_records"
-                )
+                reprocessing_df = self.config.spark.table(reprocessing_staging_table)
                 filtered_df = reprocessing_df.filter(
                     reprocessing_df["source_table"] == self.config.table
                 )
