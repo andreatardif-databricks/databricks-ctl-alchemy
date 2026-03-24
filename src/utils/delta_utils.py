@@ -17,11 +17,11 @@ def is_table_exist(spark: SparkSession, table_full_name: str) -> bool:
     if spark is None:
         spark = SparkSession.getActiveSession()
     try:
-        # Use DESCRIBE DETAIL (Delta metadata-only, no data scan) so that
+        # Use SHOW TBLPROPERTIES (Delta metadata-only, no data scan) so that
         # Spark Connect's lazy execution doesn't give a false positive for
         # non-Delta tables. Raises AnalysisException if the table doesn't
         # exist or isn't a Delta table.
-        spark.sql(f"DESCRIBE DETAIL {table_full_name}").collect()
+        spark.sql(f"SHOW TBLPROPERTIES {table_full_name}").collect()
         result = True
     except AnalysisException:
         result = False
