@@ -9,6 +9,7 @@ from transformer.transformers.batch_privateai_scrubber_transformer import (
     BatchPrivateAIScrubberTransformer,
 )
 from transformer.transformers.decryption_transformer import DecryptionTransformer
+from transformer.transformers.encryption_transformer import EncryptionTransformer
 from transformer.transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
@@ -48,6 +49,7 @@ def create_transformer_pipeline(
         "phone_trim": TrimPhoneTransformer,
         "batch_privateai_scrubber": BatchPrivateAIScrubberTransformer,
         "decryption": DecryptionTransformer,
+        "encryption": EncryptionTransformer,
         "lowercase_columns": LowercaseColumnsTransformer,
     }
 

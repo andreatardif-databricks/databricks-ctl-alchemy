@@ -1,40 +1,35 @@
-"""Decryption strategies for AES-256-CBC encrypted payloads.
+"""Decryption strategies for encrypted payloads.
 
 This module provides a Strategy pattern implementation for encrypting and
-decrypting data using AES-256-CBC. It's designed to handle CTL's specific
-payload format used across the data platform.
+decrypting data. Supported strategies:
 
-CTL Payload Format:
-    aes256cbc#v0#{"iv":"<base64>","ct":"<base64>"}
+1. AES256CBCDecryptStrategy — Wakanda's AES-256-CBC format
+   Payload: aes256cbc#v0#{"iv":"<base64>","ct":"<base64>"}
 
-    - Prefix: "aes256cbc#v0#" identifies the encryption algorithm and version
-    - iv: Initialization vector (16 bytes, base64-encoded)
-    - ct: Ciphertext (base64-encoded)
-
-The prefix allows the system to:
-    1. Identify encrypted vs plaintext data (critical during migrations)
-    2. Support versioned encryption schemes (future algorithms can use v1, v2, etc.)
-    3. Safely pass through unencrypted data unchanged
+2. ChimeraEnvelopeDecryptStrategy — Chimera's envelope encryption (AES-256-GCM)
+   Payload: {"version":1,"encrypted_dek":"<b64>","iv":"<b64>","ciphertext":"<b64>","algorithm":"AES-256-GCM"}
+   Uses cross-account KMS to unwrap per-record DEKs with an LRU cache (5-min TTL).
 
 Usage:
     from utils.decrypt_strategy import AES256CBCDecryptStrategy, DecryptionContext
 
-    # Create strategy with encryption key (hex-encoded 32-byte key)
+    # AES-256-CBC (Wakanda)
     strategy = AES256CBCDecryptStrategy(encryption_key="<64-char-hex-string>")
     context = DecryptionContext(strategy=strategy)
-
-    # Decrypt a CTL payload (handles prefix detection automatically)
     plaintext = context.decrypt_ctl_payload(encrypted_payload=payload)
 
-    # For PySpark UDFs, use the strategy directly:
-    def decrypt_udf(payload: str) -> str:
-        return context.decrypt_ctl_payload(encrypted_payload=payload)
+    # Chimera envelope (AES-256-GCM via KMS)
+    strategy = ChimeraEnvelopeDecryptStrategy(kms_client=kms, encryption_context={...})
+    context = DecryptionContext(strategy=strategy)
+    plaintext = context.decrypt_ctl_payload(encrypted_payload=payload)
 """
 
 import base64
+import hashlib
 import json
 import logging
 import sys
+import time
 from abc import ABC, abstractmethod
 from logging import Logger
 
@@ -259,3 +254,121 @@ class AES256CBCDecryptStrategy(DecryptStrategy):
         encrypted = cipher.encrypt(data)
 
         return base64.b64encode(encrypted).decode("utf-8")
+
+
+class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
+    """Decrypts Chimera envelope-encrypted fields via cross-account KMS.
+
+    Chimera uses envelope encryption: each field value is a JSON object
+    containing an encrypted DEK (data encryption key) that must be unwrapped
+    via AWS KMS, plus ciphertext encrypted with AES-256-GCM using that DEK.
+
+    Envelope format (version 1):
+        {"version":1, "encrypted_dek":"<b64>", "iv":"<b64, 12B>",
+         "ciphertext":"<b64, GCM sealed>", "algorithm":"AES-256-GCM"}
+
+    Note on GCM auth tag: Chimera's Go gcm.Seal() appends the 16-byte GCM
+    auth tag to the ciphertext. For pycryptodome we split them:
+        ciphertext_bytes[:-16] = actual ciphertext
+        ciphertext_bytes[-16:] = auth tag
+    """
+
+    SUPPORTED_VERSION = 1
+    DEK_CACHE_TTL = 300  # 5 minutes
+
+    def __init__(
+        self,
+        *,
+        kms_client,
+        encryption_context: dict | None = None,
+        cache_maxsize: int = 100,
+        logger: Logger | None = logger,
+    ):
+        """Initialize with a boto3 KMS client.
+
+        Args:
+            kms_client: boto3 KMS client (from service credential session)
+            encryption_context: KMS encryption context dict required for decrypt
+                (e.g. {"purpose": "form_submission", "affiliate_id": "ctl"})
+            cache_maxsize: Max number of DEKs to cache (default 100)
+            logger: Optional logger
+        """
+        self._kms = kms_client
+        self._encryption_context = encryption_context or {}
+        self._cache_maxsize = cache_maxsize
+        self._dek_cache: dict[str, tuple[bytes, float]] = {}
+        self._logger = logger
+
+    def decrypt_ctl_payload(self, *, encrypted_payload: str) -> str:
+        """Decrypt a Chimera envelope. Passthrough for None/empty/non-envelope values."""
+        if not encrypted_payload:
+            return ""
+
+        stripped = encrypted_payload.strip()
+        if not stripped.startswith("{"):
+            return encrypted_payload
+
+        try:
+            envelope = json.loads(stripped)
+        except json.JSONDecodeError:
+            return encrypted_payload
+
+        if "version" not in envelope or "encrypted_dek" not in envelope:
+            return encrypted_payload
+
+        if envelope["version"] != self.SUPPORTED_VERSION:
+            raise ValueError(
+                f"Unsupported Chimera envelope version: {envelope['version']}"
+            )
+
+        encrypted_dek = base64.b64decode(envelope["encrypted_dek"])
+        iv = base64.b64decode(envelope["iv"])
+        ciphertext = base64.b64decode(envelope["ciphertext"])
+
+        dek = self._get_dek(encrypted_dek)
+
+        # GCM: last 16 bytes are the auth tag
+        ct_bytes = ciphertext[:-16]
+        tag_bytes = ciphertext[-16:]
+        cipher = AES.new(dek, AES.MODE_GCM, nonce=iv)
+        plaintext = cipher.decrypt_and_verify(ct_bytes, tag_bytes)
+        return plaintext.decode("utf-8")
+
+    def decrypt_text(self, *, iv: str, encrypted_text: str) -> str:
+        """Not used directly — use decrypt_ctl_payload for envelope decryption."""
+        raise NotImplementedError(
+            "ChimeraEnvelopeDecryptStrategy requires the full envelope. "
+            "Use decrypt_ctl_payload() instead."
+        )
+
+    def encrypt_text(self, *, iv: str, text: str) -> str:
+        """Not implemented — Chimera owns encryption at the source."""
+        raise NotImplementedError(
+            "Chimera owns encryption; use Alchemy's encryption transformer."
+        )
+
+    def _get_dek(self, encrypted_dek: bytes) -> bytes:
+        """Unwrap a DEK via KMS, with LRU cache and 5-minute TTL."""
+        cache_key = hashlib.sha256(encrypted_dek).hexdigest()
+        now = time.time()
+
+        if cache_key in self._dek_cache:
+            dek, expiry = self._dek_cache[cache_key]
+            if now < expiry:
+                return dek
+            del self._dek_cache[cache_key]
+
+        kwargs = {"CiphertextBlob": encrypted_dek}
+        if self._encryption_context:
+            kwargs["EncryptionContext"] = self._encryption_context
+
+        response = self._kms.decrypt(**kwargs)
+        dek = response["Plaintext"]
+
+        # Evict oldest entry if at capacity
+        if len(self._dek_cache) >= self._cache_maxsize:
+            oldest_key = next(iter(self._dek_cache))
+            del self._dek_cache[oldest_key]
+
+        self._dek_cache[cache_key] = (dek, now + self.DEK_CACHE_TTL)
+        return dek
