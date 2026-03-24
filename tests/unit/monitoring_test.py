@@ -5,6 +5,8 @@ import sys
 import time
 from pathlib import Path
 
+from databricks.sdk.runtime import dbutils
+
 # Ensure src in path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
@@ -91,7 +93,7 @@ def test_monitoring_client_from_secret_scope_none(monkeypatch):
     import pytest
 
     with pytest.raises(RuntimeError):
-        MonitoringClient.from_secret_scope("scope", "key")
+        MonitoringClient.from_secret_scope("scope", "key", dbutils=dbutils)
 
 
 def test_monitoring_client_from_secret_scope_aws(monkeypatch):
@@ -107,7 +109,8 @@ def test_monitoring_client_from_secret_scope_aws(monkeypatch):
     )
 
     client = MonitoringClient.from_secret_scope(
-        datadog_secret_arn="arn:aws:secrets:123"
+        datadog_secret_arn="arn:aws:secrets:123",
+        dbutils=dbutils,
     )
     assert client.api_key == "aws-key"
 

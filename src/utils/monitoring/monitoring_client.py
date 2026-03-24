@@ -5,7 +5,6 @@ import time
 from typing import Any
 
 import requests
-from databricks.sdk.runtime import dbutils
 
 # Ensure local `utils` package is importable (e.g., when running in environments
 # where the repo root isn't automatically on sys.path or a conflicting `utils`
@@ -43,6 +42,7 @@ class MonitoringClient:
         datadog_secret_arn: str | None = None,
         aws_region: str = "us-east-1",
         service_credential_name: str | None = None,
+        dbutils=None,
     ) -> "MonitoringClient":
         """Factory that reads the Datadog API key from secret storage.
 

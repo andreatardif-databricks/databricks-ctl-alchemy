@@ -6,6 +6,8 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any
 
+from databricks.sdk.runtime import dbutils
+
 try:
     # When imported from within pipeline_framework
     from config.config_loader import ConfigLoader
@@ -354,6 +356,7 @@ class PipelineConfig:
                 service_credential_name=monitoring_cfg.get(
                     "datadog_service_credential_name"
                 ),
+                dbutils=dbutils,
             )
         else:
             pc.monitoring_enabled = False

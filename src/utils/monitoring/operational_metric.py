@@ -73,4 +73,3 @@ class OperationalMetric:
             logger.warning(
                 "Failed to push metrics for table %s: %s", self.table_name, exc
             )
-            raise
