@@ -125,15 +125,6 @@ jobs:
           echo "Downloading ${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}"
           python -m pip download --only-binary=:all: "${{ inputs.phone_package_name }}==${{ inputs.phone_package_version }}" -d dist
           echo "Downloaded artifacts:" && ls -la dist
-          
-          # Upload to legacy per-schema UC Volume
-          TARGET_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/chimeradb/external_libraries"
-          echo "Ensuring target directory exists: $TARGET_DIR"
-          databricks fs mkdirs "$TARGET_DIR" || true
-          for wheel in dist/*.whl; do
-            echo "Uploading $(basename "$wheel") to $TARGET_DIR/"
-            databricks fs cp --overwrite "$wheel" "$TARGET_DIR/$(basename "$wheel")"
-          done
 
           # Dual-write: also upload to shared commons volume
           COMMONS_DIR="dbfs:/Volumes/ctl_${{ inputs.project_packages_group }}_silver/commons/external_libraries"
