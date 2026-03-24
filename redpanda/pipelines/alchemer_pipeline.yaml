@@ -1,0 +1,663 @@
+rate_limit_resources:
+  - label: alchemer_api
+    local:
+      count: 200
+      interval: 60s
+
+cache_resources:
+  - label: alchemer_cursor
+    aws_s3:
+      bucket: "hermes-preprod-us-east-1-ctl-dev-redpanda-ingest-raw"
+      content_type: "text/plain"
+      region: "us-east-1"
+      credentials:
+        id: ${secrets.AWS_ACCESS_KEY_ID_CTL_DEV}
+        secret: ${secrets.AWS_SECRET_ACCESS_KEY_CTL_DEV}
+  - label: s3_writer
+    aws_s3:
+      bucket: "hermes-preprod-us-east-1-ctl-dev-redpanda-ingest-raw"
+      content_type: "application/json"
+      region: "us-east-1"
+      credentials:
+        id: ${secrets.AWS_ACCESS_KEY_ID_CTL_DEV}
+        secret: ${secrets.AWS_SECRET_ACCESS_KEY_CTL_DEV}
+
+input:
+  generate:
+    count: 1
+    interval: '@midnight'
+    mapping: |
+      root.trigger = "start"
+
+pipeline:
+  processors:
+    # ============================================================
+    # OBSERVABILITY: pipeline started event → Datadog Events API
+    # ============================================================
+    - branch:
+        request_map: |
+          root = {
+            "title": "Alchemer Pipeline Started",
+            "text": "Pipeline alchemer started on env:preprod",
+            "alert_type": "info",
+            "tags": ["env:preprod", "pipeline:alchemer", "source:redpanda_connect"],
+            "date_happened": timestamp_unix()
+          }
+        processors:
+          - http:
+              url: 'https://api.datadoghq.com/api/v1/events'
+              verb: POST
+              headers:
+                Content-Type: application/json
+                DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+              timeout: 5s
+              retries: 0
+          - catch:
+              - log:
+                  message: 'OBSERVABILITY WARNING: Failed to send pipeline-start event to Datadog'
+        result_map: 'root = deleted()'
+
+    # ============================================================
+    # PHASE 1: Surveys + Questions (batch / parallel)
+    # ============================================================
+
+    # Step 1: Fetch all surveys (paginated)
+    - mapping: |
+        root.surveys = []
+        root.page = 1
+        root.done = false
+
+    - while:
+        at_least_once: true
+        check: '!this.done'
+        processors:
+          - branch:
+              request_map: |
+                root.page = this.page
+              processors:
+                - http:
+                    url: 'https://api.alchemer.com/v5/survey?api_token=${secrets.ALCHEMER_API_KEY_ID}&api_token_secret=${secrets.ALCHEMER_API_KEY_SECRET}&resultsperpage=50&page=${!json("page")}'
+                    verb: GET
+                    rate_limit: alchemer_api
+                    retries: 5
+                    retry_period: 10s
+                    timeout: 60s
+              result_map: |
+                root.api_response = this
+          - mapping: |
+              let current_page = this.page
+              let total_pages = this.api_response.total_pages
+              let new_surveys = this.api_response.data
+              root.surveys = this.surveys.concat($new_surveys)
+              root.page = $current_page + 1
+              root.done = $current_page >= $total_pages
+
+    - log:
+        message: 'Fetched ${! this.surveys.length() } surveys total'
+
+    # ============================================================
+    # OBSERVABILITY: surveys discovered gauge → Datadog Metrics API
+    # ============================================================
+    - branch:
+        request_map: |
+          root = {
+            "series": [{
+              "metric": "redpanda.alchemer.surveys_discovered",
+              "type": 3,
+              "points": [{"timestamp": timestamp_unix(), "value": this.surveys.length()}],
+              "tags": ["env:preprod", "pipeline:alchemer"]
+            }]
+          }
+        processors:
+          - http:
+              url: 'https://api.datadoghq.com/api/v2/series'
+              verb: POST
+              headers:
+                Content-Type: application/json
+                DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+              timeout: 5s
+              retries: 0
+          - catch:
+              - log:
+                  message: 'OBSERVABILITY WARNING: Failed to send surveys_discovered metric to Datadog'
+        result_map: 'root = deleted()'
+
+    # Step 2: Fan out - one message per survey
+    - mapping: |
+        root = this.surveys
+    - unarchive:
+        format: json_array
+
+    - mapping: |
+        root.survey_id = this.id.string()
+        root.survey_data = this
+
+    # Step 3: Write survey data to S3
+    - branch:
+        request_map: |
+          meta s3_key = "ctl-dev-cdc/alchemer/surveys/" + this.survey_id + ".json"
+          root = {"type": "surveys", "survey_id": this.survey_id, "data": this.survey_data}
+        processors:
+          - cache:
+              operator: set
+              resource: s3_writer
+              key: '${! meta("s3_key") }'
+              value: '${! content() }'
+        result_map: 'root = deleted()'
+
+    # ============================================================
+    # OBSERVABILITY: survey file written → Datadog Metrics API
+    # ============================================================
+    - branch:
+        request_map: |
+          root = {
+            "series": [{
+              "metric": "redpanda.alchemer.files_written",
+              "type": 1,
+              "points": [{"timestamp": timestamp_unix(), "value": 1}],
+              "tags": [
+                "env:preprod", "pipeline:alchemer",
+                "table:surveys",
+                "survey_id:" + this.survey_id.string()
+              ]
+            }]
+          }
+        processors:
+          - http:
+              url: 'https://api.datadoghq.com/api/v2/series'
+              verb: POST
+              headers:
+                Content-Type: application/json
+                DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+              timeout: 5s
+              retries: 0
+          - catch:
+              - log:
+                  message: 'OBSERVABILITY WARNING: Failed to send surveys files_written metric to Datadog'
+        result_map: 'root = deleted()'
+
+    # Step 4: Fetch all questions (paginated)
+    - mapping: |
+        root.survey_id = this.survey_id
+        root.questions = []
+        root.page = 1
+        root.done = false
+
+    - while:
+        at_least_once: true
+        check: '!this.done'
+        processors:
+          - branch:
+              request_map: |
+                root.survey_id = this.survey_id
+                root.page = this.page
+              processors:
+                - http:
+                    url: 'https://api.alchemer.com/v5/survey/${!json("survey_id")}/surveyquestion?api_token=${secrets.ALCHEMER_API_KEY_ID}&api_token_secret=${secrets.ALCHEMER_API_KEY_SECRET}&resultsperpage=50&page=${!json("page")}'
+                    verb: GET
+                    rate_limit: alchemer_api
+                    retries: 5
+                    retry_period: 10s
+                    timeout: 60s
+              result_map: |
+                root.api_response = this
+          - mapping: |
+              let current_page = this.page
+              let total_pages = this.api_response.total_pages.or(1)
+              let new_questions = this.api_response.data.or([])
+              root.survey_id = this.survey_id
+              root.questions = this.questions.concat($new_questions)
+              root.page = $current_page + 1
+              root.done = $current_page >= $total_pages
+
+    # Step 5: Write questions to S3
+    - branch:
+        request_map: |
+          meta s3_key = "ctl-dev-cdc/alchemer/questions/" + this.survey_id + ".json"
+          root = {"type": "questions", "survey_id": this.survey_id, "data": this.questions}
+        processors:
+          - cache:
+              operator: set
+              resource: s3_writer
+              key: '${! meta("s3_key") }'
+              value: '${! content() }'
+        result_map: 'root = deleted()'
+
+    # ============================================================
+    # OBSERVABILITY: questions file written → Datadog Metrics API
+    # ============================================================
+    - branch:
+        request_map: |
+          root = {
+            "series": [{
+              "metric": "redpanda.alchemer.files_written",
+              "type": 1,
+              "points": [{"timestamp": timestamp_unix(), "value": 1}],
+              "tags": [
+                "env:preprod", "pipeline:alchemer",
+                "table:questions",
+                "survey_id:" + this.survey_id.string()
+              ]
+            }]
+          }
+        processors:
+          - http:
+              url: 'https://api.datadoghq.com/api/v2/series'
+              verb: POST
+              headers:
+                Content-Type: application/json
+                DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+              timeout: 5s
+              retries: 0
+          - catch:
+              - log:
+                  message: 'OBSERVABILITY WARNING: Failed to send questions files_written metric to Datadog'
+        result_map: 'root = deleted()'
+
+    # Step 6: Get cursor + fetch page 1 for response count
+    - branch:
+        request_map: |
+          root = this.survey_id
+        processors:
+          - cache:
+              operator: get
+              resource: alchemer_cursor
+              key: 'ctl-dev-cdc/alchemer/cursors3/${! json() }'
+          - catch:
+              - mapping: |
+                  root = "1970-01-01+00:00:00"
+        result_map: |
+          root.last_datesubmitted = content().string()
+
+    - log:
+        message: 'Survey ${! json("survey_id") }: cursor read from S3 = ${! if this.last_datesubmitted == "1970-01-01 00:00:00" { "MISS (first run, fetching all history)" } else { this.last_datesubmitted } }'
+
+    - mapping: |
+        root.survey_id = this.survey_id
+        root.last_datesubmitted = this.last_datesubmitted
+        root.ts_now = now().format_timestamp("2006-01-02+15:04:05", "America/New_York")
+
+    - branch:
+        request_map: |
+          root.survey_id = this.survey_id
+          root.last_datesubmitted = this.last_datesubmitted
+          root.ts_now = this.ts_now
+        processors:
+          - http:
+              url: 'https://api.alchemer.com/v5/survey/${!json("survey_id")}/surveyresponse?api_token=${secrets.ALCHEMER_API_KEY_ID}&api_token_secret=${secrets.ALCHEMER_API_KEY_SECRET}&resultsperpage=50&page=1&filter[field][0]=date_submitted&filter[operator][0]=>&filter[value][0]=${! this.last_datesubmitted }&filter[field][1]=date_submitted&filter[operator][1]=<&filter[value][1]=${! this.ts_now }'
+              verb: GET
+              rate_limit: alchemer_api
+              retries: 5
+              retry_period: 10s
+              timeout: 60s
+        result_map: |
+          root.total_response_pages = this.total_pages.or(0)
+          root.total_response_count = this.total_count.or(0)
+          root.response_fetch_ok = this.result_ok.or(false)
+
+    - log:
+        message: 'Survey ${! json("survey_id") }: ${! this.total_response_count } responses across ${! this.total_response_pages } pages (fetch_ok=${! this.response_fetch_ok })'
+
+    # ============================================================
+    # PHASE 2: Responses (one survey at a time, 50 pages parallel)
+    # ============================================================
+
+    # Strip to lightweight fields before archiving
+    - mapping: |
+        root.survey_id = this.survey_id
+        root.last_datesubmitted = this.last_datesubmitted
+        root.ts_now = this.ts_now
+        root.total_response_pages = this.total_response_pages
+        root.response_fetch_ok = this.response_fetch_ok
+
+    # Archive batch back into single message (JSON array)
+    - archive:
+        format: json_array
+
+    # Parse into survey_tasks array
+    - mapping: |
+        root.survey_tasks = this
+        root.task_index = 0
+        root.total_tasks = this.length()
+
+    - log:
+        message: 'Starting response fetch for ${! this.total_tasks } surveys'
+
+    # Outer while loop: one survey at a time
+    - while:
+        at_least_once: false
+        check: 'this.task_index < this.total_tasks'
+        processors:
+          # Extract current survey task
+          - mapping: |
+              let task = this.survey_tasks.index(this.task_index)
+              root.survey_tasks = this.survey_tasks
+              root.task_index = this.task_index
+              root.total_tasks = this.total_tasks
+              root.survey_id = $task.survey_id
+              root.last_datesubmitted = $task.last_datesubmitted
+              root.ts_now = $task.ts_now
+              root.total_response_pages = $task.total_response_pages
+              root.response_fetch_ok = $task.response_fetch_ok
+
+          - log:
+              message: 'Response fetch ${! this.task_index + 1 }/${! this.total_tasks }: survey ${! json("survey_id") } (${! this.total_response_pages } pages)'
+
+          # Fetch responses in chunks of 20 pages (parallel)
+          - mapping: |
+              root.survey_tasks = this.survey_tasks
+              root.task_index = this.task_index
+              root.total_tasks = this.total_tasks
+              root.survey_id = this.survey_id
+              root.last_datesubmitted = this.last_datesubmitted
+              root.ts_now = this.ts_now
+              root.response_fetch_ok = this.response_fetch_ok
+              root.total_response_pages = this.total_response_pages
+              root.has_error = false
+              root.r_page = 1
+
+          - while:
+              at_least_once: false
+              check: 'this.r_page <= this.total_response_pages && this.has_error == false'
+              processors:
+                # Save loop state to metadata
+                - mapping: |
+                    meta survey_id = this.survey_id
+                    meta last_datesubmitted = this.last_datesubmitted
+                    meta ts_now = this.ts_now
+                    meta response_fetch_ok = this.response_fetch_ok.string()
+                    meta total_response_pages = this.total_response_pages.string()
+                    meta chunk_start = this.r_page.string()
+                    meta survey_tasks = this.survey_tasks.format_json()
+                    meta task_index = this.task_index.string()
+                    meta total_tasks = this.total_tasks.string()
+                    meta has_error = this.has_error.string()
+                    let p = this.r_page
+                    let t = this.total_response_pages
+                    let c = []
+                    let c = if $p <= $t { $c.append($p) } else { $c }
+                    let c = if ($p+1) <= $t { $c.append($p+1) } else { $c }
+                    let c = if ($p+2) <= $t { $c.append($p+2) } else { $c }
+                    let c = if ($p+3) <= $t { $c.append($p+3) } else { $c }
+                    let c = if ($p+4) <= $t { $c.append($p+4) } else { $c }
+                    let c = if ($p+5) <= $t { $c.append($p+5) } else { $c }
+                    let c = if ($p+6) <= $t { $c.append($p+6) } else { $c }
+                    let c = if ($p+7) <= $t { $c.append($p+7) } else { $c }
+                    let c = if ($p+8) <= $t { $c.append($p+8) } else { $c }
+                    let c = if ($p+9) <= $t { $c.append($p+9) } else { $c }
+                    let c = if ($p+10) <= $t { $c.append($p+10) } else { $c }
+                    let c = if ($p+11) <= $t { $c.append($p+11) } else { $c }
+                    let c = if ($p+12) <= $t { $c.append($p+12) } else { $c }
+                    let c = if ($p+13) <= $t { $c.append($p+13) } else { $c }
+                    let c = if ($p+14) <= $t { $c.append($p+14) } else { $c }
+                    let c = if ($p+15) <= $t { $c.append($p+15) } else { $c }
+                    let c = if ($p+16) <= $t { $c.append($p+16) } else { $c }
+                    let c = if ($p+17) <= $t { $c.append($p+17) } else { $c }
+                    let c = if ($p+18) <= $t { $c.append($p+18) } else { $c }
+                    let c = if ($p+19) <= $t { $c.append($p+19) } else { $c }
+                    root = $c
+
+                # Fan out chunk into up to 20 messages
+                - unarchive:
+                    format: json_array
+
+                # Each message is a page number - set up for HTTP fetch
+                - mapping: |
+                    meta page = this.string()
+                    root.survey_id = meta("survey_id")
+                    root.page = this
+                    root.last_datesubmitted = meta("last_datesubmitted")
+                    root.ts_now = meta("ts_now")
+
+                # Fetch + write in parallel (up to 20 concurrent)
+                - parallel:
+                    cap: 20
+                    processors:
+                      - branch:
+                          request_map: |
+                            root.survey_id = this.survey_id
+                            root.page = this.page
+                            root.last_datesubmitted = this.last_datesubmitted
+                            root.ts_now = this.ts_now
+                          processors:
+                            - http:
+                                url: 'https://api.alchemer.com/v5/survey/${!json("survey_id")}/surveyresponse?api_token=${secrets.ALCHEMER_API_KEY_ID}&api_token_secret=${secrets.ALCHEMER_API_KEY_SECRET}&resultsperpage=50&page=${!json("page")}&filter[field][0]=date_submitted&filter[operator][0]=>&filter[value][0]=${! this.last_datesubmitted }&filter[field][1]=date_submitted&filter[operator][1]=<&filter[value][1]=${! this.ts_now }'
+                                verb: GET
+                                rate_limit: alchemer_api
+                                retries: 5
+                                retry_period: 10s
+                                timeout: 60s
+                          result_map: |
+                            root.api_response = this
+
+                      - branch:
+                          request_map: |
+                            meta response_key = "ctl-dev-cdc/alchemer/responses/" + this.survey_id + "/" + meta("page") + "_" + meta("ts_now") + ".json"
+                            root = {"type": "responses", "survey_id": this.survey_id, "page": this.page, "data": this.api_response.data.or([])}
+                          processors:
+                            - cache:
+                                operator: set
+                                resource: s3_writer
+                                key: '${! meta("response_key") }'
+                                value: '${! content() }'
+                          result_map: 'root = deleted()'
+
+                # Catch any fetch/write errors - mark message instead of propagating
+                - catch:
+                    - mapping: |
+                        root.fetch_error = true
+
+                # Archive back into single message
+                - archive:
+                    format: json_array
+
+                # Check if any page in this chunk had an error
+                - mapping: |
+                    meta chunk_has_error = if this.format_json().contains("fetch_error") { "true" } else { "false" }
+
+                # Restore loop state, advance page by 20
+                - mapping: |
+                    root.survey_tasks = meta("survey_tasks").parse_json()
+                    root.task_index = meta("task_index").number()
+                    root.total_tasks = meta("total_tasks").number()
+                    root.survey_id = meta("survey_id")
+                    root.last_datesubmitted = meta("last_datesubmitted")
+                    root.ts_now = meta("ts_now")
+                    root.response_fetch_ok = meta("response_fetch_ok") == "true"
+                    root.total_response_pages = meta("total_response_pages").number()
+                    root.has_error = meta("has_error") == "true" || meta("chunk_has_error") == "true"
+                    root.r_page = meta("chunk_start").number() + 20
+
+          - log:
+              message: 'Survey ${! json("survey_id") }: finished writing ${! this.total_response_pages } response pages to S3'
+
+          # Skip cursor update and report error if any page had failures
+          - switch:
+              - check: 'this.has_error == true'
+                processors:
+                  - log:
+                      message: 'ERROR: Survey ${! json("survey_id") } had fetch/write errors, skipping cursor update'
+                  # ============================================================
+                  # OBSERVABILITY: survey error event → Datadog Events API
+                  # ============================================================
+                  - branch:
+                      request_map: |
+                        root = {
+                          "title": "Alchemer Pipeline Survey Error",
+                          "text": "Survey " + this.survey_id.string() + " on env:preprod had fetch/write errors. Cursor update skipped.",
+                          "alert_type": "error",
+                          "tags": [
+                            "env:preprod", "pipeline:alchemer",
+                            "survey_id:" + this.survey_id.string(),
+                            "error_type:response_fetch"
+                          ],
+                          "date_happened": timestamp_unix()
+                        }
+                      processors:
+                        - http:
+                            url: 'https://api.datadoghq.com/api/v1/events'
+                            verb: POST
+                            headers:
+                              Content-Type: application/json
+                              DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+                            timeout: 5s
+                            retries: 0
+                        - catch:
+                            - log:
+                                message: 'OBSERVABILITY WARNING: Failed to send survey error event to Datadog'
+                      result_map: 'root = deleted()'
+                  # ============================================================
+                  # OBSERVABILITY: survey_processed error count → Datadog Metrics
+                  # ============================================================
+                  - branch:
+                      request_map: |
+                        root = {
+                          "series": [{
+                            "metric": "redpanda.alchemer.survey_processed",
+                            "type": 1,
+                            "points": [{"timestamp": timestamp_unix(), "value": 1}],
+                            "tags": [
+                              "env:preprod", "pipeline:alchemer",
+                              "status:error",
+                              "survey_id:" + this.survey_id.string()
+                            ]
+                          }]
+                        }
+                      processors:
+                        - http:
+                            url: 'https://api.datadoghq.com/api/v2/series'
+                            verb: POST
+                            headers:
+                              Content-Type: application/json
+                              DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+                            timeout: 5s
+                            retries: 0
+                        - catch:
+                            - log:
+                                message: 'OBSERVABILITY WARNING: Failed to send survey_processed error metric to Datadog'
+                      result_map: 'root = deleted()'
+
+          # ============================================================
+          # OBSERVABILITY: response files written count → Datadog (success path)
+          # ============================================================
+          - switch:
+              - check: 'this.has_error == false && this.total_response_pages > 0'
+                processors:
+                  - branch:
+                      request_map: |
+                        root = {
+                          "series": [{
+                            "metric": "redpanda.alchemer.files_written",
+                            "type": 1,
+                            "points": [{"timestamp": timestamp_unix(), "value": this.total_response_pages}],
+                            "tags": [
+                              "env:preprod", "pipeline:alchemer",
+                              "table:responses",
+                              "survey_id:" + this.survey_id.string()
+                            ]
+                          }]
+                        }
+                      processors:
+                        - http:
+                            url: 'https://api.datadoghq.com/api/v2/series'
+                            verb: POST
+                            headers:
+                              Content-Type: application/json
+                              DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+                            timeout: 5s
+                            retries: 0
+                        - catch:
+                            - log:
+                                message: 'OBSERVABILITY WARNING: Failed to send responses files_written metric to Datadog'
+                      result_map: 'root = deleted()'
+
+          # Update cursor (only if fetch OK and no errors)
+          - switch:
+              - check: 'this.response_fetch_ok == true && this.has_error == false'
+                processors:
+                  - branch:
+                      request_map: |
+                        root.key = this.survey_id
+                        root.value = this.ts_now
+                      processors:
+                        - cache:
+                            operator: set
+                            resource: alchemer_cursor
+                            key: 'ctl-dev-cdc/alchemer/cursors3/${! json("key") }'
+                            value: ${! json("value") }
+                      result_map: 'root = deleted()'
+                  - log:
+                      message: 'Cursor updated for survey ${! json("survey_id") } to ${! this.ts_now }'
+                  # ============================================================
+                  # OBSERVABILITY: survey_processed success count → Datadog Metrics
+                  # ============================================================
+                  - branch:
+                      request_map: |
+                        root = {
+                          "series": [{
+                            "metric": "redpanda.alchemer.survey_processed",
+                            "type": 1,
+                            "points": [{"timestamp": timestamp_unix(), "value": 1}],
+                            "tags": [
+                              "env:preprod", "pipeline:alchemer",
+                              "status:success",
+                              "survey_id:" + this.survey_id.string()
+                            ]
+                          }]
+                        }
+                      processors:
+                        - http:
+                            url: 'https://api.datadoghq.com/api/v2/series'
+                            verb: POST
+                            headers:
+                              Content-Type: application/json
+                              DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+                            timeout: 5s
+                            retries: 0
+                        - catch:
+                            - log:
+                                message: 'OBSERVABILITY WARNING: Failed to send survey_processed success metric to Datadog'
+                      result_map: 'root = deleted()'
+
+          - log:
+              message: 'Complete for survey ${! json("survey_id") }'
+
+          # Advance to next survey
+          - mapping: |
+              root.survey_tasks = this.survey_tasks
+              root.task_index = this.task_index + 1
+              root.total_tasks = this.total_tasks
+
+    - log:
+        message: 'All surveys processed. Batch complete.'
+
+    # ============================================================
+    # OBSERVABILITY: pipeline complete event → Datadog Events API
+    # ============================================================
+    - branch:
+        request_map: |
+          root = {
+            "title": "Alchemer Pipeline Complete",
+            "text": "Pipeline alchemer on env:preprod finished processing all surveys.",
+            "alert_type": "success",
+            "tags": ["env:preprod", "pipeline:alchemer", "source:redpanda_connect"],
+            "date_happened": timestamp_unix()
+          }
+        processors:
+          - http:
+              url: 'https://api.datadoghq.com/api/v1/events'
+              verb: POST
+              headers:
+                Content-Type: application/json
+                DD-API-KEY: '${secrets.DATADOG_API_KEY}'
+              timeout: 5s
+              retries: 0
+          - catch:
+              - log:
+                  message: 'OBSERVABILITY WARNING: Failed to send pipeline-complete event to Datadog'
+        result_map: 'root = deleted()'
+
+    - mapping: 'root = deleted()'
+
+output:
+  drop: {}
