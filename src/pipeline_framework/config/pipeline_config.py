@@ -45,8 +45,8 @@ class PipelineConfig:
     default_redaction_value: str = ""
 
     # Pipeline-level configuration
-    catalog: str | None = ""
-    schema: str | None = ""
+    source_catalog: str | None = ""
+    source_schema: str | None = ""
     target_catalog: str | None = ""
     target_schema: str | None = ""
     table_properties: dict[str, Any] = field(default_factory=dict)
@@ -129,10 +129,6 @@ class PipelineConfig:
         bundle_env: str = "dev",
         affiliate_suffix: str | None = None,
         workspace: str | None = None,
-        catalog: str = "",
-        schema: str = "",
-        target_catalog: str | None = None,
-        target_schema: str | None = None,
         user_prefix: str | None = None,
         spark: Any = None,
         service_credential_name: str | None = None,
@@ -297,19 +293,15 @@ class PipelineConfig:
         # Maintain backward compatibility with old json_spec field
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
 
-        final_catalog = catalog or merged_config.get("catalog", "")
-        final_schema = schema or merged_config.get("schema", "")
-
-        if layer == "bronze":
-            if not final_catalog:
-                final_catalog = merged_config.get("source_catalog", "")
-            if not final_schema:
-                final_schema = merged_config.get("source_schema", "")
+        source_catalog = merged_config.get("source_catalog", "")
+        source_schema = merged_config.get("source_schema", "")
+        target_catalog = merged_config.get("target_catalog", "")
+        target_schema = merged_config.get("target_schema", "")
 
         # Build and return PipelineConfig
         pc = cls(
-            catalog=final_catalog,
-            schema=final_schema,
+            source_catalog=source_catalog,
+            source_schema=source_schema,
             target_catalog=target_catalog,
             target_schema=target_schema,
             table=resolved_table_name,

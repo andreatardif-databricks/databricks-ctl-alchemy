@@ -43,8 +43,6 @@ def test_rescued_data_column_is_final_option(mock_spark_reader_chain):
     The implementation should set rescuedDataColumn AFTER all custom options.
     """
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader_type="json",
@@ -107,8 +105,6 @@ def test_rescued_data_column_override_prevented(mock_spark_reader_chain):
     )
 
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader_type="json",
@@ -158,8 +154,6 @@ def test_rescued_data_column_with_schema_evolution(mock_spark_reader_chain):
     Both safety features should be enabled together for Bronze layer.
     """
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader_type="json",
@@ -208,8 +202,6 @@ def test_rescued_data_column_with_explicit_schema(mock_spark_reader_chain):
     )
 
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader_type="json",
@@ -256,8 +248,6 @@ def test_source_path_passed_to_load(mock_spark_reader_chain):
     """
     source_path = "/mnt/bronze/production/data"
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path=source_path,
         reader_type="json",
@@ -279,8 +269,6 @@ def test_cloudfiles_format_specified(mock_spark_reader_chain):
     Verify cloudFiles format is specified with correct format option.
     """
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader_type="json",

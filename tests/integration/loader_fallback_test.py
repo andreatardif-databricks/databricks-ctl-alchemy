@@ -63,8 +63,8 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     integration_config.primary_keys = ["id"]  # Simulate primary keys provided
     integration_config.sequence_by = []  # Simulate missing config
     integration_config.spark = spark
-    integration_config.catalog = f"{catalog_prefix}_{bundle_env}_bronze"
-    integration_config.schema = "commons"
+    integration_config.source_catalog = f"{catalog_prefix}_{bundle_env}_bronze"
+    integration_config.source_schema = "commons"
 
     loader = create_pipeline_loader(integration_config)
 
@@ -100,8 +100,8 @@ def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
     integration_config.loader = "merge"
     integration_config.primary_keys = ["id"]
     integration_config.sequence_by = []
-    integration_config.catalog = ""
-    integration_config.schema = ""
+    integration_config.source_catalog = ""
+    integration_config.source_schema = ""
     integration_config.metadata = {"layer": "bronze"}
     integration_config.spark = MagicMock()
 

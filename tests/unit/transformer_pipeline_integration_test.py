@@ -52,8 +52,6 @@ def test_transformer_pipeline_preserves_all_columns(spark: SparkSession):
     # Create config for chained transformers
     config = PipelineConfig(
         table="test_table",
-        catalog="catalog",
-        schema="schema",
         type_cast={"id": "long", "value": "int"},
     )
 
@@ -96,8 +94,6 @@ def test_transformer_order_affects_output(spark: SparkSession):
 
     config = PipelineConfig(
         table="test",
-        catalog="cat",
-        schema="sch",
         type_cast={"id": "long"},
     )
 
@@ -158,8 +154,6 @@ def test_transformer_pipeline_with_null_propagation(spark: SparkSession):
 
     config = PipelineConfig(
         table="test",
-        catalog="cat",
-        schema="sch",
         type_cast={"id": "long", "nullable_value": "int"},
     )
 
@@ -202,8 +196,6 @@ def test_transformer_pipeline_empty_dataframe(spark: SparkSession):
 
     config = PipelineConfig(
         table="test",
-        catalog="cat",
-        schema="sch",
         type_cast={"id": "long", "value": "int"},
     )
 
@@ -239,16 +231,12 @@ def test_multiple_transformers_with_same_column(spark: SparkSession):
     # First transformer: cast status to string (no-op in this case)
     config1 = PipelineConfig(
         table="test",
-        catalog="cat",
-        schema="sch",
         type_cast={"status": "string"},
     )
 
     # Second transformer: also operates on status
     config2 = PipelineConfig(
         table="test",
-        catalog="cat",
-        schema="sch",
         type_cast={"status": "string"},
     )
 
@@ -300,8 +288,6 @@ def test_transformer_pipeline_integration_with_actual_use_case(spark: SparkSessi
     # Configure Silver transformation
     config = PipelineConfig(
         table="conversations",
-        catalog="ctl_dev_silver",
-        schema="chimeradb",
         type_cast={
             "conversation_id": "long",
             "message_count": "int",

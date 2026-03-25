@@ -47,11 +47,13 @@ class MergeLoader(BaseLoader):
         layer = getattr(self.config, "metadata", {}).get("layer")
         # Construct clean view name once
         view_name = f"{self.config.table}_view"
-        if self.config.catalog and self.config.schema and layer == "silver":
-            full_view_name = (
-                f"{self.config.catalog}.{self.config.schema}.{view_name}".replace(
-                    ".", "_"
-                )
+        if (
+            self.config.source_catalog
+            and self.config.source_schema
+            and layer == "silver"
+        ):
+            full_view_name = f"{self.config.source_catalog}.{self.config.source_schema}.{view_name}".replace(
+                ".", "_"
             )
         else:
             full_view_name = view_name.replace(".", "_")
@@ -64,16 +66,23 @@ class MergeLoader(BaseLoader):
             monitoring_client=getattr(self.config, "monitoring_client", None),
         )
         success = False
+
+        # Initialize reprocessing flag variables to avoid unbound local errors
+        reprocessing_staging_exists = False
+        reprocessing_staging_table = None
+
         try:
             # First register the streaming table
             StreamingTableBuilder.register_streaming_table(self.config)
 
             # Construct target table name and optional quarantine table for silver layer
-            if self.config.catalog and self.config.schema and layer == "silver":
-                target_table = (
-                    f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
-                )
-                target_quarantine_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
+            if (
+                self.config.target_catalog
+                and self.config.target_schema
+                and layer == "silver"
+            ):
+                target_table = f"{self.config.target_catalog}.{self.config.target_schema}.{self.config.table}"
+                target_quarantine_table = f"{self.config.target_catalog}.{self.config.target_schema}.{self.config.table}_quarantine"
             else:
                 target_table = self.config.table
                 target_quarantine_table = f"{self.config.table}_quarantine"
@@ -82,9 +91,9 @@ class MergeLoader(BaseLoader):
                 # Check if reprocessing staging table exists (critical for replay flow setup)
                 reprocessing_staging_exists = False
 
-                if self.config.catalog and self.config.schema:
+                if self.config.target_catalog and self.config.target_schema:
                     reprocessing_staging_table = (
-                        f"{self.config.catalog}.system.reprocessing_records"
+                        f"{self.config.target_catalog}.system.reprocessing_records"
                     )
                 else:
                     reprocessing_staging_table = "reprocessing_records"
@@ -104,7 +113,7 @@ class MergeLoader(BaseLoader):
                 # Register reprocessing replay flow only if table exists
                 if reprocessing_staging_exists:
                     reprocessing_df = self.config.spark.table(
-                        f"{self.config.catalog}.system.reprocessing_records"
+                        reprocessing_staging_table
                     )
                     filtered_df = reprocessing_df.filter(
                         reprocessing_df["source_table"] == self.config.table
