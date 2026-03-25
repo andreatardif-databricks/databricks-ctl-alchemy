@@ -8,6 +8,7 @@ import sys
 import time
 
 from config.pipeline_config import PipelineConfig
+from delta.tables import DeltaTable
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
@@ -171,6 +172,33 @@ class MergeLoader(BaseLoader):
                     condition="error_details IS NOT NULL",
                     flow_name=f"{target_quarantine_table}_quarantine_merge",
                 )
+            # Register reprocessing replay flow only if table exists
+            if reprocessing_staging_exists:
+                reprocessing_df = DeltaTable.forName(
+                    self.config.spark, reprocessing_staging_table
+                ).toDF()
+                filtered_df = reprocessing_df.filter(
+                    reprocessing_df["source_table"] == self.config.table
+                )
+                if not filtered_df.isEmpty():
+                    # Register reprocessing ready view
+                    full_replay_view_name = (
+                        f"{self.config.table}_reprocessing_ready_view"
+                    )
+                    StreamingTableBuilder.register_reprocessing_ready_view(
+                        config=self.config,
+                        transformer=transformer,
+                        view_name=full_replay_view_name,
+                        reprocessing_table_override=reprocessing_staging_table,
+                    )
+                    StreamingTableBuilder.register_cdc_flow(
+                        target=target_table,
+                        source=full_replay_view_name,
+                        primary_keys=self.config.primary_keys,
+                        sequence_by=["last_modified_time"] + self.config.sequence_by,
+                        flow_name=f"{self.config.table}_replay_flow",
+                        layer="bronze",
+                    )
 
             success = True
         except Exception as exc:

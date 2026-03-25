@@ -86,7 +86,9 @@ def spark() -> SparkSession:
     - DATABRICKS_TOKEN: Databricks access token
     - DATABRICKS_SERVERLESS_COMPUTE_ID: Set to 'auto' for serverless
     """
-    profile = os.getenv("DATABRICKS_CONFIG_PROFILE")
+    profile = os.getenv("DATABRICKS_CONFIG_PROFILE") or os.getenv(
+        "DATABRICKS_WORKSPACE"
+    )
     host = os.getenv("DATABRICKS_HOST")
     token = os.getenv("DATABRICKS_TOKEN")
     serverless = os.getenv("DATABRICKS_SERVERLESS_COMPUTE_ID")
