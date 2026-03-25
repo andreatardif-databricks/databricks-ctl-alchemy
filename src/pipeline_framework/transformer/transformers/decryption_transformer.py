@@ -71,12 +71,12 @@ class DecryptionTransformer(BaseTransformer):
 
         dc = DecryptionContext(strategy=strategy)
 
-        def _decrypt_one(payload: str) -> str:
+        def decrypt(payload: str) -> str:
             return dc.decrypt_ctl_payload(encrypted_payload=payload)
 
         @pandas_udf("string")
         def decrypt_batch(payloads: pd.Series) -> pd.Series:
-            return payloads.apply(_decrypt_one)
+            return payloads.apply(decrypt)
 
         self._decrypt_udf = decrypt_batch
 

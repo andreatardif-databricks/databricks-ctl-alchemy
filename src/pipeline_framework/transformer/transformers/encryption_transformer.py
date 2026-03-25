@@ -55,7 +55,7 @@ class EncryptionTransformer(BaseTransformer):
         alchemy_key = bytes.fromhex(key_hex)
         key_version = props.get("encryption_key_version", "v1")
 
-        def _encrypt_one(plaintext: str) -> str:
+        def encrypt(plaintext: str) -> str:
             if not plaintext:
                 return plaintext
             from Crypto.Cipher import AES
@@ -68,7 +68,7 @@ class EncryptionTransformer(BaseTransformer):
 
         @pandas_udf("string")
         def encrypt_batch(payloads: pd.Series) -> pd.Series:
-            return payloads.apply(_encrypt_one)
+            return payloads.apply(encrypt)
 
         self._encrypt_udf = encrypt_batch
 
