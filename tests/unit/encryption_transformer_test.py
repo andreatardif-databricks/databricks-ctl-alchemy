@@ -181,11 +181,14 @@ def mock_config():
     return config
 
 
-@patch("transformer.transformers.encryption_transformer.F")
+@patch(
+    "transformer.transformers.encryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: fn,
+)
 @patch(
     "transformer.transformers.encryption_transformer.get_secret_from_aws_secret_manager"
 )
-def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config):
+def test_transformer_fetches_secret_on_init(mock_get_secret, mock_config):
     """
     Transformer fetches encryption key from AWS Secrets Manager on init.
 
@@ -193,7 +196,6 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config
     Key is fetched once at init (not per-row) for performance.
     """
     mock_get_secret.return_value = TEST_KEY_HEX
-    mock_f.udf.return_value = Mock()
 
     transformer = EncryptionTransformer(config=mock_config)
 
@@ -206,6 +208,10 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config
 
 
 @patch(
+    "transformer.transformers.encryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: fn,
+)
+@patch(
     "transformer.transformers.encryption_transformer.get_secret_from_aws_secret_manager"
 )
 def test_transformer_secret_failure_raises(mock_get_secret, mock_config):
@@ -216,16 +222,16 @@ def test_transformer_secret_failure_raises(mock_get_secret, mock_config):
         EncryptionTransformer(config=mock_config)
 
 
-@patch("transformer.transformers.encryption_transformer.F")
+@patch(
+    "transformer.transformers.encryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: fn,
+)
 @patch(
     "transformer.transformers.encryption_transformer.get_secret_from_aws_secret_manager"
 )
-def test_transformer_no_columns_returns_df_unchanged(
-    mock_get_secret, mock_f, mock_config
-):
+def test_transformer_no_columns_returns_df_unchanged(mock_get_secret, mock_config):
     """When encrypt_columns is empty, _transform returns the DataFrame unchanged."""
     mock_get_secret.return_value = TEST_KEY_HEX
-    mock_f.udf.return_value = Mock()
 
     mock_config.otherproperties["encrypt_columns"] = []
     transformer = EncryptionTransformer(config=mock_config)

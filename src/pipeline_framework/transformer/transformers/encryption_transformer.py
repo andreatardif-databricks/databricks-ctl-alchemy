@@ -3,9 +3,11 @@ import logging
 import os
 import sys
 
+import pandas as pd
 import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
+from pyspark.sql.functions import pandas_udf
 from transformer.base_transformer import BaseTransformer
 
 sys.path.append(os.path.abspath(".."))
@@ -53,7 +55,7 @@ class EncryptionTransformer(BaseTransformer):
         alchemy_key = bytes.fromhex(key_hex)
         key_version = props.get("encryption_key_version", "v1")
 
-        def encrypt(plaintext: str) -> str:
+        def _encrypt_one(plaintext: str) -> str:
             if not plaintext:
                 return plaintext
             from Crypto.Cipher import AES
@@ -64,7 +66,11 @@ class EncryptionTransformer(BaseTransformer):
             payload = base64.b64encode(iv + ct + tag).decode("ascii")
             return f"{key_version}:{payload}"
 
-        self._encrypt_udf = F.udf(encrypt, "string")
+        @pandas_udf("string")
+        def encrypt_batch(payloads: pd.Series) -> pd.Series:
+            return payloads.apply(_encrypt_one)
+
+        self._encrypt_udf = encrypt_batch
 
     @staticmethod
     def _get_credential_provider(credential_name: str):

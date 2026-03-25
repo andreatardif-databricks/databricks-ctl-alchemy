@@ -2,9 +2,11 @@ import logging
 import os
 import sys
 
+import pandas as pd
 import pyspark.sql.functions as F
 from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
+from pyspark.sql.functions import pandas_udf
 from transformer.base_transformer import BaseTransformer
 
 sys.path.append(os.path.abspath(".."))
@@ -69,10 +71,14 @@ class DecryptionTransformer(BaseTransformer):
 
         dc = DecryptionContext(strategy=strategy)
 
-        def decrypt(payload: str) -> str:
+        def _decrypt_one(payload: str) -> str:
             return dc.decrypt_ctl_payload(encrypted_payload=payload)
 
-        self._decrypt_udf = F.udf(decrypt, "string")
+        @pandas_udf("string")
+        def decrypt_batch(payloads: pd.Series) -> pd.Series:
+            return payloads.apply(_decrypt_one)
+
+        self._decrypt_udf = decrypt_batch
 
     @staticmethod
     def _build_cbc_strategy(config: PipelineConfig) -> AES256CBCDecryptStrategy:
