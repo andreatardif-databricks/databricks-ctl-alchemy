@@ -262,3 +262,44 @@ def test_kms_failure_propagates():
     envelope_str, _ = _make_envelope("fail")
     with pytest.raises(RuntimeError, match="KMS unavailable"):
         strategy.decrypt_ctl_payload(encrypted_payload=envelope_str)
+
+
+# =============================================================================
+# PART 3: Lazy KMS Client Factory Tests
+# =============================================================================
+
+
+def test_factory_creates_client_lazily():
+    """KMS client factory is NOT called at init — only on first decrypt."""
+    kms = _mock_kms_client()
+    factory = MagicMock(return_value=kms)
+
+    strategy = ChimeraEnvelopeDecryptStrategy(kms_client_factory=factory)
+    factory.assert_not_called()
+
+    envelope_str, _ = _make_envelope("lazy")
+    strategy.decrypt_ctl_payload(encrypted_payload=envelope_str)
+    factory.assert_called_once()
+
+    # Second decrypt reuses the same client (factory not called again)
+    env2, _ = _make_envelope("lazy2")
+    strategy.decrypt_ctl_payload(encrypted_payload=env2)
+    factory.assert_called_once()
+
+
+def test_factory_passthrough_skips_client_creation():
+    """Passthrough values (plaintext, None) don't trigger factory call."""
+    factory = MagicMock()
+    strategy = ChimeraEnvelopeDecryptStrategy(kms_client_factory=factory)
+
+    strategy.decrypt_ctl_payload(encrypted_payload="plain text")
+    strategy.decrypt_ctl_payload(encrypted_payload="")
+    strategy.decrypt_ctl_payload(encrypted_payload=None)
+
+    factory.assert_not_called()
+
+
+def test_requires_client_or_factory():
+    """Must provide either kms_client or kms_client_factory."""
+    with pytest.raises(ValueError, match="Provide either"):
+        ChimeraEnvelopeDecryptStrategy()

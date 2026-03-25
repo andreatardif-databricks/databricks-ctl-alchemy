@@ -279,21 +279,33 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
     def __init__(
         self,
         *,
-        kms_client,
+        kms_client=None,
+        kms_client_factory=None,
         encryption_context: dict | None = None,
         cache_maxsize: int = 100,
         logger: Logger | None = logger,
     ):
-        """Initialize with a boto3 KMS client.
+        """Initialize with a KMS client or a factory that creates one lazily.
+
+        Use ``kms_client`` for testing (pass a mock directly).
+        Use ``kms_client_factory`` for production — the factory is called on
+        the Spark executor on first use, avoiding serialization of the boto3
+        client across the JVM boundary.
 
         Args:
-            kms_client: boto3 KMS client (from service credential session)
+            kms_client: boto3 KMS client (for testing / direct use)
+            kms_client_factory: Zero-arg callable that returns a boto3 KMS client.
+                Called lazily on first decrypt. Must capture only serializable
+                state (strings, not boto3 objects).
             encryption_context: KMS encryption context dict required for decrypt
                 (e.g. {"purpose": "form_submission", "affiliate_id": "ctl"})
             cache_maxsize: Max number of DEKs to cache (default 100)
             logger: Optional logger
         """
+        if kms_client is None and kms_client_factory is None:
+            raise ValueError("Provide either kms_client or kms_client_factory")
         self._kms = kms_client
+        self._kms_factory = kms_client_factory
         self._encryption_context = encryption_context or {}
         self._cache_maxsize = cache_maxsize
         self._dek_cache: dict[str, tuple[bytes, float]] = {}
@@ -347,6 +359,12 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
             "Chimera owns encryption; use Alchemy's encryption transformer."
         )
 
+    def _get_kms_client(self):
+        """Return the KMS client, creating it lazily from the factory if needed."""
+        if self._kms is None:
+            self._kms = self._kms_factory()
+        return self._kms
+
     def _get_dek(self, encrypted_dek: bytes) -> bytes:
         """Unwrap a DEK via KMS, with LRU cache and 5-minute TTL."""
         cache_key = hashlib.sha256(encrypted_dek).hexdigest()
@@ -362,7 +380,7 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
         if self._encryption_context:
             kwargs["EncryptionContext"] = self._encryption_context
 
-        response = self._kms.decrypt(**kwargs)
+        response = self._get_kms_client().decrypt(**kwargs)
         dek = response["Plaintext"]
 
         # Evict oldest entry if at capacity

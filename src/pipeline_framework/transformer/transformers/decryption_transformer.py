@@ -92,12 +92,17 @@ class DecryptionTransformer(BaseTransformer):
         config: PipelineConfig,
     ) -> ChimeraEnvelopeDecryptStrategy:
         props = config.otherproperties
-        kms_client = _create_kms_client(
-            service_credential=props["chimera_service_credential"],
-            region=props.get("chimera_kms_region", "us-east-1"),
-        )
+        # Capture only serializable values (strings) in the factory closure.
+        # The boto3 client is created lazily on the executor, avoiding
+        # serialization of non-picklable boto3 objects across the JVM boundary.
+        credential = props["chimera_service_credential"]
+        region = props.get("chimera_kms_region", "us-east-1")
+
+        def kms_factory():
+            return _create_kms_client(service_credential=credential, region=region)
+
         return ChimeraEnvelopeDecryptStrategy(
-            kms_client=kms_client,
+            kms_client_factory=kms_factory,
             encryption_context=props.get("chimera_encryption_context", {}),
         )
 
