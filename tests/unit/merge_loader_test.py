@@ -310,6 +310,41 @@ def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
+@patch("loader.loaders.merge_loader.DeltaTable.forName")
+def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
+    mock_for_name, mock_table_exists, mock_cdc, mock_view, mock_streaming
+):
+    """MergeLoader should resolve and read reprocessing table consistently."""
+    mock_spark = MagicMock()
+    mock_df = MagicMock()
+    filtered_df = MagicMock()
+    filtered_df.isEmpty.return_value = True
+    mock_df.filter.return_value = filtered_df
+    mock_for_name.return_value.toDF.return_value = mock_df
+
+    config = PipelineConfig(
+        table="simple_table",
+        primary_keys=["id"],
+        sequence_by=["timestamp"],
+        loader="merge",
+        metadata={"layer": "bronze"},
+        spark=mock_spark,
+    )
+
+    loader = MergeLoader(config)
+    loader.build_and_register(reader=Mock(), transformer=None)
+
+    mock_table_exists.assert_called_once_with(
+        spark=mock_spark, table_full_name="reprocessing_records"
+    )
+    mock_for_name.assert_called_once_with(mock_spark, "reprocessing_records")
+    assert not mock_spark.table.called
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 def test_merge_loader_passes_optional_cdc_parameters(
     mock_cdc, mock_view, mock_streaming
 ):

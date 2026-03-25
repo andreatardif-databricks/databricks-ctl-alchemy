@@ -44,6 +44,7 @@ env_files = [
 ]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "smoke: marks tests as post-deploy smoke tests run against a live environment (deselect with '-m \"not smoke\"')",
 ]
 
 [build-system]
