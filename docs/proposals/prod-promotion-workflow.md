@@ -57,6 +57,8 @@ all existing reusable workflows but changes the orchestration.
 4. **Post-deploy verification everywhere** — stage AND prod get smoke-tested
 5. **Pipeline health validation** — wait for streaming pipelines to stabilize before
    running smoke tests (ensures tests validate new code, not stale pre-deploy state)
+6. **Tag only what's validated** — git tags and GitHub Releases are created only after
+   stage passes all quality gates, so every tagged version is known-good in stage
 
 ### Target Flow
 
@@ -67,10 +69,7 @@ promote-release.yml (single workflow, workflow_dispatch)
 BUILD: unit tests + lint
     |
     v
-TAG: create git tag + GitHub Release
-    |
-    v
-STAGE DEPLOY: publish wheels --> deploy to ctl-stage
+STAGE DEPLOY: publish wheels (from commit SHA) --> deploy to ctl-stage
     |
     v
 STAGE BAKE: wait for pipelines to process ≥1 update post-deploy
@@ -79,12 +78,15 @@ STAGE BAKE: wait for pipelines to process ≥1 update post-deploy
 STAGE VALIDATE: smoke tests + post-deploy data quality (BLOCKING)
     |
     v
+TAG: create git tag + GitHub Release (only after stage is validated)
+    |
+    v
 PROD GATE: GitHub environment approval (ctl-databricks/ctl-prod)
            Approver follows documented checklist.
            Cannot approve until all stage jobs are green.
     |
     v
-PROD DEPLOY: publish wheels --> deploy to ctl-prod
+PROD DEPLOY: publish wheels (from tag) --> deploy to ctl-prod
     |
     v
 PROD BAKE: wait for pipelines to process ≥1 update post-deploy
@@ -105,12 +107,12 @@ DONE: summary posted to GitHub Release
 ```mermaid
 flowchart TD
     subgraph "BUILD"
-        A[unit-tests] --> B[create-version-tag-and-release]
+        A[unit-tests]
     end
 
     subgraph "STAGE"
-        B --> C1[publish-public-wheels-stage]
-        B --> C2[publish-private-wheel-stage]
+        A --> C1[publish-public-wheels-stage]
+        A --> C2[publish-private-wheel-stage]
         C1 --> D[deploy-stage]
         C2 --> D
     end
@@ -120,8 +122,12 @@ flowchart TD
         E --> F[smoke-test-stage]
     end
 
+    subgraph "TAG"
+        F --> B[create-version-tag-and-release]
+    end
+
     subgraph "PROD GATE"
-        F --> G["GitHub environment approval\n(ctl-databricks/ctl-prod)"]
+        B --> G["GitHub environment approval\n(ctl-databricks/ctl-prod)"]
     end
 
     subgraph "PROD"
@@ -139,6 +145,7 @@ flowchart TD
     K --> L[post-release-summary]
 
     style F fill:#ff6b6b,color:#fff
+    style B fill:#51cf66,color:#fff
     style G fill:#f9ca24,color:#333
     style K fill:#ff6b6b,color:#fff
 ```
@@ -153,26 +160,23 @@ Each job below reuses an existing reusable workflow or introduces a small new on
 - **Environment:** `ctl-databricks/ctl-stage`
 - **Change from current:** No `skip_tests` flag. Tests always run.
 
-#### 2. `create-version-tag-and-release`
+#### 2. `publish-public-wheels-stage` + `publish-private-wheel-stage`
 
-- **Reuses:** Existing version calculation + tag + release logic from `create-release-from-tag.yml`
+- **Reuses:** `.github/workflows/publish-public-wheels.yml`, `.github/workflows/publish-private-wheels.yml`
 - **Depends on:** `unit-tests`
-- **Outputs:** `new_version` (e.g., `v1.2.0`)
-
-#### 3. `publish-public-wheels-stage` + `publish-private-wheel-stage`
-
-- **Reuses:** `.github/workflows/publish-public-wheels.yml`, `.github/workflows/publish-private-wheels.yml` (unchanged)
-- **Depends on:** `create-version-tag-and-release`
 - **Parallel:** These two run in parallel with each other
-- **Git ref:** Tag from step 2
+- **Git ref:** Commit SHA from the workflow trigger (tag does not exist yet)
+- **Change needed:** Publish workflows must accept a commit SHA ref in addition to a tag.
+  The version string for the wheel can be derived from the calculated version output
+  (passed as an input) rather than from the git tag.
 
-#### 4. `deploy-stage`
+#### 3. `deploy-stage`
 
 - **Reuses:** `.github/workflows/deploy-databricks.yml` (unchanged)
-- **Depends on:** Both publish jobs
+- **Depends on:** Both stage publish jobs
 - **Target:** `dab_target: stage`, `environment: ctl-stage`
 
-#### 5. `wait-for-pipeline-health-stage` (NEW)
+#### 4. `wait-for-pipeline-health-stage` (NEW)
 
 - **Depends on:** `deploy-stage`
 - **Purpose:** Wait for streaming DLT pipelines to process at least one successful update
@@ -188,21 +192,31 @@ Each job below reuses an existing reusable workflow or introduces a small new on
 
 See [Pipeline Health Check — Implementation Detail](#pipeline-health-check) below.
 
-#### 6. `smoke-test-stage` (BLOCKING)
+#### 5. `smoke-test-stage` (BLOCKING)
 
 - **Reuses:** `.github/workflows/smoke-tests.yml` (unchanged)
 - **Depends on:** `wait-for-pipeline-health-stage`
 - **Critical change:** This job is in the `needs` chain for all prod jobs. If smoke tests
-  fail, prod never starts. This is the primary difference from current state.
+  fail, the workflow stops — no tag is created and prod never starts.
 - **Extended with:** Post-deploy data quality checks (see [Data Quality Checks](#post-deploy-data-quality-checks) below)
+
+#### 6. `create-version-tag-and-release`
+
+- **Reuses:** Existing version calculation + tag + release logic from `create-release-from-tag.yml`
+- **Depends on:** `smoke-test-stage`
+- **Outputs:** `new_version` (e.g., `v1.2.0`)
+- **Why it moved here:** The tag is created only after stage has been fully validated
+  (deploy + pipeline health + smoke tests). This guarantees every tagged version has
+  passed all automated quality gates in stage. Failed stage runs never produce a tag,
+  keeping the tag history clean.
 
 #### 7. `publish-public-wheels-prod` + `publish-private-wheel-prod`
 
 - **Reuses:** Same publish workflows
-- **Depends on:** `smoke-test-stage`
+- **Depends on:** `create-version-tag-and-release`
 - **Environment:** `ctl-databricks/ctl-prod` — this triggers the GitHub environment
   protection rule. The approval prompt appears here, naturally, after all stage jobs are green.
-- **Git ref:** Same tag (identical artifact promoted from stage)
+- **Git ref:** Tag from step 6 (the newly created, stage-validated tag)
 
 #### 8. `deploy-ctl-prod`
 
@@ -697,6 +711,7 @@ and notifies the required reviewers. The approver must verify:
 - [ ] Stage deployment succeeded
 - [ ] Pipeline health check passed (all pipelines have post-deploy successful updates)
 - [ ] Stage smoke tests passed (including post-deploy data quality)
+- [ ] Git tag and GitHub Release created (confirms stage validation passed)
 
 ### Manual Verification
 
@@ -772,6 +787,8 @@ recoverable by reprocessing from source. Document the reprocessing procedure sep
 | `.github/workflows/ctl-stage-deploy.yml` | Remove `release: types: [published]` trigger |
 | `.github/workflows/ctl-prod-deploy.yml` | Remove `release: types: [published]` trigger; remove `skip_tests` input |
 | `.github/workflows/smoke-tests.yml` | Add `ctl-prod` to environment options; add `deploy_timestamp` input |
+| `.github/workflows/publish-public-wheels.yml` | Accept commit SHA ref (not just tags) for stage deploys; accept version string as input |
+| `.github/workflows/publish-private-wheels.yml` | Accept commit SHA ref (not just tags) for stage deploys; accept version string as input |
 | `.github/workflows/tai-prod-deploy.yml` | Remove `release` trigger (deferred to Q3+) |
 
 ### Unchanged Files
@@ -779,8 +796,6 @@ recoverable by reprocessing from source. Document the reprocessing procedure sep
 | File | Why |
 |------|-----|
 | `.github/workflows/deploy-databricks.yml` | Reusable core — no changes needed |
-| `.github/workflows/publish-public-wheels.yml` | Unchanged |
-| `.github/workflows/publish-private-wheels.yml` | Unchanged |
 | `.github/workflows/unit-tests.yml` | Unchanged |
 | `.github/workflows/ctl-dev-deploy.yml` | Dev auto-deploy stays as-is |
 | `tests/smoke/test_deployment_health.py` | Existing tests unchanged |
@@ -822,6 +837,7 @@ Steps 1, 2, 7, and 8 can be parallelized across team members.
 | Stale data validation | Smoke tests may validate pre-deploy data | `wait-for-pipeline-health` ensures new code has processed before testing |
 | No error rate monitoring | Silent data corruption possible | `test_post_deploy_error_rate_stable` catches transformation regressions |
 | `__DeleteVersion` class failures | Would reach prod undetected | Pipeline health check + smoke tests catch runtime failures in stage |
+| Tags for broken code | Tag created before any validation | Tag created only after stage passes all quality gates — every tag is known-good |
 
 ---
 
