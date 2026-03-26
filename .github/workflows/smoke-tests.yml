@@ -18,6 +18,10 @@ on:
         description: 'Git ref (tag or branch) to checkout for the test run'
         required: true
         type: string
+      deploy_timestamp:
+        description: 'ISO8601 timestamp of deploy completion (for post-deploy quality checks)'
+        required: false
+        type: string
 
   # Triggered manually for isolated re-runs or ad-hoc validation
   workflow_dispatch:
@@ -29,6 +33,7 @@ on:
         default: ctl-stage
         options:
           - ctl-stage
+          - ctl-prod
           - ctl-dev
       github_environment:
         description: 'GitHub environment name'
@@ -100,6 +105,7 @@ jobs:
         env:
           DATABRICKS_SERVERLESS_COMPUTE_ID: auto
           DATABRICKS_WORKSPACE: ${{ inputs.environment }}
+          DEPLOY_TIMESTAMP: ${{ inputs.deploy_timestamp }}
         run: |
           echo "DATABRICKS_WORKSPACE=$DATABRICKS_WORKSPACE"
           uv run pytest tests/smoke \
