@@ -162,12 +162,14 @@ def test_merge_loader_registers_cdc_flow_correctly(
     config = PipelineConfig(
         table="test_table",
         spark=mock_spark,
-        catalog="test_catalog",
-        schema="test_schema",
         primary_keys=["id"],
         sequence_by=["enqueue_time"],
         loader="merge",
         metadata={"layer": "silver"},
+        source_catalog="silver_catalog",
+        source_schema="silver_schema",
+        target_catalog="silver_catalog",
+        target_schema="silver_schema",
     )
 
     loader = MergeLoader(config)
@@ -185,15 +187,15 @@ def test_merge_loader_registers_cdc_flow_correctly(
     call_kwargs = mock_cdc.call_args.kwargs
 
     # CRITICAL ASSERTIONS:
-    assert call_kwargs["target"] == "test_catalog.test_schema.test_table", (
-        "Target must be fully qualified table name"
+    assert call_kwargs["target"] == "silver_catalog.silver_schema.test_table", (
+        "Target must be fully qualified table name from layer defaults"
     )
     assert call_kwargs["primary_keys"] == ["id"], "Primary keys must match config"
     assert call_kwargs["sequence_by"] == ["last_modified_time", "enqueue_time"], (
         "Sequence column must match config"
     )
-    assert call_kwargs["source"] == "test_catalog_test_schema_test_table_view", (
-        "Source must be the view name with dots replaced"
+    assert call_kwargs["source"] == "silver_catalog_silver_schema_test_table_view", (
+        f"Source must be the view name with dots replaced {call_kwargs['source']}"
     )
     assert call_kwargs["stored_as_scd_type"] == 1, "Default SCD type should be 1"
 
@@ -213,12 +215,12 @@ def test_merge_loader_creates_quarantine_table_for_silver(
     """
     config = PipelineConfig(
         table="test_table",
-        catalog="test_catalog",
-        schema="test_schema",
         primary_keys=["id"],
         sequence_by=["updated_at"],
         loader="merge",
         metadata={"layer": "silver"},
+        target_catalog="test_catalog",
+        target_schema="test_schema",
     )
 
     loader = MergeLoader(config)
@@ -257,8 +259,6 @@ def test_merge_loader_bronze_no_quarantine(
     mock_spark = MagicMock()
     config = PipelineConfig(
         table="test_table",
-        catalog="test_catalog",
-        schema="test_schema",
         primary_keys=["id"],
         loader="merge",
         metadata={"layer": "bronze"},
@@ -311,9 +311,8 @@ def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
-@patch("loader.loaders.merge_loader.DeltaTable.forName")
 def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
-    mock_for_name, mock_table_exists, mock_cdc, mock_view, mock_streaming
+    mock_table_exists, mock_cdc, mock_view, mock_streaming
 ):
     """MergeLoader should resolve and read reprocessing table consistently."""
     mock_spark = MagicMock()
@@ -321,7 +320,7 @@ def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     filtered_df = MagicMock()
     filtered_df.isEmpty.return_value = True
     mock_df.filter.return_value = filtered_df
-    mock_for_name.return_value.toDF.return_value = mock_df
+    mock_spark.table.return_value = mock_df
 
     config = PipelineConfig(
         table="simple_table",
@@ -338,8 +337,7 @@ def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     mock_table_exists.assert_called_once_with(
         spark=mock_spark, table_full_name="reprocessing_records"
     )
-    mock_for_name.assert_called_once_with(mock_spark, "reprocessing_records")
-    assert not mock_spark.table.called
+    mock_spark.table.assert_called_once_with("reprocessing_records")
 
 
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
@@ -355,8 +353,6 @@ def test_merge_loader_passes_optional_cdc_parameters(
     mock_spark = MagicMock()
     config = PipelineConfig(
         table="test_table",
-        catalog="catalog",
-        schema="schema",
         spark=mock_spark,
         primary_keys=["id"],
         sequence_by=["ts"],

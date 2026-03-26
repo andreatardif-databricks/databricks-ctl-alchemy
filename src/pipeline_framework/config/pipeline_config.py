@@ -6,6 +6,8 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any
 
+from databricks.sdk.runtime import dbutils
+
 try:
     # When imported from within pipeline_framework
     from config.config_loader import ConfigLoader
@@ -43,8 +45,10 @@ class PipelineConfig:
     default_redaction_value: str = ""
 
     # Pipeline-level configuration
-    catalog: str | None = ""
-    schema: str | None = ""
+    source_catalog: str | None = ""
+    source_schema: str | None = ""
+    target_catalog: str | None = ""
+    target_schema: str | None = ""
     table_properties: dict[str, Any] = field(default_factory=dict)
     table_schema: str | None = None
 
@@ -95,6 +99,12 @@ class PipelineConfig:
     spark: Any | None = None  # SparkSession
     strict_validation: bool = False
 
+    # ------------------------------------------------------------------
+    # Monitoring configuration (optional)
+    monitoring_enabled: bool = False
+    monitoring_labels: dict[str, str] = field(default_factory=dict)
+    monitoring_client: Any | None = None  # instantiated client or None
+
     def __post_init__(self) -> None:
         if not self.reader and self.reader_type:
             self.reader = self.reader_type
@@ -118,10 +128,12 @@ class PipelineConfig:
         env: str = "dev",
         bundle_env: str = "dev",
         affiliate_suffix: str | None = None,
-        catalog: str = "",
-        schema: str = "",
+        workspace: str | None = None,
         user_prefix: str | None = None,
         spark: Any = None,
+        service_credential_name: str | None = None,
+        datadog_secret_arn: str | None = None,
+        aws_region: str | None = None,
     ) -> "PipelineConfig":
         """
         Create PipelineConfig from unified multi-table YAML configuration.
@@ -152,14 +164,21 @@ class PipelineConfig:
         """
         # Load YAML with environment variable substitution
         loader = ConfigLoader()
-        config = loader.load_and_substitute(
-            yaml_path,
-            {
-                "env": env,
-                "bundle_env": bundle_env,
-                "affiliate_suffix": affiliate_suffix,
-            },
-        )
+        substitutions: dict[str, str] = {
+            "env": env,
+            "bundle_env": bundle_env,
+            "affiliate_suffix": affiliate_suffix,
+        }
+        if workspace is not None:
+            substitutions["workspace"] = workspace
+        if service_credential_name is not None:
+            substitutions["service_credential_name"] = service_credential_name
+        if datadog_secret_arn is not None:
+            substitutions["datadog_secret_arn"] = datadog_secret_arn
+        if aws_region is not None:
+            substitutions["aws_region"] = aws_region
+
+        config = loader.load_and_substitute(yaml_path, substitutions)
 
         # Find the table definition
         tables = config.get("tables", [])
@@ -274,19 +293,17 @@ class PipelineConfig:
         # Maintain backward compatibility with old json_spec field
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
 
-        final_catalog = catalog or merged_config.get("catalog", "")
-        final_schema = schema or merged_config.get("schema", "")
-
-        if layer == "bronze":
-            if not final_catalog:
-                final_catalog = merged_config.get("source_catalog", "")
-            if not final_schema:
-                final_schema = merged_config.get("source_schema", "")
+        source_catalog = merged_config.get("source_catalog", "")
+        source_schema = merged_config.get("source_schema", "")
+        target_catalog = merged_config.get("target_catalog", "")
+        target_schema = merged_config.get("target_schema", "")
 
         # Build and return PipelineConfig
-        return cls(
-            catalog=final_catalog,
-            schema=final_schema,
+        pc = cls(
+            source_catalog=source_catalog,
+            source_schema=source_schema,
+            target_catalog=target_catalog,
+            target_schema=target_schema,
             table=resolved_table_name,
             table_properties=merged_config.get("table_properties", {}),
             table_schema=merged_config.get("table_schema"),
@@ -313,3 +330,28 @@ class PipelineConfig:
             spark=spark,
             strict_validation=True,
         )
+
+        # configure monitoring fields after object creation
+        monitoring_cfg = config.get("monitoring", {}) or {}
+        if monitoring_cfg.get("enabled"):
+            pc.monitoring_enabled = True
+            pc.monitoring_labels = monitoring_cfg.get("labels", {})
+            # Ensure the pipeline layer is included in monitoring labels
+            pc.monitoring_labels.setdefault("layer", layer)
+            from utils.monitoring.monitoring_client import MonitoringClient
+
+            pc.monitoring_client = MonitoringClient.from_secret_scope(
+                secret_scope=monitoring_cfg.get("datadog_secret_scope"),
+                secret_key=monitoring_cfg.get("datadog_secret_key"),
+                datadog_secret_arn=monitoring_cfg.get("datadog_secret_arn"),
+                aws_region=monitoring_cfg.get("aws_region", "us-east-1"),
+                service_credential_name=monitoring_cfg.get(
+                    "datadog_service_credential_name"
+                ),
+                dbutils=dbutils,
+            )
+        else:
+            pc.monitoring_enabled = False
+            pc.monitoring_client = None
+
+        return pc
