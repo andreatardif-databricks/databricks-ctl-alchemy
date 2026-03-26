@@ -13,7 +13,7 @@ targets:
       user_prefix: "" # No table prefixing for production environment
       affiliate_suffix: "ctl" # Chimera production tables
       service_credential_name: "hermes-ctl-prod-aws-secrets-manager"
-      datadog_secret_arn: ""
+      datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/ctl-prod-us-east-1-datadog-api-key-RbW8NN"
       aws_region: "us-east-1"
 
       # =========================================================================
