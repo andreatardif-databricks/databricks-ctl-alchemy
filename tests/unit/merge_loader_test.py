@@ -311,9 +311,8 @@ def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
 @patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
 @patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
-@patch("loader.loaders.merge_loader.DeltaTable.forName")
 def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
-    mock_for_name, mock_table_exists, mock_cdc, mock_view, mock_streaming
+    mock_table_exists, mock_cdc, mock_view, mock_streaming
 ):
     """MergeLoader should resolve and read reprocessing table consistently."""
     mock_spark = MagicMock()
@@ -321,7 +320,7 @@ def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     filtered_df = MagicMock()
     filtered_df.isEmpty.return_value = True
     mock_df.filter.return_value = filtered_df
-    mock_for_name.return_value.toDF.return_value = mock_df
+    mock_spark.table.return_value = mock_df
 
     config = PipelineConfig(
         table="simple_table",
@@ -338,7 +337,6 @@ def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     mock_table_exists.assert_called_once_with(
         spark=mock_spark, table_full_name="reprocessing_records"
     )
-    mock_for_name.assert_called_once_with(mock_spark, "reprocessing_records")
     mock_spark.table.assert_called_once_with("reprocessing_records")
 
 

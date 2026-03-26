@@ -92,11 +92,10 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
 
 
 @patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
-@patch("loader.loaders.merge_loader.DeltaTable.forName")
 def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
-    mock_for_name, mock_table_exist, integration_config, mock_dlt
+    mock_table_exist, integration_config, mock_dlt
 ):
-    """When reprocessing table exists, MergeLoader reads it via DeltaTable API."""
+    """When reprocessing table exists, MergeLoader reads it via spark.table()."""
     integration_config.loader = "merge"
     integration_config.primary_keys = ["id"]
     integration_config.sequence_by = []
@@ -109,7 +108,7 @@ def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
     replay_filtered_df = MagicMock()
     replay_filtered_df.isEmpty.return_value = True
     replay_df.filter.return_value = replay_filtered_df
-    mock_for_name.return_value.toDF.return_value = replay_df
+    integration_config.spark.table.return_value = replay_df
 
     loader = create_pipeline_loader(integration_config)
     mock_dlt.reset_mock()
@@ -119,7 +118,4 @@ def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
     mock_table_exist.assert_called_once_with(
         spark=integration_config.spark, table_full_name="reprocessing_records"
     )
-    mock_for_name.assert_called_once_with(
-        integration_config.spark, "reprocessing_records"
-    )
-    assert not integration_config.spark.table.called
+    integration_config.spark.table.assert_called_once_with("reprocessing_records")

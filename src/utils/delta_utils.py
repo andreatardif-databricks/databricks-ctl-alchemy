@@ -25,4 +25,11 @@ def is_table_exist(spark: SparkSession, table_full_name: str) -> bool:
         result = True
     except AnalysisException:
         result = False
+    except Exception as exc:
+        # Spark Connect raises gRPC errors instead of AnalysisException
+        # for TABLE_OR_VIEW_NOT_FOUND — treat as table not existing
+        if "TABLE_OR_VIEW_NOT_FOUND" in str(exc):
+            result = False
+        else:
+            raise
     return result
