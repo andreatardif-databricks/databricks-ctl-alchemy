@@ -124,8 +124,8 @@ jobs:
                   if detail.latest_updates:
                       for update in detail.latest_updates:
                           if update.creation_time and update.state:
-                              update_time = datetime.fromtimestamp(
-                                  int(update.creation_time) / 1000, tz=timezone.utc
+                              update_time = datetime.fromisoformat(
+                                  update.creation_time.replace('Z', '+00:00')
                               )
                               if update_time > deploy_time and str(update.state) == 'COMPLETED':
                                   has_post_deploy_update = True
