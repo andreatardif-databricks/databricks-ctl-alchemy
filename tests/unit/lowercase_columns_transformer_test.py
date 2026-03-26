@@ -4,9 +4,9 @@ from pathlib import Path
 # Add src directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
-from loader.base_loader import PipelineConfig
+from pipeline_config import PipelineConfig
 from pyspark.sql import SparkSession
-from transformer.transformers.lowercase_columns_transformer import (
+from transformers.lowercase_columns_transformer import (
     LowercaseColumnsTransformer,
 )
 

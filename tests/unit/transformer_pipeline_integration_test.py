@@ -22,9 +22,9 @@ sys.path.insert(0, pipeline_framework_path)
 utils_path = os.path.join(os.path.dirname(__file__), "..", "..", "src")
 sys.path.insert(0, utils_path)
 
-from config.pipeline_config import PipelineConfig
-from transformer.transformers.load_timestamp_transformer import LoadTimestampTransformer
-from transformer.transformers.type_cast_transfromer import TypeCastTransformer
+from pipeline_config import PipelineConfig
+from transformers.load_timestamp_transformer import LoadTimestampTransformer
+from transformers.type_cast_transformer import TypeCastTransformer
 
 
 def test_transformer_pipeline_preserves_all_columns(spark: SparkSession):

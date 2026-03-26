@@ -16,15 +16,15 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 # Mock Databricks-specific imports before importing pipeline_framework
 sys.modules["pyspark.pipelines"] = Mock()
 
-from pipeline_framework.loader.streaming_table_builder import StreamingTableBuilder
+from pipeline_framework.loaders import register_cdc_flow
 
 
 class TestCDCDeleteSuppression:
     """Test that delete suppression is properly enforced for all layers"""
 
-    @patch("pipeline_framework.loader.streaming_table_builder.dp")
-    @patch("pipeline_framework.loader.streaming_table_builder.col")
-    @patch("pipeline_framework.loader.streaming_table_builder.expr")
+    @patch("pipeline_framework.loaders.dp")
+    @patch("pipeline_framework.loaders.col")
+    @patch("pipeline_framework.loaders.expr")
     def test_bronze_layer_suppresses_deletes(self, mock_expr, mock_col, mock_dp):
         """Verify Bronze layer passes expr('false') for apply_as_deletes"""
         # Arrange
@@ -33,7 +33,7 @@ class TestCDCDeleteSuppression:
         mock_expr.return_value = Mock(name="expr_false")
 
         # Act
-        StreamingTableBuilder.register_cdc_flow(
+        register_cdc_flow(
             target="bronze_table",
             source="bronze_view",
             primary_keys=["id"],
@@ -49,9 +49,9 @@ class TestCDCDeleteSuppression:
         # Verify expr was called with "false"
         mock_expr.assert_any_call("false")
 
-    @patch("pipeline_framework.loader.streaming_table_builder.dp")
-    @patch("pipeline_framework.loader.streaming_table_builder.col")
-    @patch("pipeline_framework.loader.streaming_table_builder.expr")
+    @patch("pipeline_framework.loaders.dp")
+    @patch("pipeline_framework.loaders.col")
+    @patch("pipeline_framework.loaders.expr")
     def test_silver_layer_suppresses_deletes(self, mock_expr, mock_col, mock_dp):
         """Verify Silver layer ALSO passes expr('false') for apply_as_deletes"""
         # Arrange
@@ -60,7 +60,7 @@ class TestCDCDeleteSuppression:
         mock_expr.return_value = Mock(name="expr_false")
 
         # Act
-        StreamingTableBuilder.register_cdc_flow(
+        register_cdc_flow(
             target="silver_table",
             source="silver_view",
             primary_keys=["id"],
@@ -76,9 +76,9 @@ class TestCDCDeleteSuppression:
         # Verify expr was called with "false"
         mock_expr.assert_any_call("false")
 
-    @patch("pipeline_framework.loader.streaming_table_builder.dp")
-    @patch("pipeline_framework.loader.streaming_table_builder.col")
-    @patch("pipeline_framework.loader.streaming_table_builder.expr")
+    @patch("pipeline_framework.loaders.dp")
+    @patch("pipeline_framework.loaders.col")
+    @patch("pipeline_framework.loaders.expr")
     def test_apply_as_deletes_parameter_accepts_any_value(
         self, mock_expr, mock_col, mock_dp
     ):
@@ -89,7 +89,7 @@ class TestCDCDeleteSuppression:
         mock_expr.return_value = Mock(name="expr_value")
 
         # Act - pass "true" to verify the parameter is flexible at this level
-        StreamingTableBuilder.register_cdc_flow(
+        register_cdc_flow(
             target="test_table",
             source="test_view",
             primary_keys=["id"],
@@ -104,9 +104,9 @@ class TestCDCDeleteSuppression:
         # Verify the parameter value is passed through
         mock_expr.assert_any_call("true")
 
-    @patch("pipeline_framework.loader.streaming_table_builder.dp")
-    @patch("pipeline_framework.loader.streaming_table_builder.col")
-    @patch("pipeline_framework.loader.streaming_table_builder.expr")
+    @patch("pipeline_framework.loaders.dp")
+    @patch("pipeline_framework.loaders.col")
+    @patch("pipeline_framework.loaders.expr")
     def test_register_cdc_flow_passes_expr(self, mock_expr, mock_col, mock_dp):
         """Verify param is passed as expr('false') (Column), not string"""
         # Arrange
@@ -116,7 +116,7 @@ class TestCDCDeleteSuppression:
         mock_expr.return_value = mock_expr_result
 
         # Act
-        StreamingTableBuilder.register_cdc_flow(
+        register_cdc_flow(
             target="test_table",
             source="test_view",
             primary_keys=["id"],
@@ -132,9 +132,9 @@ class TestCDCDeleteSuppression:
         # Verify the result of expr() is what's passed to create_auto_cdc_flow
         assert call_kwargs["apply_as_deletes"] == mock_expr_result
 
-    @patch("pipeline_framework.loader.streaming_table_builder.dp")
-    @patch("pipeline_framework.loader.streaming_table_builder.col")
-    @patch("pipeline_framework.loader.streaming_table_builder.expr")
+    @patch("pipeline_framework.loaders.dp")
+    @patch("pipeline_framework.loaders.col")
+    @patch("pipeline_framework.loaders.expr")
     def test_apply_as_deletes_not_set_when_none(self, mock_expr, mock_col, mock_dp):
         """Verify apply_as_deletes is not added to params when None"""
         # Arrange
@@ -142,7 +142,7 @@ class TestCDCDeleteSuppression:
         mock_col.return_value = Mock()
 
         # Act - don't pass apply_as_deletes parameter
-        StreamingTableBuilder.register_cdc_flow(
+        register_cdc_flow(
             target="test_table",
             source="test_view",
             primary_keys=["id"],
@@ -157,10 +157,10 @@ class TestCDCDeleteSuppression:
         # Verify expr was NOT called for apply_as_deletes (only for sequence_by default)
         # expr is not called at all if no apply_as_deletes or apply_as_truncates
 
-    @patch("pipeline_framework.loader.streaming_table_builder.dp")
-    @patch("pipeline_framework.loader.streaming_table_builder.col")
-    @patch("pipeline_framework.loader.streaming_table_builder.struct")
-    @patch("pipeline_framework.loader.streaming_table_builder.expr")
+    @patch("pipeline_framework.loaders.dp")
+    @patch("pipeline_framework.loaders.col")
+    @patch("pipeline_framework.loaders.struct")
+    @patch("pipeline_framework.loaders.expr")
     def test_all_cdc_parameters_work_together(
         self, mock_expr, mock_struct, mock_col, mock_dp
     ):
@@ -181,7 +181,7 @@ class TestCDCDeleteSuppression:
         # ]
 
         # Act
-        StreamingTableBuilder.register_cdc_flow(
+        register_cdc_flow(
             target="test_table",
             source="test_view",
             primary_keys=["id", "session_id"],

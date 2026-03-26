@@ -14,7 +14,7 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from transformer.transformers.type_cast_transfromer import TypeCastTransformer
+from transformers.type_cast_transformer import TypeCastTransformer
 
 
 def test_type_cast_casts_specified_columns(spark: SparkSession):

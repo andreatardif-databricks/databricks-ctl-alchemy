@@ -5,10 +5,10 @@ import sys
 
 import phonenumbers  # type: ignore
 import pyspark.sql.functions as F
-from config.pipeline_config import PipelineConfig
 from phonenumbers import geocoder  # type: ignore
 from pyspark.sql.types import StringType
-from transformer.base_transformer import BaseTransformer
+
+from transformers import BaseTransformer
 
 # Handle __file__ potentially not being defined in DLT/notebook context
 try:
@@ -16,7 +16,6 @@ try:
     if src_path not in sys.path:
         sys.path.insert(0, src_path)
 except NameError:
-    # __file__ not defined, imports will work via installed wheel package
     pass
 
 from utils.exception_handler import append_errors, ensure_error_column  # noqa: E402
@@ -42,16 +41,11 @@ class TrimPhoneTransformer(BaseTransformer):
           regex: "^(?![A-Za-z])\\+?\\d{7,12}$"  # optional
     """
 
-    def __init__(
-        self,
-        config: PipelineConfig,
-        enable_logging: bool = True,
-    ):
+    def __init__(self, config, enable_logging: bool = True):
         self.config = config
         self.phone_trim_config = getattr(config, "phone_trim_config", {}) or {}
         self.enable_logging = enable_logging
 
-        # Base mask phone function
         def mask_phone(value: str):
             if value is None:
                 return "NA"
@@ -64,16 +58,11 @@ class TrimPhoneTransformer(BaseTransformer):
                 return phone_str[-6:]
             return "NA"
 
-        # Bind as UDF
         self.mask_phone_udf = F.udf(mask_phone, StringType())
 
     def _create_geocode_udf(
         self, col_name: str, pattern: str, region: str, locale: str
     ):
-        """
-        per-column UDF for 'geocode' mode so it can close over
-        pattern/region/locale from configuration.
-        """
         try:
             worker_src_path = os.path.abspath(
                 os.path.join(os.path.dirname(__file__), "../../..")
@@ -81,11 +70,9 @@ class TrimPhoneTransformer(BaseTransformer):
             if worker_src_path not in sys.path:
                 sys.path.insert(0, worker_src_path)
         except NameError:
-            # __file__ not defined in DLT context, imports work via wheel
             pass
         from utils.exception_handler import result_struct
 
-        # geocode UDF
         def geocode_phone(value: str):
             try:
                 worker_src_path = os.path.abspath(
@@ -94,7 +81,6 @@ class TrimPhoneTransformer(BaseTransformer):
                 if worker_src_path not in sys.path:
                     sys.path.insert(0, worker_src_path)
             except NameError:
-                # __file__ not defined in DLT context, imports work via wheel
                 pass
 
             from utils.exception_handler import build_error_dict
@@ -114,10 +100,8 @@ class TrimPhoneTransformer(BaseTransformer):
                     )
                     return {"value": value, "errors": [err]}
 
-                # Keep digits, alphabets and '+' for international format; drop others
                 digits_only = re.sub(r"[^0-9\+]", "", phone_str)
 
-                # Validate against configured pattern
                 if not re.match(pattern, digits_only):
                     return {"value": None, "errors": []}
 
@@ -184,7 +168,6 @@ class TrimPhoneTransformer(BaseTransformer):
                 )
 
                 df = df.withColumn(col, F.col(f"{temp_col}.value"))
-
                 df = df.drop(temp_col)
 
             else:

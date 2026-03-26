@@ -1,7 +1,7 @@
 import os
 from unittest.mock import MagicMock, patch
 
-from loader.loader_factory import create_pipeline_loader
+from loaders import create_loader
 
 
 def test_append_loader_contract(spark, integration_config, mock_dlt):
@@ -14,7 +14,7 @@ def test_append_loader_contract(spark, integration_config, mock_dlt):
     # Append doesn't require primary keys - this is what the ticket means
     integration_config.primary_keys = []
 
-    loader = create_pipeline_loader(integration_config)
+    loader = create_loader(integration_config)
 
     # Reset mock to clear any calls from factory/init
     mock_dlt.reset_mock()
@@ -37,7 +37,7 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     Requirement: MergeLoader calls cdc_flow, streaming_table, and view.
     Requirement: Verify fallback to 'load_ts' when sequence_by is None/Empty.
     """
-    from loader.loader_factory import create_pipeline_loader
+    from loaders import create_loader
 
     ENV_MAPPINGS = {
         "external-contractors": "external_contractors_v4c",
@@ -66,7 +66,7 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     integration_config.source_catalog = f"{catalog_prefix}_{bundle_env}_bronze"
     integration_config.source_schema = "commons"
 
-    loader = create_pipeline_loader(integration_config)
+    loader = create_loader(integration_config)
 
     mock_dlt.reset_mock()
 
@@ -91,7 +91,7 @@ def test_merge_loader_contract_and_fallback(spark, integration_config, mock_dlt)
     ), f"CDC Flow did not fallback to last_modified_time! Got: {actual_seq_col}"
 
 
-@patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
+@patch("loaders.is_table_exist", return_value=True)
 def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
     mock_table_exist, integration_config, mock_dlt
 ):
@@ -110,7 +110,7 @@ def test_merge_loader_reprocessing_table_exists_uses_delta_resolution(
     replay_df.filter.return_value = replay_filtered_df
     integration_config.spark.table.return_value = replay_df
 
-    loader = create_pipeline_loader(integration_config)
+    loader = create_loader(integration_config)
     mock_dlt.reset_mock()
 
     loader.build_and_register(reader=MagicMock(), transformer=None)

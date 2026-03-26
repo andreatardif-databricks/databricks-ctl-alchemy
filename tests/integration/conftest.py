@@ -43,7 +43,7 @@ def _mock_monitoring_client():
 @pytest.fixture
 def integration_config():
     """Provides a basic PipelineConfig object for integration tests."""
-    from pipeline_framework.config.pipeline_config import PipelineConfig
+    from pipeline_framework.pipeline_config import PipelineConfig
 
     return PipelineConfig(table="test_table", loader="merge")
 

@@ -16,7 +16,7 @@ sys.path.insert(0, pipeline_framework_path)
 utils_path = os.path.join(os.path.dirname(__file__), "..", "..", "src")
 sys.path.insert(0, utils_path)
 
-from transformer.transformers.batch_privateai_scrubber_transformer import (
+from transformers.batch_privateai_scrubber_transformer import (
     BatchPrivateAIScrubberTransformer,
 )
 

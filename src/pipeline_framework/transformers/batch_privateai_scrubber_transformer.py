@@ -1,22 +1,20 @@
 """
 Transformer for batch Private AI PII scrubbing using REST API.
 
-This transformer applies Private AI's batch processing endpoint to scrub PII
+Uses Private AI's batch processing endpoint to scrub PII
 from multiple columns in a DataFrame using pandas UDF for true batch processing.
 """
 
 import logging
 import os
-
-# Ensure src is in sys.path for UDF workers
 import sys
 
 import pandas as pd
 import pyspark.sql.functions as F
-from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import pandas_udf
-from transformer.base_transformer import BaseTransformer
+
+from transformers import BaseTransformer
 
 # Handle __file__ potentially not being defined in DLT/notebook context
 try:
@@ -24,7 +22,6 @@ try:
     if src_path not in sys.path:
         sys.path.insert(0, src_path)
 except NameError:
-    # __file__ not defined, imports will work via installed wheel package
     pass
 
 logger = logging.getLogger(__name__)
@@ -34,10 +31,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
     """
     Transformer that applies batch Private AI scrubbing to configured columns.
 
-    Uses BatchScrubberPrivateAIRESTAPI to process multiple text values
-    in a single API call for better performance.
-
-    Configuration (in otherproperties):
+    Configuration (in batch_privateai_scrubber):
         scrub_columns: List of column names to scrub
         privateai_url: Private AI REST API base URL
         privateai_config: Dict of Private AI configuration options
@@ -47,18 +41,9 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         privateai_backoff_factor: Backoff multiplier for retries (default: 2)
     """
 
-    def __init__(self, config: PipelineConfig, enable_logging: bool = True):
-        """
-        Initialize the batch Private AI scrubber transformer.
-
-        Args:
-            config: Pipeline configuration object
-            enable_logging: Whether to enable logging output
-        """
-        # Fetch the batch_privateai_scrubber section
+    def __init__(self, config, enable_logging: bool = True):
         transformer_config = config.batch_privateai_scrubber or {}
 
-        # Extract each setting with defaults
         self.scrub_columns = transformer_config.get("scrub_columns", [])
         self.url = transformer_config.get("privateai_url")
         self.privateai_config = transformer_config.get("privateai_config", {})
@@ -76,7 +61,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         if self._scrub_batch_udf is not None:
             return self._scrub_batch_udf
 
-        # Capture config for closure
         url = self.url
         privateai_config = self.privateai_config
         phone_region = self.phone_region
@@ -84,11 +68,9 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         backoff_factor = self.backoff_factor
         batch_size = self.batch_size
 
-        # Create pandas UDF
         @pandas_udf("string")
         def scrub_batch(texts: pd.Series) -> pd.Series:
             """Pandas UDF that processes a batch of texts."""
-
             import os
             import sys
 
@@ -99,14 +81,12 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 if src_path not in sys.path:
                     sys.path.insert(0, src_path)
             except NameError:
-                # __file__ not defined in DLT context, imports work via wheel
                 pass
 
             from utils.scrubber.privateai_rest_api_scrubber import (
                 BatchScrubberPrivateAIRESTAPI,
             )
 
-            # Create scrubber once per batch
             scrubber = BatchScrubberPrivateAIRESTAPI(
                 url=url,
                 config=privateai_config,
@@ -115,18 +95,14 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 max_retries=max_retries,
             )
 
-            # Convert series to list, handling nulls
             text_list = texts.fillna("").tolist()
 
             try:
-                # CHUNKED BATCH PROCESSING - split large batches
                 total_items = len(text_list)
 
-                # If batch is within limit, send all at once
                 if total_items <= batch_size:
                     scrubbed = scrubber.post(text=text_list)
                 else:
-                    # Split into chunks and process
                     scrubbed = []
                     for i in range(0, total_items, batch_size):
                         chunk = text_list[i : i + batch_size]
@@ -140,25 +116,14 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                         f"Batch scrubbing returned unexpected count: "
                         f"expected {len(text_list)}, got {len(scrubbed) if scrubbed else 0}"
                     )
-                    # Logging is not available in UDF, so just raise
                     raise RuntimeError(error_msg)
             except Exception:
-                # Logging is not available in UDF, so just raise
                 raise
 
         self._scrub_batch_udf = scrub_batch
         return self._scrub_batch_udf
 
     def _transform(self, df: DataFrame) -> DataFrame:
-        """
-        Apply Private AI batch scrubbing to configured columns using pandas UDF.
-
-        Args:
-            df: Input DataFrame
-
-        Returns:
-            DataFrame with scrubbed columns
-        """
         logger.warning(
             f"[DEBUG] _transform called with columns in dataframe: {df.columns}"
         )
@@ -176,7 +141,6 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         scrub_udf = self._get_scrub_udf()
 
-        # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:
                 logger.info(f"Scrubbing column (Private AI batch): {column}")

@@ -1,10 +1,9 @@
 import logging
 
 import pyspark.sql.functions as F
-from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
-from transformer.base_transformer import BaseTransformer
 
+from transformers import BaseTransformer
 from utils.exception_handler import append_errors, build_error_column
 
 logger = logging.getLogger(__name__)
@@ -42,12 +41,7 @@ class FieldRedactionTransformer(BaseTransformer):
       - Example condition_expr: "F.col('country') == 'US'"
     """
 
-    def __init__(self, config: PipelineConfig, enable_logging: bool = True):
-        """
-        Args:
-            config: PipelineConfig containing redaction_config list
-            enable_logging: If False, reduces logging and avoids counts for performance
-        """
+    def __init__(self, config, enable_logging: bool = True):
         self.config = config
         self.table = config.table
         self.redaction_rules = config.redaction_config
@@ -55,15 +49,6 @@ class FieldRedactionTransformer(BaseTransformer):
         self.enable_logging = enable_logging
 
     def _transform(self, df: DataFrame) -> DataFrame:
-        """
-        Apply redaction rules to columns
-
-        Args:
-            df: Input DataFrame
-
-        Returns:
-            DataFrame with specified fields redacted (replaced with a constant)
-        """
         if not self.redaction_rules:
             logger.info("No redaction rules specified for table %s", self.table)
             return df
@@ -72,14 +57,12 @@ class FieldRedactionTransformer(BaseTransformer):
             logger.info("Applying redaction rules for table %s", self.table)
 
         for rule in self.redaction_rules:
-            # Each rule is a dict: {col_name: {"condition":condition_expr, "redaction_value":redaction_value}}
             for col_name, condition_expr in rule.items():
                 if "redaction_value" not in condition_expr:
                     redaction_value = self.default_redaction_value
                 else:
                     redaction_value = condition_expr["redaction_value"]
 
-                # throw error if columns doesn't exist
                 if col_name not in df.columns:
                     raise KeyError(
                         f"Redaction rule references missing column '{col_name}' "
@@ -92,14 +75,11 @@ class FieldRedactionTransformer(BaseTransformer):
                 )
                 if unconditional:
                     logger.info(f"Unconditional redaction of column {col_name}")
-
                     df = df.withColumn(col_name, F.lit(redaction_value))
-
                 else:
                     logger.info(
                         f"Conditional redaction of column {col_name} with condition: {condition_expr['condition']}"
                     )
-                    # Evaluate the condition expression in a restricted namespace
                     try:
                         condition = eval(  # noqa: S307
                             condition_expr["condition"],
@@ -115,8 +95,6 @@ class FieldRedactionTransformer(BaseTransformer):
                     except Exception as e:
                         logger.error(f"Config error for {col_name}: {e}")
 
-                        # Build the error dictionary using your helper
-
                         err_col = build_error_column(
                             error_code="REDACTION_CONFIG_ERROR",
                             transformer="FieldRedactionTransformer",
@@ -125,7 +103,6 @@ class FieldRedactionTransformer(BaseTransformer):
                             exception=e,
                         )
 
-                        # Append to error_details column
                         df = df.withColumn(
                             "error_details",
                             append_errors(F.col("error_details"), F.array(err_col)),

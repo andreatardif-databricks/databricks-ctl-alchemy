@@ -14,8 +14,8 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from config.pipeline_config import PipelineConfig
-from transformer.transformers.trim_phone_transformer import TrimPhoneTransformer
+from pipeline_config import PipelineConfig
+from transformers.trim_phone_transformer import TrimPhoneTransformer
 
 
 def _get_error_details_schema():

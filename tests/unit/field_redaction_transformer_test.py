@@ -15,8 +15,8 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from loader.base_loader import PipelineConfig
-from transformer.transformers.field_redaction_transformer import (
+from pipeline_config import PipelineConfig
+from transformers.field_redaction_transformer import (
     FieldRedactionTransformer,
 )
 

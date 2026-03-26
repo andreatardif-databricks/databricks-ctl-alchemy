@@ -1,5 +1,5 @@
 from pyspark.sql import Row
-from transformer.transformer_factory import create_transformer_pipeline
+from transformers import create_transformer_pipeline
 
 
 def test_int1_error_propagation_complete(spark, integration_config):

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 sys.modules["pyspark.pipelines"] = Mock()
 sys.modules["databricks.sdk.core"] = Mock()
 
-from pipeline_framework.config.pipeline_config import PipelineConfig
+from pipeline_framework.pipeline_config import PipelineConfig
 
 
 class TestPipelineConfigFromUnifiedYaml:

@@ -1,6 +1,6 @@
 import copy
 
-from loader.loader_factory import create_pipeline_loader
+from loaders import create_loader
 
 
 def test_int4_full_pipeline_object_construction(integration_config):
@@ -14,7 +14,7 @@ def test_int4_full_pipeline_object_construction(integration_config):
     integration_config.metadata = {"layer": "bronze"}
 
     # Create the loader using a COPY of the config
-    bronze_loader = create_pipeline_loader(copy.deepcopy(integration_config))
+    bronze_loader = create_loader(copy.deepcopy(integration_config))
 
     # --- CONSTRUCT SILVER LAYER ---
     # Now we change the original config for the next layer
@@ -23,7 +23,7 @@ def test_int4_full_pipeline_object_construction(integration_config):
     integration_config.primary_keys = ["id"]
 
     # Create the second loader using a COPY
-    silver_loader = create_pipeline_loader(copy.deepcopy(integration_config))
+    silver_loader = create_loader(copy.deepcopy(integration_config))
 
     # --- VERIFY INDEPENDENCE ---
     # Now this assertion will pass because bronze_loader has its own private copy!

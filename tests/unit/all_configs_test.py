@@ -11,7 +11,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
-from pipeline_framework.config.pipeline_config import PipelineConfig
+from pipeline_framework.pipeline_config import PipelineConfig
 
 
 def _config_cases() -> list[tuple[str, str, str]]:

@@ -14,7 +14,7 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from transformer.transformers.load_timestamp_transformer import (
+from transformers.load_timestamp_transformer import (
     LoadTimestampTransformer,
 )
 

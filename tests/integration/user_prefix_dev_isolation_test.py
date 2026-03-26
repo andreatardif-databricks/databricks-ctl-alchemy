@@ -1,4 +1,4 @@
-from config.pipeline_config import PipelineConfig
+from pipeline_config import PipelineConfig
 
 
 def test_int9_user_prefix_local_isolation():

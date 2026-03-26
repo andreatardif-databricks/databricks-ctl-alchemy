@@ -1,5 +1,5 @@
 import pytest
-from config.pipeline_config import PipelineConfig
+from pipeline_config import PipelineConfig
 
 # Define the "Isolation Test Matrix"
 # (YAML Path, Table Name, Expected Primary Keys, Expected Transformers)

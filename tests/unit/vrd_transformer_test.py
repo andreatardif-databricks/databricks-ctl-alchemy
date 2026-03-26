@@ -16,8 +16,8 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from config.pipeline_config import PipelineConfig
-from transformer.transformers.vrd_transformer import VRDTransformer
+from pipeline_config import PipelineConfig
+from transformers.vrd_transformer import VRDTransformer
 
 
 @pytest.fixture

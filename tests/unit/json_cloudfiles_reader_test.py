@@ -17,9 +17,8 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from config.pipeline_config import PipelineConfig
-from config.specs.json_spec import JSONSpec
-from reader.readers.json_cloudfiles_reader import JSONCloudFilesReader
+from pipeline_config import JSONSpec, PipelineConfig
+from readers import JSONCloudFilesReader
 
 
 def test_rescued_data_column_with_default_config():
@@ -42,7 +41,7 @@ def test_rescued_data_column_with_default_config():
     reader = JSONCloudFilesReader(config)
 
     # Mock Spark session and reader chain
-    with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
+    with mock.patch("readers.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
         # Create a mock that returns itself for chaining
@@ -102,7 +101,7 @@ def test_rescued_data_column_with_explicit_schema():
     reader = JSONCloudFilesReader(config)
 
     # Mock Spark session and reader chain
-    with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
+    with mock.patch("readers.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
         # Create a mock that returns itself for chaining
@@ -154,7 +153,7 @@ def test_rescued_data_column_with_custom_options():
     reader = JSONCloudFilesReader(config)
 
     # Mock Spark session
-    with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
+    with mock.patch("readers.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
         # Create a mock that returns itself for chaining
@@ -208,7 +207,7 @@ def test_schema_evolution_mode_compatibility():
     reader = JSONCloudFilesReader(config)
 
     # Mock Spark session
-    with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
+    with mock.patch("readers.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
         # Create a mock that returns itself for chaining
@@ -268,7 +267,7 @@ def test_rescued_data_column_cannot_be_overridden():
     reader = JSONCloudFilesReader(config)
 
     # Mock Spark session
-    with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
+    with mock.patch("readers.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
         # Create a mock that returns itself for chaining
@@ -322,7 +321,7 @@ def test_source_path_is_used():
     reader = JSONCloudFilesReader(config)
 
     # Mock Spark session
-    with mock.patch("reader.readers.json_cloudfiles_reader.SparkSession") as mock_spark:
+    with mock.patch("readers.SparkSession") as mock_spark:
         mock_read_stream = mock.Mock()
         mock_format = mock.Mock()
         # Create a mock that returns itself for chaining

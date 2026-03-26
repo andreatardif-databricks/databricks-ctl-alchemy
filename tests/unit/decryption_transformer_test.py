@@ -38,8 +38,8 @@ sys.path.insert(0, pipeline_framework_path)
 utils_path = os.path.join(os.path.dirname(__file__), "..", "..", "src")
 sys.path.insert(0, utils_path)
 
-from config.pipeline_config import PipelineConfig
-from transformer.transformers.decryption_transformer import DecryptionTransformer
+from pipeline_config import PipelineConfig
+from transformers.decryption_transformer import DecryptionTransformer
 
 from utils.decrypt_strategy import AES256CBCDecryptStrategy
 
@@ -192,10 +192,8 @@ def mock_config():
     return config
 
 
-@patch("transformer.transformers.decryption_transformer.F")
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
+@patch("transformers.decryption_transformer.F")
+@patch("transformers.decryption_transformer.get_secret_from_aws_secret_manager")
 def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config):
     """
     Test that transformer fetches encryption key from AWS Secrets Manager on init.
@@ -218,9 +216,7 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config
     assert transformer.config == mock_config
 
 
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
+@patch("transformers.decryption_transformer.get_secret_from_aws_secret_manager")
 def test_transformer_secret_failure_raises(mock_get_secret, mock_config):
     """
     Test that secret fetch failure propagates as an exception.

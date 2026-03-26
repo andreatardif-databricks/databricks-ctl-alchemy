@@ -3,9 +3,9 @@ import os
 import sys
 
 import pyspark.sql.functions as F
-from config.pipeline_config import PipelineConfig
 from pyspark.sql import DataFrame
-from transformer.base_transformer import BaseTransformer
+
+from transformers import BaseTransformer
 
 sys.path.append(os.path.abspath(".."))
 from utils.decrypt_strategy import AES256CBCDecryptStrategy, DecryptionContext
@@ -15,11 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class DecryptionTransformer(BaseTransformer):
-    def __init__(
-        self,
-        config: PipelineConfig,
-        enable_logging: bool = True,
-    ):
+    def __init__(self, config, enable_logging: bool = True):
         self.config = config
         self.encryption_key_secret_arn = config.otherproperties.get(
             "encryption_key_secret_arn", ""

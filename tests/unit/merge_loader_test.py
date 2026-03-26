@@ -23,8 +23,8 @@ pipeline_framework_path = os.path.join(
 )
 sys.path.insert(0, pipeline_framework_path)
 
-from config.pipeline_config import PipelineConfig
-from loader.loaders.merge_loader import MergeLoader
+from loaders import MergeLoader
+from pipeline_config import PipelineConfig
 
 
 @pytest.fixture
@@ -140,10 +140,10 @@ def test_deduplication_logic_with_1000_records(
 # =============================================================================
 
 
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
+@patch("loaders.register_streaming_table")
+@patch("loaders.register_view")
+@patch("loaders.register_cdc_flow")
+@patch("loaders.quarantine_merge_flow")
 def test_merge_loader_registers_cdc_flow_correctly(
     mock_quarantine, mock_cdc, mock_view, mock_streaming, spark: SparkSession
 ):
@@ -200,10 +200,10 @@ def test_merge_loader_registers_cdc_flow_correctly(
     assert call_kwargs["stored_as_scd_type"] == 1, "Default SCD type should be 1"
 
 
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
+@patch("loaders.register_streaming_table")
+@patch("loaders.register_view")
+@patch("loaders.register_cdc_flow")
+@patch("loaders.quarantine_merge_flow")
 def test_merge_loader_creates_quarantine_table_for_silver(
     mock_quarantine, mock_cdc, mock_view, mock_streaming, spark: SparkSession
 ):
@@ -243,10 +243,10 @@ def test_merge_loader_creates_quarantine_table_for_silver(
     ), "Flow name must be unique"
 
 
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
+@patch("loaders.register_streaming_table")
+@patch("loaders.register_view")
+@patch("loaders.register_cdc_flow")
+@patch("loaders.quarantine_merge_flow")
 def test_merge_loader_bronze_no_quarantine(
     mock_quarantine, mock_cdc, mock_view, mock_streaming, spark: SparkSession
 ):
@@ -276,9 +276,9 @@ def test_merge_loader_bronze_no_quarantine(
     assert mock_cdc.called, "CDC flow should still be registered for Bronze"
 
 
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch("loaders.register_streaming_table")
+@patch("loaders.register_view")
+@patch("loaders.register_cdc_flow")
 def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming):
     """
     Verify MergeLoader works without catalog/schema (simple table names).
@@ -307,10 +307,10 @@ def test_merge_loader_without_catalog_schema(mock_cdc, mock_view, mock_streaming
     )
 
 
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
-@patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
+@patch("loaders.register_streaming_table")
+@patch("loaders.register_view")
+@patch("loaders.register_cdc_flow")
+@patch("loaders.is_table_exist", return_value=True)
 def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     mock_table_exists, mock_cdc, mock_view, mock_streaming
 ):
@@ -340,9 +340,9 @@ def test_merge_loader_uses_unqualified_reprocessing_table_without_catalog(
     mock_spark.table.assert_called_once_with("reprocessing_records")
 
 
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
-@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch("loaders.register_streaming_table")
+@patch("loaders.register_view")
+@patch("loaders.register_cdc_flow")
 def test_merge_loader_passes_optional_cdc_parameters(
     mock_cdc, mock_view, mock_streaming
 ):

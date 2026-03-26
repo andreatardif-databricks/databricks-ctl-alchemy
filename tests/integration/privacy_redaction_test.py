@@ -1,5 +1,5 @@
 from pyspark.sql import Row
-from transformer.transformer_factory import create_transformer_pipeline
+from transformers import create_transformer_pipeline
 
 
 def test_int2_privacy_pipeline_complete(spark, integration_config):
