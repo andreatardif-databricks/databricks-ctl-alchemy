@@ -64,10 +64,23 @@ def main(
     logger.info("User prefix: %s", user_prefix)
 
     # Load YAML to get table list
+    workspace = spark.conf.get("workspace") if spark is not None else None
+    service_credential_name = spark.conf.get("service_credential_name")
+    datadog_secret_arn = spark.conf.get("datadog_secret_arn")
+    aws_region = spark.conf.get("aws_region")
+
     loader = ConfigLoader()
     config = loader.load_and_substitute(
         config_path,
-        {"env": env, "bundle_env": bundle_env, "affiliate_suffix": affiliate_suffix},
+        {
+            "env": env,
+            "bundle_env": bundle_env,
+            "affiliate_suffix": affiliate_suffix,
+            "workspace": workspace,
+            "service_credential_name": service_credential_name,
+            "datadog_secret_arn": datadog_secret_arn,
+            "aws_region": aws_region,
+        },
     )
     tables = config.get("tables", [])
 
@@ -92,8 +105,12 @@ def main(
             env=env,
             bundle_env=bundle_env,
             affiliate_suffix=affiliate_suffix,
+            workspace=workspace,
             user_prefix=user_prefix,
             spark=spark,
+            service_credential_name=service_credential_name,
+            datadog_secret_arn=datadog_secret_arn,
+            aws_region=aws_region,
         )
 
         logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)

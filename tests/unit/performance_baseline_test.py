@@ -134,8 +134,6 @@ def test_type_cast_transformer_performance_baseline(spark: SparkSession):
     # Configure transformer
     config = PipelineConfig(
         table="test",
-        catalog="cat",
-        schema="sch",
         type_cast={"id": "long", "value": "int"},
     )
 
@@ -181,7 +179,8 @@ def test_transformer_pipeline_performance_baseline(spark: SparkSession):
     df = spark.createDataFrame(data, schema)
 
     config = PipelineConfig(
-        table="test", catalog="cat", schema="sch", type_cast={"id": "long"}
+        table="test",
+        type_cast={"id": "long"},
     )
 
     type_cast = TypeCastTransformer(config)
@@ -234,7 +233,8 @@ def test_large_dataframe_memory_efficiency(spark: SparkSession):
     df = spark.createDataFrame(data, schema)
 
     config = PipelineConfig(
-        table="test", catalog="cat", schema="sch", type_cast={"id": "long"}
+        table="test",
+        type_cast={"id": "long"},
     )
 
     transformer = TypeCastTransformer(config)

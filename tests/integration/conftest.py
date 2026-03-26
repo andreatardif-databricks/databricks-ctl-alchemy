@@ -1,6 +1,6 @@
 import os
 import sys
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # --- MOCKING ---
 mock_dp = MagicMock()
@@ -28,6 +28,16 @@ def mock_dlt():
     The mock is already applied at the top of this file.
     """
     return mock_dp
+
+
+@pytest.fixture(autouse=True)
+def _mock_monitoring_client():
+    """Prevent MonitoringClient from connecting to real secret stores during tests."""
+    with patch(
+        "utils.monitoring.monitoring_client.MonitoringClient.from_secret_scope",
+        return_value=MagicMock(),
+    ):
+        yield
 
 
 @pytest.fixture
