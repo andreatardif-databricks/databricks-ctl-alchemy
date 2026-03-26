@@ -1,9 +1,7 @@
 name: Deploy Databricks Bundle to tai-prod (Ireland)
 
 on:
-  release:
-    types: [published]          # Auto-trigger when release is published
-  workflow_dispatch:             # Allow manual deployment
+  workflow_dispatch:             # Manual deployment only (sequential promotion deferred to Q3+)
     inputs:
       version:
         description: 'Version tag to deploy (e.g., v1.0.0)'
@@ -29,7 +27,7 @@ jobs:
       aws_region: eu-west-1
       github_environment: tai-databricks/tai-prod-tests
       project_packages_group: prod
-      git_ref: ${{ inputs.version || github.event.release.tag_name }}
+      git_ref: ${{ inputs.version || github.ref }}
     secrets: inherit
 
   test:
@@ -47,6 +45,6 @@ jobs:
       environment: tai-prod
       dab_target: prod
       aws_region: eu-west-1
-      git_ref: ${{ inputs.version || github.event.release.tag_name }}
+      git_ref: ${{ inputs.version || github.ref }}
       github_environment: tai-databricks/tai-prod
     secrets: inherit

@@ -1,9 +1,7 @@
 name: Deploy Databricks Bundle to ctl-prod (US)
 
 on:
-  release:
-    types: [published]          # Auto-trigger when release is published
-  workflow_dispatch:             # Allow manual deployment
+  workflow_dispatch:             # Manual deployment (break-glass for emergency rollback)
     inputs:
       version:
         description: 'Version tag to deploy (e.g., v1.0.0)'
@@ -46,6 +44,6 @@ jobs:
       environment: ctl-prod
       dab_target: prod
       aws_region: us-east-1
-      git_ref: ${{ inputs.version || github.event.release.tag_name }}
+      git_ref: ${{ inputs.version || github.ref }}
       github_environment: ctl-databricks/ctl-prod
     secrets: inherit
