@@ -26,8 +26,6 @@ def sample_config():
     """Create a sample PipelineConfig for testing"""
     return PipelineConfig(
         table="test_table",
-        catalog="test_catalog",
-        schema="test_schema",
         reader="json",
         loader="append",
     )

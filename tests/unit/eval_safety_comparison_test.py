@@ -63,7 +63,6 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
     filter_config = [{"user_id": "F.col('user_id') == F.lit('vrd_delete')"}]
     config = PipelineConfig(
         table="test_table",
-        schema="test_schema",
         primary_keys=["user_id"],
     )
     # Set vrd filters on the PipelineConfig directly
@@ -80,7 +79,6 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
     ]
     dangerous_config = PipelineConfig(
         table="test_table",
-        schema="test_schema",
         primary_keys=["user_id"],
     )
     dangerous_config.vrd_filter_config = dangerous_filter_config
