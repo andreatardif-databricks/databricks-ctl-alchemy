@@ -47,11 +47,13 @@ class MergeLoader(BaseLoader):
         layer = getattr(self.config, "metadata", {}).get("layer")
         # Construct clean view name once
         view_name = f"{self.config.table}_view"
-        if self.config.catalog and self.config.schema and layer == "silver":
-            full_view_name = (
-                f"{self.config.catalog}.{self.config.schema}.{view_name}".replace(
-                    ".", "_"
-                )
+        if (
+            self.config.target_catalog
+            and self.config.target_schema
+            and layer == "silver"
+        ):
+            full_view_name = f"{self.config.target_catalog}.{self.config.target_schema}.{view_name}".replace(
+                ".", "_"
             )
         else:
             full_view_name = view_name.replace(".", "_")
@@ -69,11 +71,13 @@ class MergeLoader(BaseLoader):
             StreamingTableBuilder.register_streaming_table(self.config)
 
             # Construct target table name and optional quarantine table for silver layer
-            if self.config.catalog and self.config.schema and layer == "silver":
-                target_table = (
-                    f"{self.config.catalog}.{self.config.schema}.{self.config.table}"
-                )
-                target_quarantine_table = f"{self.config.catalog}.{self.config.schema}.{self.config.table}_quarantine"
+            if (
+                self.config.target_catalog
+                and self.config.target_schema
+                and layer == "silver"
+            ):
+                target_table = f"{self.config.target_catalog}.{self.config.target_schema}.{self.config.table}"
+                target_quarantine_table = f"{self.config.target_catalog}.{self.config.target_schema}.{self.config.table}_quarantine"
             else:
                 target_table = self.config.table
                 target_quarantine_table = f"{self.config.table}_quarantine"

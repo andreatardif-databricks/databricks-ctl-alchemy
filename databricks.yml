@@ -109,6 +109,7 @@ artifacts:
 sync:
   paths:
     - src/pipeline_framework
+    - src/utils
 
 # =============================================================================
 # INCLUDES (resource definitions and environment configurations)
