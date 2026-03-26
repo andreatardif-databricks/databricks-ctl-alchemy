@@ -38,8 +38,6 @@ def _get_error_details_schema():
 def sample_config():
     return PipelineConfig(
         table="test_table",
-        catalog="test_catalog",
-        schema="test_schema",
         reader="streaming_table",
         loader="merge",
     )

@@ -36,11 +36,11 @@ class StreamingTableBuilder:
         """
         layer = getattr(config, "metadata", {}).get("layer")
         # Construct full table name if catalog/schema are provided
-        if config.catalog and config.schema and layer == "silver":
-            table_name = f"{config.catalog}.{config.schema}.{config.table}"
-            quarantine_table_name = (
-                f"{config.catalog}.{config.schema}.{config.table}_quarantine"
+        if config.target_catalog and config.target_schema and layer == "silver":
+            table_name = (
+                f"{config.target_catalog}.{config.target_schema}.{config.table}"
             )
+            quarantine_table_name = f"{config.target_catalog}.{config.target_schema}.{config.table}_quarantine"
         else:
             table_name = config.table
             quarantine_table_name = f"{config.table}_quarantine"
@@ -89,8 +89,10 @@ class StreamingTableBuilder:
             transformer: Optional transformer to apply
         """
         # Construct full table name if catalog/schema are provided
-        if config.catalog and config.schema:
-            target_table = f"{config.catalog}.{config.schema}.{config.table}"
+        if config.target_catalog and config.target_schema:
+            target_table = (
+                f"{config.target_catalog}.{config.target_schema}.{config.table}"
+            )
         else:
             target_table = config.table
 
@@ -146,7 +148,7 @@ class StreamingTableBuilder:
         """
         table_name_only = target.split(".")[-1]
         # Create flow name from target table name
-        default_flow_name = f"{table_name_only}_{layer}_cdc_flow"
+        default_flow_name = f"{table_name_only}_cdc_flow"
         safe_flow_name = flow_name or default_flow_name
 
         # Prepare sequence_by column - required by CDC
@@ -321,8 +323,10 @@ class StreamingTableBuilder:
         if reprocessing_table_override:
             reprocessing_source = reprocessing_table_override
         else:
-            if config.catalog and config.schema:
-                reprocessing_source = f"{config.catalog}.commons.reprocessing_records"
+            if config.target_catalog and config.target_schema:
+                reprocessing_source = (
+                    f"{config.target_catalog}.commons.reprocessing_records"
+                )
             else:
                 reprocessing_source = "reprocessing_records"
         safe_view_name = re.sub(r"[^A-Za-z0-9_]", "_", view_name)
@@ -363,9 +367,7 @@ class StreamingTableBuilder:
                 else:
                     # Return empty dataframe with correct schema
                     spark = SparkSession.getActiveSession()
-                    target_table_fqn = (
-                        f"`{config.catalog}`.`{config.schema}`.`{config.table}`"
-                    )
+                    target_table_fqn = f"`{config.target_catalog}`.`{config.target_schema}`.`{config.table}`"
                     target_schema = spark.table(target_table_fqn).schema
                     return spark.createDataFrame([], schema=target_schema)
 
@@ -388,9 +390,7 @@ class StreamingTableBuilder:
             if df is None:
                 spark = SparkSession.getActiveSession()
                 # Use the schema of the table we are eventually merging into
-                target_table_fqn = (
-                    f"`{config.catalog}`.`{config.schema}`.`{config.table}`"
-                )
+                target_table_fqn = f"`{config.target_catalog}`.`{config.target_schema}`.`{config.table}`"
                 target_schema = spark.table(target_table_fqn).schema
                 return spark.createDataFrame([], schema=target_schema)
             ready_df = df.withColumn("recovery_status", lit("reprocessing")).withColumn(
