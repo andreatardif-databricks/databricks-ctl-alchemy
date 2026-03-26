@@ -14,8 +14,6 @@ from transformer.transformers.lowercase_columns_transformer import (
 def test_lowercase_columns_transformer_renames_columns(spark: SparkSession):
     cfg = PipelineConfig(
         table="test",
-        catalog="ctl_dev_bronze",
-        schema="salesforce",
         reader="json",
         loader="merge",
     )

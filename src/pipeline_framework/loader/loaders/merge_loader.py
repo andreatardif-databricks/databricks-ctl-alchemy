@@ -8,7 +8,6 @@ import sys
 import time
 
 from config.pipeline_config import PipelineConfig
-from delta.tables import DeltaTable
 from loader.base_loader import BaseLoader
 from loader.streaming_table_builder import StreamingTableBuilder
 
@@ -48,11 +47,11 @@ class MergeLoader(BaseLoader):
         # Construct clean view name once
         view_name = f"{self.config.table}_view"
         if (
-            self.config.target_catalog
-            and self.config.target_schema
+            self.config.source_catalog
+            and self.config.source_schema
             and layer == "silver"
         ):
-            full_view_name = f"{self.config.target_catalog}.{self.config.target_schema}.{view_name}".replace(
+            full_view_name = f"{self.config.source_catalog}.{self.config.source_schema}.{view_name}".replace(
                 ".", "_"
             )
         else:
@@ -66,6 +65,11 @@ class MergeLoader(BaseLoader):
             monitoring_client=getattr(self.config, "monitoring_client", None),
         )
         success = False
+
+        # Initialize reprocessing flag variables to avoid unbound local errors
+        reprocessing_staging_exists = False
+        reprocessing_staging_table = None
+
         try:
             # First register the streaming table
             StreamingTableBuilder.register_streaming_table(self.config)
@@ -86,9 +90,9 @@ class MergeLoader(BaseLoader):
                 # Check if reprocessing staging table exists (critical for replay flow setup)
                 reprocessing_staging_exists = False
 
-                if self.config.catalog and self.config.schema:
+                if self.config.target_catalog and self.config.target_schema:
                     reprocessing_staging_table = (
-                        f"{self.config.catalog}.commons.reprocessing_records"
+                        f"{self.config.target_catalog}.system.reprocessing_records"
                     )
                 else:
                     reprocessing_staging_table = "reprocessing_records"
@@ -107,9 +111,9 @@ class MergeLoader(BaseLoader):
 
                 # Register reprocessing replay flow only if table exists
                 if reprocessing_staging_exists:
-                    reprocessing_df = DeltaTable.forName(
-                        self.config.spark, reprocessing_staging_table
-                    ).toDF()
+                    reprocessing_df = self.config.spark.table(
+                        reprocessing_staging_table
+                    )
                     filtered_df = reprocessing_df.filter(
                         reprocessing_df["source_table"] == self.config.table
                     )

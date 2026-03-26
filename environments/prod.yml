@@ -2,30 +2,27 @@ targets:
   prod:
     mode: production
     workspace:
-      host: https://dbc-e9387fef-8cf9.cloud.databricks.com
-      # We explicitly deploy to /Workspace/Users/aschnorr@crisistextline.org to make sure we only have a single copy.
+      host: https://dbc-4c23fcf2-fac4.cloud.databricks.com/
       root_path: ${var.bundle_source_path}
     
     variables:
-      bundle_env: prod    # This is actually used as the target for deployment
+      bundle_env: prod    
       bundle_source_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}/files
       workspace: ${workspace.host}
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: "" # No table prefixing for production environment
       affiliate_suffix: "ctl" # Chimera production tables
       service_credential_name: "hermes-ctl-prod-aws-secrets-manager"
-      datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/databricks-integrations-api-key-ctl-dev-us-east-1-MPD41D"
+      datadog_secret_arn: ""
       aws_region: "us-east-1"
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
       # =========================================================================
-      admin_group: users  # TODO: set to the appropriate prod admin group
-
-      # service principals for pipeline execution — set real UUIDs before promoting to prod
-      run_as_chimera_sp: ""
-      run_as_salesforce_sp: ""
-      run_as_alchemer_sp: ""
+      admin_group: databricks-ctl-prod-us-east-1-data-eng
+      run_as_chimera_sp: "312a2052-31ee-4286-b499-b420c257f598"
+      run_as_salesforce_sp: "4f8b9aab-70d7-4f9c-b096-349fdcfb1cc5"
+      run_as_alchemer_sp: "30307b17-aa32-40df-b219-300c593fc6f5"
 
     git:
       branch: main

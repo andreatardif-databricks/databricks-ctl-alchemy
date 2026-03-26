@@ -159,5 +159,3 @@ resources:
       configuration:
         <<: *base_configuration
         layer: silver
-        catalog: ctl_${var.bundle_env}_silver
-        schema: salesforcedb

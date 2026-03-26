@@ -50,8 +50,6 @@ resources:
       configuration:
         <<: *base_configuration
         layer: bronze
-        catalog: ctl_${var.bundle_env}_bronze
-        schema: alchemerdb
 
     # =========================================================================
     # SILVER PIPELINE: Processes and transforms bronze data
@@ -76,5 +74,3 @@ resources:
       configuration:
         <<: *base_configuration
         layer: silver
-        catalog: ctl_${var.bundle_env}_silver
-        schema: alchemerdb

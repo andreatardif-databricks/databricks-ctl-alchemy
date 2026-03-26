@@ -33,8 +33,6 @@ def test_rescued_data_column_with_default_config():
     """
     # Create minimal config
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader="json",
@@ -95,8 +93,6 @@ def test_rescued_data_column_with_explicit_schema():
         [StructField("id", StringType()), StructField("name", StringType())]
     )
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader="json",
@@ -149,8 +145,6 @@ def test_rescued_data_column_with_custom_options():
     # Create config with custom options
     json_spec = JSONSpec(options={"multiLine": "true", "dateFormat": "yyyy-MM-dd"})
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader="json",
@@ -206,8 +200,6 @@ def test_schema_evolution_mode_compatibility():
     - Both safety features are enabled simultaneously
     """
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader="json",
@@ -267,8 +259,6 @@ def test_rescued_data_column_cannot_be_overridden():
     # Try to override with custom options (this should be filtered out)
     json_spec = JSONSpec(options={"cloudFiles.rescuedDataColumn": "wrong_column"})
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path="/path/to/source",
         reader="json",
@@ -324,8 +314,6 @@ def test_source_path_is_used():
     """
     source_path = "/mnt/bronze/test/data"
     config = PipelineConfig(
-        catalog="test_catalog",
-        schema="test_schema",
         table="test_table",
         source_path=source_path,
         reader="json",
