@@ -97,7 +97,7 @@ jobs:
 
   wait-for-pipeline-health-stage:
     name: Wait for Pipeline Health (Stage)
-    needs: restart-pipelines-stage
+    needs: [restart-pipelines-stage, deploy-stage]
     uses: ./.github/workflows/wait-for-pipeline-health.yml
     with:
       environment: ctl-stage
@@ -318,7 +318,7 @@ jobs:
 
   wait-for-pipeline-health-prod:
     name: Wait for Pipeline Health (Prod)
-    needs: restart-pipelines-prod
+    needs: [restart-pipelines-prod, deploy-ctl-prod]
     uses: ./.github/workflows/wait-for-pipeline-health.yml
     with:
       environment: ctl-prod
