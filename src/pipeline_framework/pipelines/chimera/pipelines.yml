@@ -29,6 +29,7 @@ _shared:
     # Empty for dev/v4c environments (uses Databricks secret scope instead).
     datadog_secret_arn: ${var.datadog_secret_arn}
     aws_region: ${var.aws_region}
+    redpanda_account_env: ${var.redpanda_account_env}
 
 resources:
   pipelines:

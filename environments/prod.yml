@@ -15,6 +15,7 @@ targets:
       service_credential_name: "hermes-ctl-prod-aws-secrets-manager"
       datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/ctl-prod-us-east-1-datadog-api-key-RbW8NN"
       aws_region: "us-east-1"
+      redpanda_account_env: prod  # prod bucket: hermes-prod-us-east-1-ctl-prod-redpanda-ingest-raw
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
