@@ -158,6 +158,7 @@ jobs:
         id: deploy-timestamp
         run: |
           echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV
+          echo "VERSION=${{ inputs.git_ref || github.ref_name }}" >> $GITHUB_ENV
           echo "deploy_timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
       
       - name: Notify Datadog deployment START
