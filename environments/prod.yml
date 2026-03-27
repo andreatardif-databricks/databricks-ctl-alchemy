@@ -24,5 +24,6 @@ targets:
       run_as_salesforce_sp: "4f8b9aab-70d7-4f9c-b096-349fdcfb1cc5"
       run_as_alchemer_sp: "30307b17-aa32-40df-b219-300c593fc6f5"
 
-    git:
-      branch: main
+    presets:
+      name_prefix: '[prod]'
+      artifacts_dynamic_version: true
