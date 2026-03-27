@@ -127,7 +127,7 @@ jobs:
                               update_time = datetime.fromisoformat(
                                   update.creation_time.replace('Z', '+00:00')
                               )
-                              if update_time > deploy_time and update.state == UpdateStateInfoState.COMPLETED:
+                              if update_time > deploy_time and update.state == UpdateStateInfoState.RUNNING:
                                   has_post_deploy_update = True
                                   break
 
