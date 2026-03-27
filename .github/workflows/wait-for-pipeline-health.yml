@@ -119,7 +119,8 @@ jobs:
                       print(f'FAILED: {p.name} is UNHEALTHY')
                       sys.exit(1)
 
-                  # Check for successful post-deploy update
+                  # Check for a post-deploy update OR a continuously-running pipeline
+                  # that survived the deploy in-place (creation_time predates deploy).
                   has_post_deploy_update = False
                   if detail.latest_updates:
                       for update in detail.latest_updates:
@@ -127,13 +128,18 @@ jobs:
                               update_time = datetime.fromisoformat(
                                   update.creation_time.replace('Z', '+00:00')
                               )
-                              if update_time > deploy_time and update.state == UpdateStateInfoState.RUNNING:
-                                  has_post_deploy_update = True
-                                  break
+                              if update.state == UpdateStateInfoState.RUNNING:
+                                  if update_time > deploy_time:
+                                      # Fresh post-deploy update is running
+                                      has_post_deploy_update = True
+                                  elif detail.health == GetPipelineResponseHealth.HEALTHY:
+                                      # Pipeline was already running through the deploy and is healthy
+                                      has_post_deploy_update = True
+                              break
 
                   if not has_post_deploy_update:
                       all_healthy = False
-                      print(f'WAITING: {p.name} — no successful post-deploy update yet')
+                      print(f'WAITING: {p.name} — no post-deploy update and not continuously healthy')
 
               if all_healthy:
                   print('All pipelines healthy with post-deploy updates.')
