@@ -17,6 +17,9 @@ variables:
   bundle_env:
     description: "The target environment for the bundle deployment."
     default: dev
+  warehouse_id:
+    description: "Default warehouse ID for dashboards and other resources. Can be overridden per environment."
+    default: ""
 
   bundle_source_path:
     description: "Workspace root path where bundle files are stored (overridden per environment)."
@@ -124,3 +127,4 @@ include:
 
   # Environment-specific configurations (dev, stage, prod, etc.)
   - environments/*.yml
+  - src/dashboard/dashboard.yml

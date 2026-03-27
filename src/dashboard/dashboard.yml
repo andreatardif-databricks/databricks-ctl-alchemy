@@ -1,0 +1,6 @@
+resources:
+  dashboards:
+    finops_dashboard:
+      display_name: "FinOps Dashboard with Alerting Automated"
+      file_path: FinOps Dashboard with Alerting Automated.lvdash.json
+      warehouse_id: ${var.warehouse_id}
