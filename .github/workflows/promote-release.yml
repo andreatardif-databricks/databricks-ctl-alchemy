@@ -77,12 +77,27 @@ jobs:
     secrets: inherit
 
   # =============================================================================
+  # STAGE RESTART: Stop running update, wait until idle, start new update
+  # =============================================================================
+
+  restart-pipelines-stage:
+    name: Restart DLT Pipelines (Stage)
+    needs: deploy-stage
+    uses: ./.github/workflows/restart-pipelines.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+      dab_target: stage
+      aws_region: us-east-1
+    secrets: inherit
+
+  # =============================================================================
   # STAGE BAKE: Wait for pipelines to process >= 1 update post-deploy
   # =============================================================================
 
   wait-for-pipeline-health-stage:
     name: Wait for Pipeline Health (Stage)
-    needs: deploy-stage
+    needs: restart-pipelines-stage
     uses: ./.github/workflows/wait-for-pipeline-health.yml
     with:
       environment: ctl-stage
@@ -283,12 +298,27 @@ jobs:
     secrets: inherit
 
   # =============================================================================
+  # PROD RESTART: Stop running update, wait until idle, start new update
+  # =============================================================================
+
+  restart-pipelines-prod:
+    name: Restart DLT Pipelines (Prod)
+    needs: deploy-ctl-prod
+    uses: ./.github/workflows/restart-pipelines.yml
+    with:
+      environment: ctl-prod
+      github_environment: ctl-databricks/ctl-prod
+      dab_target: prod
+      aws_region: us-east-1
+    secrets: inherit
+
+  # =============================================================================
   # PROD BAKE: Wait for pipelines to process >= 1 update post-deploy
   # =============================================================================
 
   wait-for-pipeline-health-prod:
     name: Wait for Pipeline Health (Prod)
-    needs: deploy-ctl-prod
+    needs: restart-pipelines-prod
     uses: ./.github/workflows/wait-for-pipeline-health.yml
     with:
       environment: ctl-prod
