@@ -74,7 +74,7 @@ jobs:
           import os, sys, time
           from datetime import datetime, timezone
           from databricks.sdk import WorkspaceClient
-          from databricks.sdk.service.pipelines import PipelineState, GetPipelineResponseHealth
+          from databricks.sdk.service.pipelines import PipelineState, GetPipelineResponseHealth, UpdateStateInfoState
 
           host = os.environ['DATABRICKS_HOST']
           token = os.environ['DATABRICKS_TOKEN']
@@ -124,10 +124,10 @@ jobs:
                   if detail.latest_updates:
                       for update in detail.latest_updates:
                           if update.creation_time and update.state:
-                              update_time = datetime.fromtimestamp(
-                                  int(update.creation_time) / 1000, tz=timezone.utc
+                              update_time = datetime.fromisoformat(
+                                  update.creation_time.replace('Z', '+00:00')
                               )
-                              if update_time > deploy_time and str(update.state) == 'COMPLETED':
+                              if update_time > deploy_time and update.state == UpdateStateInfoState.RUNNING:
                                   has_post_deploy_update = True
                                   break
 
