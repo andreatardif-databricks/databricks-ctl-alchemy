@@ -5,6 +5,18 @@ Factory for creating transformer instances
 from config.pipeline_config import PipelineConfig
 from transformer.base_transformer import BaseTransformer
 from transformer.transformer_pipeline import TransformerPipeline
+from transformer.transformers.alchemer.alchemer_question_transformer import (
+    AlchemerQuestionTransformer,
+)
+from transformer.transformers.alchemer.alchemer_response_detail_transformer import (
+    AlchemerResponseDetailTransformer,
+)
+from transformer.transformers.alchemer.alchemer_response_transformer import (
+    AlchemerResponseTransformer,
+)
+from transformer.transformers.alchemer.alchemer_survey_transformer import (
+    AlchemerSurveyTransformer,
+)
 from transformer.transformers.batch_privateai_scrubber_transformer import (
     BatchPrivateAIScrubberTransformer,
 )
@@ -51,6 +63,10 @@ def create_transformer_pipeline(
         "decryption": DecryptionTransformer,
         "encryption": EncryptionTransformer,
         "lowercase_columns": LowercaseColumnsTransformer,
+        "alchemer_survey": AlchemerSurveyTransformer,
+        "alchemer_question": AlchemerQuestionTransformer,
+        "alchemer_response": AlchemerResponseTransformer,
+        "alchemer_response_detail": AlchemerResponseDetailTransformer,
     }
 
     for transformer_name in transformer_list:

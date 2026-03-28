@@ -24,6 +24,7 @@ _shared:
     service_credential_name: ${var.service_credential_name}
     datadog_secret_arn: ${var.datadog_secret_arn}
     aws_region: ${var.aws_region}
+    redpanda_account_env: ${var.redpanda_account_env}
 
 resources:
   pipelines:
