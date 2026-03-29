@@ -70,7 +70,7 @@ class AlchemerResponseDetailTransformer(BaseTransformer):
 
         # Step 4: project to final schema
         return details.select(
-            F.monotonically_increasing_id().cast("int").alias("id"),
+            F.monotonically_increasing_id().alias("id"),
             F.col("survey_id"),
             F.col("response_id"),
             F.col("key").alias("question_id"),
