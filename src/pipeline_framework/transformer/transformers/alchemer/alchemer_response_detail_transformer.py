@@ -42,8 +42,10 @@ class AlchemerResponseDetailTransformer(BaseTransformer):
             F.explode(F.col("data")).alias("response"),
         )
 
-        # Step 2: convert survey_data STRUCT to MAP (Spark infers numeric-key JSON objects
-        # as STRUCT, not MAP; to_json + from_json forces the correct MapType)
+        # Step 2: convert survey_data to MAP.
+        # Spark may infer survey_data as STRUCT (numeric-key objects) or STRING (raw JSON),
+        # depending on which files are sampled during schema inference.
+        # Normalise to JSON string first, then parse as MapType.
         survey_data_map_schema = MapType(
             StringType(),
             StructType(
@@ -54,11 +56,19 @@ class AlchemerResponseDetailTransformer(BaseTransformer):
                 ]
             ),
         )
+        response_fields = {
+            f.name: f.dataType for f in responses.schema["response"].dataType.fields
+        }
+        survey_data_type = response_fields.get("survey_data")
+        if isinstance(survey_data_type, StringType):
+            # Already a JSON string — parse directly
+            json_col = F.col("response.survey_data")
+        else:
+            # STRUCT or MAP — serialise to JSON string first
+            json_col = F.to_json(F.col("response.survey_data"))
         responses = responses.withColumn(
             "survey_data_map",
-            F.from_json(
-                F.to_json(F.col("response.survey_data")), survey_data_map_schema
-            ),
+            F.from_json(json_col, survey_data_map_schema),
         )
 
         # Step 3: explode the survey_data map → key = question_id, value = answer struct
