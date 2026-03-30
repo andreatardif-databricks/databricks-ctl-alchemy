@@ -1,0 +1,48 @@
+# Databricks Job for independent DLT pipeline monitoring
+# 
+# This job runs on a schedule to:
+# 1. Discover all active DLT pipelines in the workspace
+# 2. Query execution logs from system.event_logs
+# 3. Push aggregated metrics to Datadog
+#
+# Key design: This job is completely independent. Pipeline failures do not impact
+# monitoring, and monitoring failures do not impact pipeline execution.
+#
+# For architectural details, see: docs/dlt-monitoring-to-datadog.md
+
+resources:
+  jobs:
+    monitoring_data_job:
+      name: "dlt_pipeline_monitoring_to_datadog"
+      description: "Scheduled job to monitor DLT pipelines and push metrics to Datadog"
+      
+      # Schedule configuration
+      schedule:
+        pause_status: "UNPAUSED"  # Set to "PAUSED" to disable temporarily
+        quartz_cron_expression: "0 0 */3 * * ?"  # Every 3 hours
+        timezone_id: "UTC"
+      
+      # Job timeout and error handling
+      timeout_seconds: 3600  # 1 hour timeout
+      
+      # Serverless compute environment configuration
+      # Required for serverless tasks - defines Python/dependency environment
+      environments:
+        - environment_key: monitoring_env
+          spec:
+            environment_version: "1"
+            dependencies:
+              - databricks-sdk
+              - pydantic
+      
+      # Tasks
+      tasks:
+        - task_key: monitor_dlt_pipelines
+          description: "Query DLT event logs and push metrics to Datadog"
+          environment_key: monitoring_env
+          python_wheel_task:
+            package_name: alchemy_dlt_monitoring
+            entry_point: ../monitoring_pipeline.py
+            parameters:
+              - --environment
+              - ${var.bundle_env}

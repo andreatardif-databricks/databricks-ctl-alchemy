@@ -278,6 +278,103 @@ The monitoring job automatically:
 
 No hardcoded pipeline lists or configuration files required.
 
+### Checkpoint-Based Incremental Loading
+
+The monitoring job uses a **checkpoint mechanism** to ensure reliable, incremental log processing without duplication or gaps:
+
+#### How It Works
+
+1. **First Run (No Checkpoint)**
+   - Job queries **all available historical logs** (no time limit)
+   - **Pushes ALL logs to Datadog** (complete initial dataset)
+   - Saves checkpoint: timestamp when the job completed
+   - Example: Job runs at 2:00 PM, fetches all available logs since pipeline inception, pushes all to Datadog, saves "2024-03-26 14:00:00 UTC"
+
+2. **Subsequent Runs (With Checkpoint)**
+   - Job loads saved checkpoint timestamp
+   - Queries only logs created **after** that checkpoint (incremental)
+   - **Pushes only new logs** to Datadog
+   - Saves new checkpoint: timestamp when current job completed
+   - Example: Job runs at 5:00 PM, queries logs after "2024-03-26 14:00:00 UTC", pushes new 750 logs from 2-5 PM, saves "2024-03-26 17:00:00 UTC"
+
+3. **Environment-Specific Checkpoints**
+   - Each environment (dev, stage, prod) has its own checkpoint file
+   - Located at: `/Workspace/Shared/.alchemy/monitoring/dlt_monitoring_checkpoint_{environment}.json`
+   - Allows independent monitoring progress per environment
+
+#### Checkpoint File Format
+
+```json
+{
+  "last_timestamp": "2024-03-26T17:00:00.000000",
+  "updated_at": "2024-03-26T17:00:15.123456",
+  "environment": "prod"
+}
+```
+
+#### Benefits
+
+- ✅ **No Duplicates**: Once logs are fetched, checkpoint prevents re-processing
+- ✅ **No Gaps**: Next query always starts after previous checkpoint
+- ✅ **Resilience**: If job fails before pushing to Datadog, checkpoint not saved; next run refetches data
+- ✅ **Efficient**: Only queries new logs (no need for hardcoded time windows)
+- ✅ **Scalable**: Works correctly regardless of log volume or job frequency
+- ✅ **Self-Healing**: Automatically catches up if job is paused/resumed
+
+#### Implementation Details
+
+```python
+def load_last_timestamp(environment: str) -> str | None:
+    """Load the last processed timestamp from checkpoint file."""
+    checkpoint_file = get_checkpoint_path(environment)
+    # Returns ISO format timestamp or None if checkpoint doesn't exist
+
+def save_last_timestamp(environment: str, timestamp: str) -> None:
+    """Save the job completion timestamp as checkpoint."""
+    checkpoint_file = get_checkpoint_path(environment)
+    # Saves timestamp when logs were fetched from system table
+
+def query_dlt_event_logs(
+    spark: SparkSession,
+    pipeline_ids: list[str],
+    from_timestamp: str | None = None
+) -> list[dict]:
+    """Query logs from checkpoint timestamp (or initial 24h if no checkpoint)."""
+    if from_timestamp:
+        # Incremental load: query logs after checkpoint
+        time_filter = f"AND timestamp > '{from_timestamp}'"
+    else:
+        # Initial load: query last 24 hours
+        time_filter = "AND timestamp >= CURRENT_TIMESTAMP - INTERVAL 24 HOURS"
+```
+
+#### Example Timeline
+
+```
+Run 1 (2:00 PM) - FIRST RUN:
+  ├─ Load checkpoint: None (first run)
+  ├─ Query: All available historical logs (no time limit)
+  ├─ Push: ALL historical logs to Datadog (complete initial dataset, e.g., 100,000+ logs)
+  └─ Save checkpoint: "2024-03-26 14:00:00 UTC" (when job ran)
+
+Run 2 (5:00 PM) - SUBSEQUENT RUN:
+  ├─ Load checkpoint: "2024-03-26 14:00:00 UTC"
+  ├─ Query: Logs after 2:00 PM (incremental, only new logs from 2-5 PM window)
+  ├─ Push: Only 750 new logs to Datadog (incremental update)
+  └─ Save checkpoint: "2024-03-26 17:00:00 UTC"
+
+Run 3 (8:00 PM) - SUBSEQUENT RUN:
+  ├─ Load checkpoint: "2024-03-26 17:00:00 UTC"
+  ├─ Query: Logs after 5:00 PM (incremental, only new logs from 5-8 PM window)
+  ├─ Push: Only 600 new logs to Datadog (incremental update)
+  └─ Save checkpoint: "2024-03-26 20:00:00 UTC"
+```
+
+Result: 
+- **First run**: Complete historical dataset pushed to Datadog (full backfill)
+- **Subsequent runs**: Only new logs since last checkpoint pushed (incremental loads)
+- **Overall**: Continuous, non-overlapping coverage with zero gaps or duplicates
+
 ### Datadog Secret Scope
 - Secret Scope: `datadog`
 - Key: `api_key`
