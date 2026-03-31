@@ -16,11 +16,15 @@ resources:
       name: "dlt_pipeline_monitoring_to_datadog"
       description: "Scheduled job to monitor DLT pipelines and push metrics to Datadog"
       
+      # Run as Salesforce service principal
+      run_as:
+        service_principal_name: ${var.run_as_salesforce_sp}
+      
       # Schedule configuration
-      schedule:
-        pause_status: "UNPAUSED"  # Set to "PAUSED" to disable temporarily
-        quartz_cron_expression: "0 0 */3 * * ?"  # Every 3 hours
-        timezone_id: "UTC"
+      # schedule:
+      #   pause_status: "UNPAUSED"  # Set to "PAUSED" to disable temporarily
+      #   quartz_cron_expression: "0 0 */3 * * ?"  # Every 3 hours
+      #   timezone_id: "UTC"
       
       # Job timeout and error handling
       timeout_seconds: 3600  # 1 hour timeout
@@ -33,16 +37,20 @@ resources:
             environment_version: "1"
             dependencies:
               - databricks-sdk
-              - pydantic
       
       # Tasks
       tasks:
         - task_key: monitor_dlt_pipelines
           description: "Query DLT event logs and push metrics to Datadog"
           environment_key: monitoring_env
-          python_wheel_task:
-            package_name: alchemy_dlt_monitoring
-            entry_point: ../monitoring_pipeline.py
+          spark_python_task:
+            python_file: ../../monitoring_pipeline.py
             parameters:
               - --environment
               - ${var.bundle_env}
+              - --datadog-secret-arn
+              - ${var.datadog_secret_arn}
+              - --aws-region
+              - ${var.aws_region}
+              - --service-credential-name
+              - ${var.service_credential_name}

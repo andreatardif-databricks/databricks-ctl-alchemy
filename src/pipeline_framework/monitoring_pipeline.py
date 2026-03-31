@@ -14,100 +14,110 @@ For architectural details, see: docs/dlt-monitoring-to-datadog.md
 """
 
 import argparse
-import json
 import logging
+import os
 import sys
 from datetime import datetime
 
 from databricks.sdk import WorkspaceClient
 from pyspark.sql import SparkSession
 
-try:
-    from utils.monitoring.monitoring_client import MonitoringClient
-except ImportError:
-    # Fallback for local testing
-    MonitoringClient = None
+sys.path.append(os.path.abspath(".."))
+from utils.monitoring.monitoring_client import MonitoringClient  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
-# Checkpoint file to track last processed timestamp (environment-specific)
-CHECKPOINT_DIR = "/Workspace/Shared/.alchemy/monitoring"
+# Delta table for tracking checkpoints (environment-specific)
+CHECKPOINT_TABLE = (
+    "ctl_external_contractors_v4c_silver.commons.dlt_monitoring_checkpoint"
+)
 
 
-def get_checkpoint_path(environment: str) -> str:
-    """Get environment-specific checkpoint file path."""
-    return f"{CHECKPOINT_DIR}/dlt_monitoring_checkpoint_{environment}.json"
-
-
-def load_last_timestamp(environment: str, dbutils=None) -> str | None:
+def load_last_timestamp(environment: str, spark: SparkSession = None) -> str | None:
     """
-    Load the last processed timestamp from checkpoint file.
+    Load the last processed timestamp from checkpoint Delta table.
 
     Args:
-        environment: Environment name (dev, stage, prod)
-        dbutils: Databricks dbutils object (auto-initialized if None)
+        environment: Environment name (dev, stage, prod, external_contractors_v4c)
+        spark: SparkSession (auto-initialized if None)
 
     Returns:
         Last processed timestamp as ISO format string, or None if checkpoint doesn't exist
     """
-    checkpoint_file = get_checkpoint_path(environment)
     try:
-        if dbutils is None:
-            # Import here to avoid import errors in non-Databricks environments
-            from pyspark.dbutils import DBUtils
+        if spark is None:
+            spark = SparkSession.builder.getOrCreate()
 
-            dbutils = DBUtils(None)
+        # Check if checkpoint table exists
+        if not spark.catalog.tableExists(CHECKPOINT_TABLE):
+            logger.info(
+                "Checkpoint table does not exist yet. First run will query all logs."
+            )
+            return None
 
-        try:
-            content = dbutils.fs.head(checkpoint_file)
-            data = json.loads(content)
-            last_ts = data.get("last_timestamp")
+        # Query checkpoint table for this environment
+        checkpoint_df = spark.sql(
+            f"""
+            SELECT last_timestamp
+            FROM {CHECKPOINT_TABLE}
+            WHERE environment = '{environment}'
+            ORDER BY updated_at DESC
+            LIMIT 1
+            """  # noqa: S608
+        )
+
+        rows = checkpoint_df.collect()
+        if rows:
+            last_ts = rows[0]["last_timestamp"]
             if last_ts:
                 logger.info(
                     f"Loaded last checkpoint timestamp for {environment}: {last_ts}"
                 )
                 return last_ts
-        except Exception as e:
+        else:
             logger.info(
-                f"Checkpoint file not found or unreadable for {environment}: {e}"
+                f"No checkpoint found for {environment}. First run will query all logs."
             )
-
-        return None
+            return None
     except Exception as e:
         logger.warning(f"Failed to load checkpoint for {environment}: {e}")
         return None
 
 
-def save_last_timestamp(environment: str, timestamp: str, dbutils=None) -> None:
+def save_last_timestamp(
+    environment: str, timestamp: str, spark: SparkSession = None
+) -> None:
     """
-    Save the last processed timestamp to checkpoint file.
+    Save the last processed timestamp to checkpoint Delta table.
 
     Args:
-        environment: Environment name (dev, stage, prod)
+        environment: Environment name (dev, stage, prod, external_contractors_v4c)
         timestamp: Timestamp to save (ISO format string)
-        dbutils: Databricks dbutils object (auto-initialized if None)
+        spark: SparkSession (auto-initialized if None)
     """
-    checkpoint_file = get_checkpoint_path(environment)
     try:
-        if dbutils is None:
-            from pyspark.dbutils import DBUtils
+        if spark is None:
+            spark = SparkSession.builder.getOrCreate()
 
-            dbutils = DBUtils(None)
+        updated_at = datetime.utcnow().isoformat()
 
-        # Create directory if it doesn't exist
-        try:
-            dbutils.fs.mkdirs(CHECKPOINT_DIR)
-        except Exception:
-            logger.info(f"Checkpoint directory may already exist: {CHECKPOINT_DIR}")
-            pass  # Directory may already exist
+        # Create or update checkpoint record in Delta table
+        checkpoint_data = spark.createDataFrame(
+            [
+                {
+                    "environment": environment,
+                    "last_timestamp": timestamp,
+                    "updated_at": updated_at,
+                    "job_name": "dlt_pipeline_monitoring",
+                }
+            ]
+        )
 
-        # Write checkpoint file
-        checkpoint_data = {
-            "last_timestamp": timestamp,
-            "updated_at": datetime.utcnow().isoformat(),
-            "environment": environment,
-        }
-        dbutils.fs.put(checkpoint_file, json.dumps(checkpoint_data), overwrite=True)
+        # Append checkpoint record to table (creates table if it doesn't exist)
+        checkpoint_data.write.format("delta").mode("append").option(
+            "mergeSchema", "true"
+        ).saveAsTable(CHECKPOINT_TABLE)
+
         logger.info(f"Saved checkpoint timestamp for {environment}: {timestamp}")
     except Exception as e:
         logger.warning(f"Failed to save checkpoint for {environment}: {e}")
@@ -115,17 +125,17 @@ def save_last_timestamp(environment: str, timestamp: str, dbutils=None) -> None:
 
 def get_active_pipelines(workspace_client: WorkspaceClient = None) -> list[str]:
     """
-    Discover all active DLT pipelines in the workspace.
+    Discover all DLT pipelines in the workspace that use lakeflow connect.
 
-    Uses Databricks Workspace API to list pipelines and filter for active ones.
-    This ensures the monitoring job automatically adapts to new pipelines without
-    requiring configuration changes.
+    Uses Databricks Workspace API to list pipelines and filter for those using
+    lakeflow connect. This ensures the monitoring job only tracks lakeflow connect
+    pipelines.
 
     Args:
         workspace_client: WorkspaceClient instance. If None, will create one.
 
     Returns:
-        List of active pipeline IDs in the workspace.
+        List of pipeline IDs using lakeflow connect in the workspace.
     """
     if workspace_client is None:
         workspace_client = WorkspaceClient()
@@ -133,16 +143,31 @@ def get_active_pipelines(workspace_client: WorkspaceClient = None) -> list[str]:
     try:
         pipelines = list(workspace_client.pipelines.list_pipelines())
 
-        # Filter active pipelines (IDLE, RUNNING, etc.)
-        active_pipeline_ids = [
-            p.pipeline_id for p in pipelines if p.state in ("IDLE", "RUNNING")
-        ]
+        # Filter for pipelines that use lakeflow connect
+        lakeflow_pipeline_ids = []
+        # print(f"Pipelines in workspace: {pipelines}")
+        for p in pipelines:
+            try:
+                # Get full pipeline details to check configuration
+                pipeline_details = workspace_client.pipelines.get(
+                    pipeline_id=p.pipeline_id
+                )
+
+                # Check if pipeline uses lakeflow connect by examining the spec
+                if pipeline_details.spec:
+                    spec_str = str(pipeline_details.spec).lower()
+                    # Check for lakeflow/connect indicators in pipeline spec
+                    if "salesforce-bronze-dlt-pipeline" in spec_str:
+                        lakeflow_pipeline_ids.append(p.pipeline_id)
+                        logger.debug(f"Pipeline {p.pipeline_id} uses lakeflow connect")
+            except Exception as e:
+                logger.debug(f"Could not check pipeline {p.pipeline_id} details: {e}")
 
         logger.info(
-            f"Discovered {len(active_pipeline_ids)} active pipelines in workspace: "
-            f"{active_pipeline_ids}"
+            f"Discovered {len(lakeflow_pipeline_ids)} lakeflow connect pipelines in workspace: "
+            f"{lakeflow_pipeline_ids}"
         )
-        return active_pipeline_ids
+        return lakeflow_pipeline_ids
     except Exception as e:
         logger.error(f"Failed to discover pipelines: {e}", exc_info=True)
         raise
@@ -154,7 +179,7 @@ def query_dlt_event_logs(
     """
     Query DLT event logs for specified pipelines.
 
-    Fetches all event logs from system.event_logs table for specified pipelines.
+    Fetches all event logs using event_log(<pipeline_id>) table function.
     If from_timestamp is provided, queries logs after that timestamp.
     Otherwise, queries all logs (uses checkpoint for incremental loads).
 
@@ -171,58 +196,66 @@ def query_dlt_event_logs(
         return []
 
     try:
-        # Build SQL query for event logs
-        pipeline_ids_str = ", ".join([f"'{pid}'" for pid in pipeline_ids])
-
-        # Determine time filter based on checkpoint
-        if from_timestamp:
-            time_filter = f"AND timestamp > '{from_timestamp}'"
-            logger.info(
-                f"Querying event logs from checkpoint timestamp: {from_timestamp}"
-            )
-        else:
-            # First run
-            time_filter = ""
-            logger.info("No checkpoint found")
-
-        # Safe: pipeline_ids come from trusted Databricks API (workspace_client.list_pipelines)
-        # No user input involved, no SQL injection risk
-        query = f"""
-        SELECT
-            origin.pipeline_id,
-            event_type,
-            message,
-            timestamp,
-            details
-        FROM
-            system.event_logs
-        WHERE
-            origin.pipeline_id IN ({pipeline_ids_str})
-            {time_filter}
-        ORDER BY timestamp DESC
-        """  # noqa: S608
-
-        logger.info(f"Querying event logs for {len(pipeline_ids)} pipelines")
-        df = spark.sql(query)
-
-        # Collect all log rows
         logs = []
         max_timestamp = None
-        for row in df.collect():
-            log_record = {
-                "pipeline_id": row["pipeline_id"],
-                "event_type": row["event_type"],
-                "message": row["message"],
-                "timestamp": str(row["timestamp"]),
-                "details": str(row["details"]) if row["details"] else None,
-            }
-            logs.append(log_record)
 
-            # Track the latest (first) timestamp since results are ordered DESC
-            if max_timestamp is None:
-                max_timestamp = str(row["timestamp"])
+        for pipeline_id in pipeline_ids:
+            logger.info(f"Querying event logs for pipeline: {pipeline_id}")
 
-        logger.info(f"Fetched {len(logs)} event logs")
+            # Determine time filter based on checkpoint
+            if from_timestamp:
+                time_filter = f"AND timestamp > '{from_timestamp}'"
+                logger.debug(
+                    f"Querying {pipeline_id} from checkpoint timestamp: {from_timestamp}"
+                )
+            else:
+                # First run
+                time_filter = ""
+                logger.debug(
+                    f"No checkpoint found, querying all logs for {pipeline_id}"
+                )
+
+            try:
+                # event_log() is a DLT table-valued function scoped to specific pipeline
+                # Safe: pipeline_id comes from trusted Databricks API (workspace_client.list_pipelines)
+                query = f"""
+                SELECT
+                    event_type,
+                    message,
+                    timestamp,
+                    details
+                FROM
+                    event_log('{pipeline_id}')
+                WHERE
+                    1=1
+                    {time_filter}
+                ORDER BY timestamp DESC
+                """  # noqa: S608
+
+                df = spark.sql(query)
+
+                # Collect log rows for this pipeline
+                for row in df.collect():
+                    log_record = {
+                        "pipeline_id": pipeline_id,
+                        "event_type": row["event_type"],
+                        "message": row["message"],
+                        "timestamp": str(row["timestamp"]),
+                        "details": str(row["details"]) if row["details"] else None,
+                    }
+                    logs.append(log_record)
+
+                    # Track the latest (first) timestamp since results are ordered DESC
+                    if max_timestamp is None:
+                        max_timestamp = str(row["timestamp"])
+            except Exception as e:
+                logger.warning(
+                    f"Failed to query event logs for pipeline {pipeline_id}: {e}. Continuing to next pipeline."
+                )
+
+        logger.info(
+            f"Fetched {len(logs)} event logs across {len(pipeline_ids)} pipelines"
+        )
         if max_timestamp:
             logger.debug(f"Latest log timestamp: {max_timestamp}")
 
@@ -255,7 +288,7 @@ def push_to_datadog(
         for log in logs:
             entry = {
                 "ddsource": "databricks",
-                "service": "Alchemy",
+                "service": "AlchemyTest",
                 "env": environment,
                 "pipeline_id": log["pipeline_id"],
                 "event_type": log["event_type"],
@@ -264,7 +297,6 @@ def push_to_datadog(
                 "details": [log["details"]] if log["details"] else [],
             }
             entries.append(entry)
-
         logger.info(f"Pushing {len(entries)} event logs to Datadog")
         monitoring_client.push_metrics(entries)
         logger.info(f"Successfully pushed {len(entries)} logs to Datadog")
@@ -276,7 +308,9 @@ def push_to_datadog(
 def main(
     environment: str = "dev",
     workspace_client: WorkspaceClient = None,
-    monitoring_client: MonitoringClient = None,
+    datadog_secret_arn: str | None = None,
+    aws_region: str = "us-east-1",
+    service_credential_name: str | None = None,
 ) -> None:
     """
     Main entry point for the independent monitoring job.
@@ -289,9 +323,11 @@ def main(
     This job is completely independent and cannot impact pipeline execution.
 
     Args:
-        environment: Environment name (dev, stage, prod)
+        environment: Environment name (dev, stage, prod, external_contractors_v4c)
         workspace_client: WorkspaceClient for testing (auto-created if None)
-        monitoring_client: MonitoringClient for testing (auto-created if None)
+        datadog_secret_arn: AWS Secrets Manager ARN for Datadog credentials (optional)
+        aws_region: AWS region for Secrets Manager (default: us-east-1)
+        service_credential_name: Databricks service credential name for AWS (optional)
     """
     logger.info(f"Starting monitoring job for environment: {environment}")
 
@@ -311,9 +347,9 @@ def main(
         logger.info(f"Discovered {len(active_pipelines)} active pipelines")
 
         # Step 2: Load checkpoint and query event logs
-        last_timestamp = load_last_timestamp(environment)
+        last_timestamp = load_last_timestamp(environment, spark=spark)
 
-        # Query logs from checkpoint timestamp (or initial 24-hour window if no checkpoint)
+        # Query logs from checkpoint timestamp (or all logs if no checkpoint)
         logs = query_dlt_event_logs(
             spark, active_pipelines, from_timestamp=last_timestamp
         )
@@ -324,19 +360,33 @@ def main(
 
         logger.info(f"Fetched {len(logs)} event logs from pipelines")
 
-        # Step 3: Initialize Datadog client (if not provided for testing)
-        if monitoring_client is None:
-            logger.info("Initializing Datadog client from secret scope")
-            # Note: "datadog" and "api_key" are secret scope/key names (configuration),
-            # not actual credentials. Real secrets are retrieved from Databricks at runtime.
-            monitoring_client = MonitoringClient.from_secret_scope(
-                secret_scope="datadog",  # noqa: S106
-                secret_key="api_key",  # noqa: S106
-                datadog_secret_arn=None,
-                aws_region="us-east-1",
-                service_credential_name=None,
-                dbutils=None,
-            )
+        # Step 3: Initialize Datadog client
+        logger.info("Initializing Datadog client from secret scope")
+        logger.info(
+            f"Datadog config - secret_arn: {datadog_secret_arn}, "
+            f"aws_region: {aws_region}, service_credential: {service_credential_name}"
+        )
+        # Import dbutils for accessing Databricks secrets
+        try:
+            from pyspark.dbutils import DBUtils
+
+            dbutils = DBUtils(spark)
+        except Exception as e:
+            logger.warning(f"Failed to initialize dbutils: {e}")
+            dbutils = None
+
+        # Use parameters passed from job configuration
+        # Default to Databricks secret scope (datadog/api_key)
+        # Note: "datadog" and "api-key" are secret scope/key names (configuration names),
+        # not actual credentials. Real secrets are retrieved from Databricks at runtime.
+        monitoring_client = MonitoringClient.from_secret_scope(
+            secret_scope="datadog",  # noqa: S106
+            secret_key="api-key",  # noqa: S106
+            # datadog_secret_arn=datadog_secret_arn,
+            # aws_region=aws_region,
+            # service_credential_name=service_credential_name,
+            dbutils=dbutils,
+        )
 
         # Step 4: Push logs to Datadog
         push_to_datadog(monitoring_client, logs, environment=environment)
@@ -344,7 +394,7 @@ def main(
         # Step 5: Save checkpoint (timestamp when logs were fetched)
         # Use current system time to mark when this job completed successfully
         current_timestamp = datetime.utcnow().isoformat()
-        save_last_timestamp(environment, current_timestamp)
+        save_last_timestamp(environment, current_timestamp, spark=spark)
 
         logger.info("Monitoring job completed successfully")
     except Exception as e:
@@ -363,13 +413,36 @@ if __name__ == "__main__":
     parser.add_argument(
         "--environment",
         default="dev",
-        choices=["dev", "stage", "prod"],
-        help="Environment name (dev, stage, prod)",
+        choices=["dev", "stage", "prod", "external_contractors_v4c"],
+        help="Environment name (dev, stage, prod, external_contractors_v4c)",
+    )
+    parser.add_argument(
+        "--datadog-secret-arn",
+        dest="datadog_secret_arn",
+        default=None,
+        help="AWS Secrets Manager ARN for Datadog credentials (optional)",
+    )
+    parser.add_argument(
+        "--aws-region",
+        dest="aws_region",
+        default="us-east-1",
+        help="AWS region for Secrets Manager (default: us-east-1)",
+    )
+    parser.add_argument(
+        "--service-credential-name",
+        dest="service_credential_name",
+        default=None,
+        help="Databricks service credential name for AWS (optional)",
     )
     args = parser.parse_args()
 
     try:
-        main(environment=args.environment)
-        sys.exit(0)
-    except Exception:
-        sys.exit(1)
+        main(
+            environment=args.environment,
+            datadog_secret_arn=args.datadog_secret_arn,
+            aws_region=args.aws_region,
+            service_credential_name=args.service_credential_name,
+        )
+    except Exception as e:
+        logger.error(f"Monitoring job failed with error: {e}", exc_info=True)
+        raise
