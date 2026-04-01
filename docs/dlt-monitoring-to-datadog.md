@@ -12,7 +12,6 @@ Lakeflow Connect pipelines using Databricks DLT generate rich execution logs and
 
 The current approach uses **event hooks** (`datadog_event_hook.py`) that send raw events on every pipeline execution. While functional, this creates high API volume and ties monitoring logic to pipeline code. By adding a **separate independent monitoring job**, we enable:
 
-- **Unified Monitoring**: Correlate aggregated DLT pipeline metrics with application and infrastructure metrics
 - **Cost Efficiency**: Aggregated metrics
 - **Reliability**: Monitoring job failure has zero impact on pipeline execution
 - **Flexibility**: Pause/resume monitoring without pipeline code changes
