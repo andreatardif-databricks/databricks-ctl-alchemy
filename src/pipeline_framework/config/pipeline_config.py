@@ -134,6 +134,7 @@ class PipelineConfig:
         service_credential_name: str | None = None,
         datadog_secret_arn: str | None = None,
         aws_region: str | None = None,
+        redpanda_account_env: str = "preprod",
     ) -> "PipelineConfig":
         """
         Create PipelineConfig from unified multi-table YAML configuration.
@@ -177,6 +178,7 @@ class PipelineConfig:
             substitutions["datadog_secret_arn"] = datadog_secret_arn
         if aws_region is not None:
             substitutions["aws_region"] = aws_region
+        substitutions["redpanda_account_env"] = redpanda_account_env
 
         config = loader.load_and_substitute(yaml_path, substitutions)
 

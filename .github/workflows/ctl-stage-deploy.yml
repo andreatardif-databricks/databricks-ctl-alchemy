@@ -1,14 +1,7 @@
 name: Deploy Databricks Bundle to Stage
 
 on:
-  release:
-    types: [published]          # Trigger when a GitHub Release is published from dev
   workflow_dispatch:             # Allow manual deployment
-    inputs:
-      skip_tests:
-        description: 'Skip unit tests (e.g. when cluster lacks dependencies)'
-        type: boolean
-        default: false
 
 jobs:
   publish-public-wheels:
@@ -33,7 +26,6 @@ jobs:
 
   test:
     name: Run Tests
-    if: ${{ !(inputs.skip_tests || false) }}
     needs: [publish-public-wheels, publish-private-wheel]
     uses: ./.github/workflows/unit-tests.yml
     with:
@@ -41,13 +33,12 @@ jobs:
     secrets: inherit
 
   deploy-stage:
-    if: ${{ !cancelled() }}
     needs: test
     uses: ./.github/workflows/deploy-databricks.yml
     with:
       environment: ctl-stage
       dab_target: stage
       aws_region: us-east-1
-      git_ref: ${{ github.event.release.tag_name || github.ref }}
+      git_ref: ${{ github.ref }}
       github_environment: ctl-databricks/ctl-stage
     secrets: inherit

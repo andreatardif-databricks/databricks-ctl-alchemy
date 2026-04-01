@@ -1,0 +1,158 @@
+name: Rollback Prod to Tag
+
+run-name: "Rollback prod to ${{ inputs.version }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to roll back to (e.g., v1.7.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  # =============================================================================
+  # VALIDATE: Confirm this is a rollback and log context
+  # =============================================================================
+
+  validate:
+    name: Validate Rollback
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version }}
+          fetch-depth: 0
+
+      - name: Check rollback context
+        run: |
+          VERSION="${{ inputs.version }}"
+          LATEST_TAG=$(git tag -l "v*.*.*" --sort=-v:refname | head -n 1)
+
+          echo "### Rollback Context" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Rolling back to:** $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "- **Latest tag:** $LATEST_TAG" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "> **ROLLING BACK** prod to $VERSION (latest tag is $LATEST_TAG)" >> $GITHUB_STEP_SUMMARY
+          echo "> Ensure Slack thread agreement in #build-data-eng-internal before approving." >> $GITHUB_STEP_SUMMARY
+
+  # =============================================================================
+  # BUILD: Unit tests against the tag
+  # =============================================================================
+
+  unit-tests:
+    name: Unit Tests
+    needs: validate
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+    secrets: inherit
+
+  # =============================================================================
+  # PROD DEPLOY: Publish wheels and deploy to ctl-prod
+  # The environment protection rule on ctl-databricks/ctl-prod provides
+  # the human approval gate.
+  # =============================================================================
+
+  publish-public-wheels-prod:
+    name: Publish Public Wheels (Prod)
+    needs: unit-tests
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-prod
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-prod
+      project_packages_group: prod
+    secrets: inherit
+
+  publish-private-wheel-prod:
+    name: Publish Private Wheel (Prod)
+    needs: unit-tests
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: ctl-prod
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-prod
+      project_packages_group: prod
+      git_ref: ${{ inputs.version }}
+    secrets: inherit
+
+  deploy-ctl-prod:
+    name: Deploy to Prod
+    needs: [publish-public-wheels-prod, publish-private-wheel-prod]
+    uses: ./.github/workflows/deploy-databricks.yml
+    with:
+      environment: ctl-prod
+      dab_target: prod
+      aws_region: us-east-1
+      git_ref: ${{ inputs.version }}
+      github_environment: ctl-databricks/ctl-prod
+    secrets: inherit
+
+  # =============================================================================
+  # PROD VALIDATE: Pipeline health + smoke tests (BLOCKING)
+  # =============================================================================
+
+  wait-for-pipeline-health-prod:
+    name: Wait for Pipeline Health (Prod)
+    needs: deploy-ctl-prod
+    uses: ./.github/workflows/wait-for-pipeline-health.yml
+    with:
+      environment: ctl-prod
+      github_environment: ctl-databricks/ctl-prod
+      deploy_timestamp: ${{ needs.deploy-ctl-prod.outputs.deploy_timestamp || '' }}
+      timeout_minutes: 10
+      poll_interval_seconds: 30
+    secrets: inherit
+
+  smoke-test-prod:
+    name: Smoke Tests (Prod)
+    needs: [wait-for-pipeline-health-prod, deploy-ctl-prod]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      environment: ctl-prod
+      github_environment: ctl-databricks/ctl-prod
+      git_ref: ${{ inputs.version }}
+      deploy_timestamp: ${{ needs.deploy-ctl-prod.outputs.deploy_timestamp || '' }}
+    secrets: inherit
+
+  # =============================================================================
+  # SUMMARY
+  # =============================================================================
+
+  summary:
+    name: Rollback Summary
+    needs:
+      - unit-tests
+      - deploy-ctl-prod
+      - smoke-test-prod
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Summary
+        env:
+          VERSION: ${{ inputs.version }}
+          UNIT_TESTS: ${{ needs.unit-tests.result }}
+          PROD_DEPLOY: ${{ needs.deploy-ctl-prod.result }}
+          PROD_SMOKE: ${{ needs.smoke-test-prod.result }}
+        run: |
+          echo "### Prod Rollback — Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Rolled back to:** $VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Stage | Result |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Unit Tests | $UNIT_TESTS |" >> $GITHUB_STEP_SUMMARY
+          echo "| Prod Deploy | $PROD_DEPLOY |" >> $GITHUB_STEP_SUMMARY
+          echo "| Prod Smoke Tests | $PROD_SMOKE |" >> $GITHUB_STEP_SUMMARY

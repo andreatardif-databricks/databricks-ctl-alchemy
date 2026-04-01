@@ -192,11 +192,14 @@ def mock_config():
     return config
 
 
-@patch("transformer.transformers.decryption_transformer.F")
+@patch(
+    "transformer.transformers.decryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: fn,
+)
 @patch(
     "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
 )
-def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config):
+def test_transformer_fetches_secret_on_init(mock_get_secret, mock_config):
     """
     Test that transformer fetches encryption key from AWS Secrets Manager on init.
 
@@ -207,7 +210,6 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config
     Note: Uses @patch to mock AWS Secrets Manager (can't call real AWS in tests).
     """
     mock_get_secret.return_value = TEST_KEY
-    mock_f.udf.return_value = Mock()
 
     transformer = DecryptionTransformer(config=mock_config)
 
@@ -218,6 +220,10 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_f, mock_config
     assert transformer.config == mock_config
 
 
+@patch(
+    "transformer.transformers.decryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: fn,
+)
 @patch(
     "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
 )

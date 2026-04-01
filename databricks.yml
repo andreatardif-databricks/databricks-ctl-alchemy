@@ -46,6 +46,10 @@ variables:
     description: "Environment-specific suffix appended to Chimera source table names. Set per environment (e.g. dedryrun for dev, ctl for stage/prod)."
     default: "ctl"
 
+  redpanda_account_env:
+    description: "AWS account tier used in the Redpanda S3 bucket name. 'preprod' for dev/stage, 'prod' for production."
+    default: "preprod"
+
   # Identity variables (overridden per target)
   admin_group:
     description: "Admin group for pipeline permissions"

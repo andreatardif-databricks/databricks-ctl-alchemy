@@ -41,6 +41,7 @@ def main(
     affiliate_suffix: str | None = None,
     user_prefix: str = None,
     spark: SparkSession = None,
+    redpanda_account_env: str = "preprod",
 ):
     """
     Main entry point for pipeline execution
@@ -68,6 +69,7 @@ def main(
     service_credential_name = spark.conf.get("service_credential_name")
     datadog_secret_arn = spark.conf.get("datadog_secret_arn")
     aws_region = spark.conf.get("aws_region")
+    redpanda_account_env = spark.conf.get("redpanda_account_env", "preprod")
 
     loader = ConfigLoader()
     config = loader.load_and_substitute(
@@ -80,6 +82,7 @@ def main(
             "service_credential_name": service_credential_name,
             "datadog_secret_arn": datadog_secret_arn,
             "aws_region": aws_region,
+            "redpanda_account_env": redpanda_account_env,
         },
     )
     tables = config.get("tables", [])
@@ -111,6 +114,7 @@ def main(
             service_credential_name=service_credential_name,
             datadog_secret_arn=datadog_secret_arn,
             aws_region=aws_region,
+            redpanda_account_env=redpanda_account_env,
         )
 
         logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)
@@ -149,6 +153,8 @@ if __name__ == "__main__":
         # Keep only the part before @ (e.g., "surya.test@v4c.ai" -> "surya.test")
         user_prefix = user_prefix.split("@")[0]
 
+    redpanda_account_env = spark.conf.get("redpanda_account_env", "preprod")
+
     if not config_path:
         raise RuntimeError(
             "Config path not provided. Set 'config_path' in Spark configuration"
@@ -162,4 +168,13 @@ if __name__ == "__main__":
         "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
         user_prefix,
     )
-    main(config_path, layer, env, bundle_env, affiliate_suffix, user_prefix, spark)
+    main(
+        config_path,
+        layer,
+        env,
+        bundle_env,
+        affiliate_suffix,
+        user_prefix,
+        spark,
+        redpanda_account_env,
+    )
