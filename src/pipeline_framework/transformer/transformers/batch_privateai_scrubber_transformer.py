@@ -6,6 +6,7 @@ from multiple columns in a DataFrame using pandas UDF for true batch processing.
 """
 
 import logging
+import math
 import os
 
 # Ensure src is in sys.path for UDF workers
@@ -67,7 +68,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         self.backoff_factor = transformer_config.get("privateai_backoff_factor", 2)
         self.batch_size = transformer_config.get("privateai_batch_size", 500)
         self.enable_logging = enable_logging
-
+        self.condition = transformer_config.get("condition")
         if self.url is None or self.url == "":
             raise ValueError("privateai_url is required")
         self._scrub_batch_udf = None
@@ -175,12 +176,24 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
             )
 
         scrub_udf = self._get_scrub_udf()
-
+        # Repartition so each partition maps ~1 batch → parallel ECS calls
+        row_count = df.count()
+        num_partitions = math.ceil(row_count / self.batch_size)
+        df = df.repartition(num_partitions)
         # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:
-                logger.info(f"Scrubbing column (Private AI batch): {column}")
-            if column in df.columns:
+                logger.info(f"Scrubbing column: {column} (Condition: {self.condition})")
+            if self.condition:
+                # Apply UDF ONLY where condition is true, keep original otherwise
+                df = df.withColumn(
+                    column,
+                    F.when(F.expr(self.condition), scrub_udf(F.col(column))).otherwise(
+                        F.col(column)
+                    ),
+                )
+            else:
+                # No condition provided, scrub everything
                 df = df.withColumn(column, scrub_udf(F.col(column)))
 
         if self.enable_logging:

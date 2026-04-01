@@ -21,6 +21,7 @@ class DecryptionTransformer(BaseTransformer):
         enable_logging: bool = True,
     ):
         self.config = config
+
         self.encryption_key_secret_arn = config.otherproperties.get(
             "encryption_key_secret_arn", ""
         )
