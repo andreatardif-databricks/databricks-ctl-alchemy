@@ -19,6 +19,7 @@ sys.path.insert(
 
 from monitoring_pipeline import (
     get_active_pipelines,
+    get_checkpoint_table,
     load_last_timestamp,
     query_dlt_event_logs,
     save_last_timestamp,
@@ -43,7 +44,31 @@ def _create_mock_dataframe():
     return mock_df
 
 
+# Checkpoint table configuration tests
+def test_get_checkpoint_table_external_contractors():
+    """Get checkpoint table should return full table name with correct catalog for external_contractors_v4c."""
+    result = get_checkpoint_table("external_contractors_v4c")
+    assert (
+        result
+        == "ctl_external_contractors_v4c_silver.commons.dlt_monitoring_checkpoint"
+    )
+
+
+def test_get_checkpoint_table_dev():
+    """Get checkpoint table should return full table name with correct catalog for dev."""
+    result = get_checkpoint_table("dev")
+    assert result == "ctl_dev_silver.commons.dlt_monitoring_checkpoint"
+
+
+def test_get_checkpoint_table_prod():
+    """Get checkpoint table should return full table name with correct catalog for prod."""
+    result = get_checkpoint_table("prod")
+    assert result == "ctl_prod_silver.commons.dlt_monitoring_checkpoint"
+
+
 # Checkpoint management tests
+
+
 def test_load_last_timestamp_table_does_not_exist():
     """Load checkpoint should return None on first run when table doesn't exist."""
     mock_spark = MagicMock(spec=SparkSession)

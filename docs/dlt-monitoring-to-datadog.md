@@ -97,24 +97,29 @@ The core script that runs as a **separate, independent job**:
 → Lists all active pipelines in the workspace
 → Extracts pipeline IDs for monitoring
 
-# Job 2: Query event logs
-→ Fetches logs for discovered pipeline IDs from event_logs
-→ Aggregates metrics (count, duration, status by pipeline)
-→ Creates metric objects with relevant tags
+# Job 2: Query event logs using checkpointing for incremental loads
+→ Loads last checkpoint timestamp from Delta table (environment-specific)
+→ Queries event_log() table-valued function for each pipeline
+→ Filters logs using checkpoint timestamp to fetch only new logs (incremental mode)
+→ On first run, fetches all historical logs (no checkpoint)
+→ Saves latest timestamp as new checkpoint for next run
+→ Fault tolerant: if one pipeline query fails, continues to next pipeline
 
 # Job 3: Push to Datadog
 → Initializes MonitoringClient with Datadog API credentials
-→ Sends metrics with tags: pipeline_id, environment, etc.
+→ Sends all event logs with tags: pipeline_id, environment, etc.
 → Logs execution status and errors independently
 ```
 
 **Key Functions**:
-- `get_active_pipelines()`: Uses Databricks SDK to discover active pipelines (independent operation)
-- `query_dlt_event_logs()`: Queries event_logs table and builds metrics dictionary
-- `push_to_datadog()`: Sends metrics to Datadog via MonitoringClient
-- `main()`: Orchestrates the flow with error handling, independent from pipeline execution
+- `load_last_timestamp()`: Retrieves environment-specific checkpoint timestamp from Delta table (handles first run gracefully)
+- `save_last_timestamp()`: Persists latest timestamp to checkpoint table for incremental loading
+- `get_active_pipelines()`: Uses Databricks SDK to discover active DLT pipelines, filters for "salesforce-bronze-dlt-pipeline" keyword only
+- `query_dlt_event_logs()`: Queries event_log() table-valued function with timestamp-based filtering for incremental mode
+- `push_to_datadog()`: Sends event logs to Datadog via MonitoringClient
+- `main()`: Orchestrates the complete flow with checkpoint management and error handling
 
-**Critical Design**: This entire script runs in a **separate job context**. Pipelines have zero awareness of this monitoring job.
+**Critical Design**: This entire script runs in a **separate job context**. Pipelines have zero awareness of this monitoring job. Monitoring job failures cannot impact pipeline execution.
 
 
 ### 4. Scheduled Job (`monitoring_data_job`)
@@ -267,105 +272,187 @@ def main(environment: str = "dev"):
 - `MONITORING_ETL_CRON_SCHEDULE`: Quartz cron expression for job schedule
 - `MONITORING_ETL_SCHEDULE_STATE`: PAUSED | UNPAUSED
 
-### Pipeline IDs to Monitor
-Dynamically discovered from Databricks Workspace API. No manual configuration needed.
+### Pipeline Filtering for Lakeflow Connect
 
-The monitoring job automatically:
-1. Lists all pipelines in the workspace using `WorkspaceClient.pipelines.list_pipelines()`
-2. Filters for active pipelines (state: IDLE, RUNNING, etc.)
-3. Extracts pipeline IDs
-4. Queries event logs for those pipelines
+The monitoring job automatically discovers pipelines but **filters to only monitor Salesforce Lakeflow Connect pipelines**:
 
-No hardcoded pipeline lists or configuration files required.
+#### Discovery Process
+
+1. **List All Pipelines**
+   - Uses `WorkspaceClient.pipelines.list_pipelines()` to get all pipelines in workspace
+   - Returns basic pipeline list without execution logs
+
+2. **Filter for Lakeflow Connect**
+   - For each discovered pipeline, retrieves full pipeline specification using `get(pipeline_id)`
+   - Checks if pipeline spec contains the keyword: `"salesforce-bronze-dlt-pipeline"`
+   - Only pipelines matching this keyword are selected for monitoring
+   - All other pipelines are skipped
+
+3. **Return Filtered List**
+   - Returns list of Salesforce Lakeflow Connect pipeline IDs ready for event log querying
+   - Example: 8 pipelines discovered → 3 match Salesforce keyword → monitor only those 3
+
+#### Benefits
+
+- ✅ **Selective Monitoring**: Only monitor relevant pipelines (Salesforce data pipelines)
+- ✅ **Reduce Noise**: Exclude unrelated pipelines from Datadog metrics
+- ✅ **Cost Efficient**: Only query and push logs for pipelines of interest
+- ✅ **Automatic Scaling**: New Salesforce pipelines automatically included on next job run
+
+#### Implementation
+
+```python
+def get_active_pipelines(workspace_client: WorkspaceClient) -> list[str]:
+    """Discover Salesforce Lakeflow Connect pipelines."""
+    lakeflow_pipeline_ids = []
+    
+    # List all pipelines
+    for p in workspace_client.pipelines.list_pipelines():
+        # Get full pipeline spec to check for Salesforce indicator
+        pipeline_details = workspace_client.pipelines.get(pipeline_id=p.pipeline_id)
+        
+        # Filter: only include if spec contains "salesforce-bronze-dlt-pipeline"
+        if pipeline_details.spec and "salesforce-bronze-dlt-pipeline" in str(pipeline_details.spec):
+            lakeflow_pipeline_ids.append(p.pipeline_id)
+    
+    return lakeflow_pipeline_ids
+```
 
 ### Checkpoint-Based Incremental Loading
 
-The monitoring job uses a **checkpoint mechanism** to ensure reliable, incremental log processing without duplication or gaps:
+The monitoring job uses a **Delta table checkpoint mechanism** to ensure reliable, incremental log processing without duplication or gaps:
 
 #### How It Works
 
 1. **First Run (No Checkpoint)**
-   - Job queries **all available historical logs** (no time limit)
-   - **Pushes ALL logs to Datadog** (complete initial dataset)
-   - Saves checkpoint: timestamp when the job completed
-   - Example: Job runs at 2:00 PM, fetches all available logs since pipeline inception, pushes all to Datadog, saves "2024-03-26 14:00:00 UTC"
+   - Job checks checkpoint table: `ctl_{environment}_silver.commons.dlt_monitoring_checkpoint`
+   - If table or environment record doesn't exist, returns None
+   - Job queries **all available historical logs** for discovered pipelines
+   - **Pushes ALL logs to Datadog**
+   - Saves checkpoint: environment, timestamp when logs were fetched
+   - Example: Job runs at 2:00 PM, fetches all logs since pipeline inception, saves checkpoint with "2024-03-26 14:00:00 UTC"
 
 2. **Subsequent Runs (With Checkpoint)**
-   - Job loads saved checkpoint timestamp
-   - Queries only logs created **after** that checkpoint (incremental)
-   - **Pushes only new logs** to Datadog
-   - Saves new checkpoint: timestamp when current job completed
-   - Example: Job runs at 5:00 PM, queries logs after "2024-03-26 14:00:00 UTC", pushes new 750 logs from 2-5 PM, saves "2024-03-26 17:00:00 UTC"
+   - Job loads saved checkpoint timestamp from Delta table
+   - Queries only logs created **after** that checkpoint using: `WHERE timestamp > '{checkpoint_timestamp}'`
+   - **Pushes only new/updated logs** to Datadog
+   - Saves new checkpoint: latest timestamp from fetched logs
+   - Example: Job runs at 5:00 PM, queries logs after "2024-03-26 14:00:00 UTC", pushes new 750 logs, updates checkpoint with "2024-03-26 17:00:00 UTC"
 
 3. **Environment-Specific Checkpoints**
-   - Each environment (dev, stage, prod) has its own checkpoint file
-   - Located at: `/Workspace/Shared/.alchemy/monitoring/dlt_monitoring_checkpoint_{environment}.json`
+   - Each environment (dev, stage, prod, external_contractors_v4c) has its own checkpoint record in Delta table
+   - Filtered by: `WHERE environment = '{environment}'`
    - Allows independent monitoring progress per environment
 
-#### Checkpoint File Format
+#### Checkpoint Table Schema
 
-```json
-{
-  "last_timestamp": "2024-03-26T17:00:00.000000",
-  "updated_at": "2024-03-26T17:00:15.123456",
-  "environment": "prod"
-}
+```sql
+CREATE TABLE ctl_{environment}_silver.commons.dlt_monitoring_checkpoint (
+  environment STRING,
+  last_timestamp STRING,
+  updated_at TIMESTAMP,
+  job_name STRING
+)
 ```
 
-#### Benefits
+Example for dev environment: `ctl_dev_silver.commons.dlt_monitoring_checkpoint`
 
-- ✅ **No Duplicates**: Once logs are fetched, checkpoint prevents re-processing
-- ✅ **No Gaps**: Next query always starts after previous checkpoint
-- ✅ **Resilience**: If job fails before pushing to Datadog, checkpoint not saved; next run refetches data
-- ✅ **Efficient**: Only queries new logs (no need for hardcoded time windows)
-- ✅ **Scalable**: Works correctly regardless of log volume or job frequency
-- ✅ **Self-Healing**: Automatically catches up if job is paused/resumed
-
-#### Implementation Details
+#### Query Example
 
 ```python
-def load_last_timestamp(environment: str) -> str | None:
-    """Load the last processed timestamp from checkpoint file."""
-    checkpoint_file = get_checkpoint_path(environment)
-    # Returns ISO format timestamp or None if checkpoint doesn't exist
+def load_last_timestamp(environment: str, spark: SparkSession) -> str | None:
+    """Load checkpoint from Delta table."""
+    checkpoint_table = f"ctl_{environment}_silver.commons.dlt_monitoring_checkpoint"
+    checkpoint_df = spark.sql(f"""
+        SELECT last_timestamp
+        FROM {checkpoint_table}
+        WHERE environment = '{environment}'
+        ORDER BY updated_at DESC
+        LIMIT 1
+    """)
+    # Returns ISO format timestamp or None if no checkpoint exists
 
-def save_last_timestamp(environment: str, timestamp: str) -> None:
-    """Save the job completion timestamp as checkpoint."""
-    checkpoint_file = get_checkpoint_path(environment)
-    # Saves timestamp when logs were fetched from system table
+def save_last_timestamp(environment: str, timestamp: str, spark: SparkSession):
+    """Save checkpoint to Delta table (append mode)."""
+    checkpoint_table = f"ctl_{environment}_silver.commons.dlt_monitoring_checkpoint"
+    checkpoint_data = [{
+        "environment": environment,
+        "last_timestamp": timestamp,
+        "job_name": "dlt_pipeline_monitoring"
+    }]
+    spark.createDataFrame(checkpoint_data).write.format("delta") \
+        .mode("append").option("mergeSchema", "true") \
+        .saveAsTable(checkpoint_table)
+```
 
+#### Query Event Logs with Checkpoint Filter
+
+```python
 def query_dlt_event_logs(
     spark: SparkSession,
     pipeline_ids: list[str],
     from_timestamp: str | None = None
 ) -> list[dict]:
-    """Query logs from checkpoint timestamp (or initial 24h if no checkpoint)."""
-    if from_timestamp:
-        # Incremental load: query logs after checkpoint
-        time_filter = f"AND timestamp > '{from_timestamp}'"
-    else:
-        # Initial load: query last 24 hours
-        time_filter = "AND timestamp >= CURRENT_TIMESTAMP - INTERVAL 24 HOURS"
+    """Query event logs using checkpoint for incremental filtering."""
+    logs = []
+    
+    for pipeline_id in pipeline_ids:
+        # Determine time filter based on checkpoint
+        if from_timestamp:
+            # Incremental mode: query logs after checkpoint
+            time_filter = f"AND timestamp > '{from_timestamp}'"
+        else:
+            # First run: query all logs
+            time_filter = ""
+        
+        # Query event_log() table-valued function scoped to pipeline
+        query = f"""
+            SELECT event_type, message, timestamp, details
+            FROM event_log('{pipeline_id}')
+            WHERE 1=1
+            {time_filter}
+            ORDER BY timestamp DESC
+        """
+        
+        # Collect logs for this pipeline
+        df = spark.sql(query)
+        logs.extend([{
+            "pipeline_id": pipeline_id,
+            "event_type": row["event_type"],
+            "message": row["message"],
+            "timestamp": str(row["timestamp"]),
+            "details": str(row["details"]) if row["details"] else None
+        } for row in df.collect()])
+    
+    return logs
 ```
+
+#### Benefits
+
+- ✅ **No Duplicates**: Checkpoint prevents re-processing logs
+- ✅ **No Gaps**: Next query always starts after previous checkpoint
+- ✅ **Resilience**: If job fails, checkpoint not updated; next run refetches
+- ✅ **Efficient**: Only queries new logs (no hardcoded time windows)
+- ✅ **Scalable**: Works correctly at any log volume or job frequency
 
 #### Example Timeline
 
 ```
 Run 1 (2:00 PM) - FIRST RUN:
-  ├─ Load checkpoint: None (first run)
-  ├─ Query: All available historical logs (no time limit)
-  ├─ Push: ALL historical logs to Datadog (complete initial dataset, e.g., 100,000+ logs)
+  ├─ Load checkpoint: None (first run, table may not exist)
+  ├─ Query: All available historical logs via event_log() (no time limit)
+  ├─ Push: ALL event logs to Datadog (complete initial dataset, e.g., 100,000+ logs)
   └─ Save checkpoint: "2024-03-26 14:00:00 UTC" (when job ran)
 
 Run 2 (5:00 PM) - SUBSEQUENT RUN:
-  ├─ Load checkpoint: "2024-03-26 14:00:00 UTC"
-  ├─ Query: Logs after 2:00 PM (incremental, only new logs from 2-5 PM window)
+  ├─ Load checkpoint: "2024-03-26 14:00:00 UTC" (from Delta table)
+  ├─ Query: Logs after 2:00 PM via event_log(...) WHERE timestamp > checkpoint (incremental)
   ├─ Push: Only 750 new logs to Datadog (incremental update)
   └─ Save checkpoint: "2024-03-26 17:00:00 UTC"
 
 Run 3 (8:00 PM) - SUBSEQUENT RUN:
   ├─ Load checkpoint: "2024-03-26 17:00:00 UTC"
-  ├─ Query: Logs after 5:00 PM (incremental, only new logs from 5-8 PM window)
+  ├─ Query: Logs after 5:00 PM via event_log(...) WHERE timestamp > checkpoint (incremental)
   ├─ Push: Only 600 new logs to Datadog (incremental update)
   └─ Save checkpoint: "2024-03-26 20:00:00 UTC"
 ```
@@ -374,6 +461,16 @@ Result:
 - **First run**: Complete historical dataset pushed to Datadog (full backfill)
 - **Subsequent runs**: Only new logs since last checkpoint pushed (incremental loads)
 - **Overall**: Continuous, non-overlapping coverage with zero gaps or duplicates
+
+### Event Log Query Function
+
+The monitoring job uses `event_log()` table-valued function instead of querying `system.event_logs`:
+
+**Why `event_log()` instead of `system.event_logs`?**
+- `event_log(pipeline_id)` scopes logs to a specific pipeline (cleaner filtering)
+- Supports checkpoint-based filtering with `WHERE timestamp > '{checkpoint}'`
+- Per-pipeline error handling: if one pipeline's query fails, continue to next
+- More efficient than querying entire `system.event_logs` table
 
 ### Datadog Secret Scope
 - Secret Scope: `datadog`

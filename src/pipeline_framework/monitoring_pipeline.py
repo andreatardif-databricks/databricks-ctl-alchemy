@@ -27,10 +27,18 @@ from utils.monitoring.monitoring_client import MonitoringClient  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
-# Delta table for tracking checkpoints (environment-specific)
-CHECKPOINT_TABLE = (
-    "ctl_external_contractors_v4c_silver.commons.dlt_monitoring_checkpoint"
-)
+
+def get_checkpoint_table(environment: str) -> str:
+    """
+    Get the full checkpoint table name for the given environment.
+
+    Args:
+        environment: Environment name (dev, stage, prod, external_contractors_v4c)
+
+    Returns:
+        Full table name (catalog.schema.table)
+    """
+    return f"ctl_{environment}_silver.commons.dlt_monitoring_checkpoint"
 
 
 def load_last_timestamp(environment: str, spark: SparkSession = None) -> str | None:
@@ -48,8 +56,10 @@ def load_last_timestamp(environment: str, spark: SparkSession = None) -> str | N
         if spark is None:
             spark = SparkSession.builder.getOrCreate()
 
+        checkpoint_table = get_checkpoint_table(environment)
+
         # Check if checkpoint table exists
-        if not spark.catalog.tableExists(CHECKPOINT_TABLE):
+        if not spark.catalog.tableExists(checkpoint_table):
             logger.info(
                 "Checkpoint table does not exist yet. First run will query all logs."
             )
@@ -59,7 +69,7 @@ def load_last_timestamp(environment: str, spark: SparkSession = None) -> str | N
         checkpoint_df = spark.sql(
             f"""
             SELECT last_timestamp
-            FROM {CHECKPOINT_TABLE}
+            FROM {checkpoint_table}
             WHERE environment = '{environment}'
             ORDER BY updated_at DESC
             LIMIT 1
@@ -99,6 +109,7 @@ def save_last_timestamp(
         if spark is None:
             spark = SparkSession.builder.getOrCreate()
 
+        checkpoint_table = get_checkpoint_table(environment)
         updated_at = datetime.utcnow().isoformat()
 
         # Create or update checkpoint record in Delta table
@@ -116,7 +127,7 @@ def save_last_timestamp(
         # Append checkpoint record to table (creates table if it doesn't exist)
         checkpoint_data.write.format("delta").mode("append").option(
             "mergeSchema", "true"
-        ).saveAsTable(CHECKPOINT_TABLE)
+        ).saveAsTable(checkpoint_table)
 
         logger.info(f"Saved checkpoint timestamp for {environment}: {timestamp}")
     except Exception as e:
@@ -382,9 +393,9 @@ def main(
         monitoring_client = MonitoringClient.from_secret_scope(
             secret_scope="datadog",  # noqa: S106
             secret_key="api-key",  # noqa: S106
-            # datadog_secret_arn=datadog_secret_arn,
-            # aws_region=aws_region,
-            # service_credential_name=service_credential_name,
+            datadog_secret_arn=datadog_secret_arn,
+            aws_region=aws_region,
+            service_credential_name=service_credential_name,
             dbutils=dbutils,
         )
 
