@@ -1,0 +1,435 @@
+name: Promote Release
+
+run-name: "Promote ${{ inputs.VERSION_INCREMENT }} release from ${{ inputs.SOURCE_BRANCH }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      VERSION_INCREMENT:
+        type: choice
+        default: minor
+        required: true
+        description: Version increment level (major, minor, or patch)
+        options:
+          - major
+          - minor
+          - patch
+      SOURCE_BRANCH:
+        type: string
+        default: dev
+        required: true
+        description: Source branch to create release from
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  # =============================================================================
+  # BUILD: Unit tests + lint (always run, no skip flag)
+  # =============================================================================
+
+  unit-tests:
+    name: Unit Tests + Lint
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+    secrets: inherit
+
+  # =============================================================================
+  # STAGE DEPLOY: Publish wheels (from commit SHA) and deploy to ctl-stage
+  # =============================================================================
+
+  publish-public-wheels-stage:
+    name: Publish Public Wheels (Stage)
+    needs: unit-tests
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-stage
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-stage
+      project_packages_group: stage
+    secrets: inherit
+
+  publish-private-wheel-stage:
+    name: Publish Private Wheel (Stage)
+    needs: unit-tests
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: ctl-stage
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-stage
+      project_packages_group: stage
+      git_ref: ${{ inputs.SOURCE_BRANCH }}
+    secrets: inherit
+
+  deploy-stage:
+    name: Deploy to Stage
+    needs: [publish-public-wheels-stage, publish-private-wheel-stage]
+    uses: ./.github/workflows/deploy-databricks.yml
+    with:
+      environment: ctl-stage
+      dab_target: stage
+      aws_region: us-east-1
+      git_ref: ${{ inputs.SOURCE_BRANCH }}
+      github_environment: ctl-databricks/ctl-stage
+    secrets: inherit
+
+  # =============================================================================
+  # STAGE RESTART: Stop running update, wait until idle, start new update
+  # =============================================================================
+
+  restart-pipelines-stage:
+    name: Restart DLT Pipelines (Stage)
+    needs: deploy-stage
+    uses: ./.github/workflows/restart-pipelines.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+      dab_target: stage
+      aws_region: us-east-1
+    secrets: inherit
+
+  # =============================================================================
+  # STAGE BAKE: Wait for pipelines to process >= 1 update post-deploy
+  # =============================================================================
+
+  wait-for-pipeline-health-stage:
+    name: Wait for Pipeline Health (Stage)
+    needs: [restart-pipelines-stage, deploy-stage]
+    uses: ./.github/workflows/wait-for-pipeline-health.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+      deploy_timestamp: ${{ needs.deploy-stage.outputs.deploy_timestamp || '' }}
+      timeout_minutes: 10
+      poll_interval_seconds: 30
+    secrets: inherit
+
+  # =============================================================================
+  # STAGE VALIDATE: Smoke tests + post-deploy data quality (BLOCKING)
+  # =============================================================================
+
+  smoke-test-stage:
+    name: Smoke Tests (Stage)
+    needs: [wait-for-pipeline-health-stage, deploy-stage]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      environment: ctl-stage
+      github_environment: ctl-databricks/ctl-stage
+      git_ref: ${{ inputs.SOURCE_BRANCH }}
+      deploy_timestamp: ${{ needs.deploy-stage.outputs.deploy_timestamp || '' }}
+    secrets: inherit
+
+  # =============================================================================
+  # TAG: Create git tag + GitHub Release (only after stage is validated)
+  # =============================================================================
+
+  create-version-tag-and-release:
+    name: Create Version Tag and Release
+    needs: smoke-test-stage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_version: ${{ steps.version.outputs.new_version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.SOURCE_BRANCH }}
+          fetch-depth: 0
+
+      - name: Get latest tag and calculate next version
+        id: version
+        run: |
+          LATEST_TAG=$(git tag -l "v*.*.*" --sort=-v:refname | head -n 1)
+
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No existing tags found, starting with v1.0.0"
+            LATEST_TAG="v0.0.0"
+          fi
+
+          echo "Latest tag: $LATEST_TAG"
+
+          VERSION=${LATEST_TAG#v}
+          IFS='.' read -r -a VERSION_PARTS <<< "$VERSION"
+          MAJOR="${VERSION_PARTS[0]}"
+          MINOR="${VERSION_PARTS[1]}"
+          PATCH="${VERSION_PARTS[2]}"
+
+          case "${{ inputs.VERSION_INCREMENT }}" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+          esac
+
+          NEW_VERSION="v${MAJOR}.${MINOR}.${PATCH}"
+          echo "New version: $NEW_VERSION"
+
+          echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "previous_version=$LATEST_TAG" >> $GITHUB_OUTPUT
+
+      - name: Create and push tag
+        run: |
+          TAG_NAME="${{ steps.version.outputs.new_version }}"
+
+          git fetch --tags
+
+          if git rev-parse "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Tag $TAG_NAME already exists, skipping tag creation"
+          else
+            echo "Creating new tag $TAG_NAME"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+
+            git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
+            git push origin "$TAG_NAME"
+
+            echo "Tag $TAG_NAME created and pushed successfully"
+          fi
+
+      - name: Generate release notes
+        id: release_notes
+        run: |
+          echo "## What's Changed" > release_notes.md
+          echo "" >> release_notes.md
+          echo "**Version:** ${{ steps.version.outputs.new_version }}" >> release_notes.md
+          echo "**Previous Version:** ${{ steps.version.outputs.previous_version }}" >> release_notes.md
+          echo "**Source Branch:** ${{ inputs.SOURCE_BRANCH }}" >> release_notes.md
+          echo "**Increment Type:** ${{ inputs.VERSION_INCREMENT }}" >> release_notes.md
+          echo "" >> release_notes.md
+          echo "### Stage Validation" >> release_notes.md
+          echo "" >> release_notes.md
+          echo "- Unit tests: passed" >> release_notes.md
+          echo "- Stage deploy: succeeded" >> release_notes.md
+          echo "- Pipeline health check: passed" >> release_notes.md
+          echo "- Stage smoke tests: passed" >> release_notes.md
+          echo "" >> release_notes.md
+          echo "### Commits Since Last Release" >> release_notes.md
+          echo "" >> release_notes.md
+
+          if [ "${{ steps.version.outputs.previous_version }}" != "v0.0.0" ]; then
+            git log ${{ steps.version.outputs.previous_version }}..HEAD --pretty=format:"- %s (%h)" --grep="^Merge pull request" >> release_notes.md
+          else
+            git log --pretty=format:"- %s (%h)" --grep="^Merge pull request" >> release_notes.md
+          fi
+
+          cat release_notes.md
+
+      - name: Create GitHub Release
+        run: |
+          TAG_NAME="${{ steps.version.outputs.new_version }}"
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "Release $TAG_NAME already exists, skipping"
+          else
+            gh release create "$TAG_NAME" \
+              --title "Release $TAG_NAME" \
+              --notes-file release_notes.md
+            echo "Release created successfully"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Summary
+        run: |
+          echo "### Tag & Release Created" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version**: ${{ steps.version.outputs.new_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Previous Version**: ${{ steps.version.outputs.previous_version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Stage validated**: Yes (all gates passed)" >> $GITHUB_STEP_SUMMARY
+
+  # =============================================================================
+  # PROD GATE: GitHub environment approval (ctl-databricks/ctl-prod)
+  # Approval prompt appears on the publish-wheels-prod jobs below because
+  # they target the ctl-databricks/ctl-prod environment, which has protection
+  # rules requiring review.
+  # =============================================================================
+
+  # =============================================================================
+  # PROD DEPLOY: Publish wheels (from tag) and deploy to ctl-prod
+  # =============================================================================
+
+  publish-public-wheels-prod:
+    name: Publish Public Wheels (Prod)
+    needs: create-version-tag-and-release
+    uses: ./.github/workflows/publish-public-wheels.yml
+    with:
+      environment: ctl-prod
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-prod
+      project_packages_group: prod
+    secrets: inherit
+
+  publish-private-wheel-prod:
+    name: Publish Private Wheel (Prod)
+    needs: create-version-tag-and-release
+    uses: ./.github/workflows/publish-private-wheels.yml
+    with:
+      environment: ctl-prod
+      aws_region: us-east-1
+      github_environment: ctl-databricks/ctl-prod
+      project_packages_group: prod
+      git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+    secrets: inherit
+
+  deploy-ctl-prod:
+    name: Deploy to Prod
+    needs: [publish-public-wheels-prod, publish-private-wheel-prod]
+    uses: ./.github/workflows/deploy-databricks.yml
+    with:
+      environment: ctl-prod
+      dab_target: prod
+      aws_region: us-east-1
+      git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+      github_environment: ctl-databricks/ctl-prod
+    secrets: inherit
+
+  # =============================================================================
+  # PROD RESTART: Stop running update, wait until idle, start new update
+  # =============================================================================
+
+  restart-pipelines-prod:
+    name: Restart DLT Pipelines (Prod)
+    needs: deploy-ctl-prod
+    uses: ./.github/workflows/restart-pipelines.yml
+    with:
+      environment: ctl-prod
+      github_environment: ctl-databricks/ctl-prod
+      dab_target: prod
+      aws_region: us-east-1
+    secrets: inherit
+
+  # =============================================================================
+  # PROD BAKE: Wait for pipelines to process >= 1 update post-deploy
+  # =============================================================================
+
+  wait-for-pipeline-health-prod:
+    name: Wait for Pipeline Health (Prod)
+    needs: [restart-pipelines-prod, deploy-ctl-prod]
+    uses: ./.github/workflows/wait-for-pipeline-health.yml
+    with:
+      environment: ctl-prod
+      github_environment: ctl-databricks/ctl-prod
+      deploy_timestamp: ${{ needs.deploy-ctl-prod.outputs.deploy_timestamp || '' }}
+      timeout_minutes: 10
+      poll_interval_seconds: 30
+    secrets: inherit
+
+  # =============================================================================
+  # PROD VALIDATE: Smoke tests + post-deploy data quality (BLOCKING)
+  # =============================================================================
+
+  smoke-test-prod:
+    name: Smoke Tests (Prod)
+    needs: [wait-for-pipeline-health-prod, deploy-ctl-prod]
+    uses: ./.github/workflows/smoke-tests.yml
+    with:
+      environment: ctl-prod
+      github_environment: ctl-databricks/ctl-prod
+      git_ref: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+      deploy_timestamp: ${{ needs.deploy-ctl-prod.outputs.deploy_timestamp || '' }}
+    secrets: inherit
+
+  # =============================================================================
+  # POST-RELEASE SUMMARY
+  # =============================================================================
+
+  post-release-summary:
+    name: Post-Release Summary
+    needs:
+      - unit-tests
+      - deploy-stage
+      - smoke-test-stage
+      - create-version-tag-and-release
+      - deploy-ctl-prod
+      - smoke-test-prod
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Update GitHub Release with deployment status
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.create-version-tag-and-release.outputs.new_version }}
+          UNIT_TESTS: ${{ needs.unit-tests.result }}
+          STAGE_DEPLOY: ${{ needs.deploy-stage.result }}
+          STAGE_SMOKE: ${{ needs.smoke-test-stage.result }}
+          PROD_DEPLOY: ${{ needs.deploy-ctl-prod.result }}
+          PROD_SMOKE: ${{ needs.smoke-test-prod.result }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            echo "No version tag was created — stage validation likely failed. Skipping summary."
+            exit 0
+          fi
+
+          STATUS_ICON() {
+            case "$1" in
+              success) echo "passed" ;;
+              failure) echo "FAILED" ;;
+              skipped) echo "skipped" ;;
+              cancelled) echo "cancelled" ;;
+              *) echo "unknown ($1)" ;;
+            esac
+          }
+
+          BODY=$(cat <<EOF
+          ## Deployment Summary
+
+          | Stage | Status |
+          |-------|--------|
+          | Unit Tests | $(STATUS_ICON "$UNIT_TESTS") |
+          | Stage Deploy | $(STATUS_ICON "$STAGE_DEPLOY") |
+          | Stage Smoke Tests | $(STATUS_ICON "$STAGE_SMOKE") |
+          | Prod Deploy | $(STATUS_ICON "$PROD_DEPLOY") |
+          | Prod Smoke Tests | $(STATUS_ICON "$PROD_SMOKE") |
+
+          ---
+          *Updated by promote-release workflow run [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})*
+          EOF
+          )
+
+          # Append deployment summary to existing release notes
+          EXISTING=$(gh release view "$VERSION" --json body -q .body 2>/dev/null || echo "")
+          FULL_BODY="${EXISTING}
+
+          ${BODY}"
+
+          gh release edit "$VERSION" --notes "$FULL_BODY" || echo "Failed to update release notes (release may not exist)"
+
+      - name: Workflow Summary
+        env:
+          UNIT_TESTS: ${{ needs.unit-tests.result }}
+          STAGE_DEPLOY: ${{ needs.deploy-stage.result }}
+          STAGE_SMOKE: ${{ needs.smoke-test-stage.result }}
+          TAG: ${{ needs.create-version-tag-and-release.result }}
+          PROD_DEPLOY: ${{ needs.deploy-ctl-prod.result }}
+          PROD_SMOKE: ${{ needs.smoke-test-prod.result }}
+        run: |
+          echo "### Promote Release — Final Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Stage | Result |" >> $GITHUB_STEP_SUMMARY
+          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Unit Tests | $UNIT_TESTS |" >> $GITHUB_STEP_SUMMARY
+          echo "| Stage Deploy | $STAGE_DEPLOY |" >> $GITHUB_STEP_SUMMARY
+          echo "| Stage Smoke Tests | $STAGE_SMOKE |" >> $GITHUB_STEP_SUMMARY
+          echo "| Tag & Release | $TAG |" >> $GITHUB_STEP_SUMMARY
+          echo "| Prod Deploy | $PROD_DEPLOY |" >> $GITHUB_STEP_SUMMARY
+          echo "| Prod Smoke Tests | $PROD_SMOKE |" >> $GITHUB_STEP_SUMMARY

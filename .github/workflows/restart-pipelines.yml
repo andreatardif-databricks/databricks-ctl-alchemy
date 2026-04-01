@@ -1,0 +1,106 @@
+name: Restart DLT Pipelines
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      github_environment:
+        required: true
+        type: string
+      dab_target:
+        required: true
+        type: string
+      aws_region:
+        required: false
+        type: string
+        default: us-east-1
+      stop_timeout_seconds:
+        required: false
+        type: number
+        default: 200
+
+jobs:
+  restart:
+    name: Restart DLT Pipelines
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Get Databricks credentials
+        id: creds
+        run: |
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "${{ inputs.environment }}-${{ inputs.aws_region }}/${{ inputs.environment }}-${{ inputs.aws_region }}-github-actions/credentials" \
+            --query SecretString --output text)
+          echo "::add-mask::$(echo $SECRET_VALUE | jq -r '.token')"
+          echo "DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$(echo $SECRET_VALUE | jq -r '.token')" >> $GITHUB_ENV
+
+      - name: Restart DLT Pipelines
+        run: |
+          PREFIX="[${{ inputs.dab_target }}]"
+          TIMEOUT=${{ inputs.stop_timeout_seconds }}
+          MAX_ATTEMPTS=$(( TIMEOUT / 5 ))
+          echo "Finding pipelines with prefix: ${PREFIX}"
+
+          PIPELINES_JSON=$(curl -sf \
+            "${DATABRICKS_HOST}/api/2.0/pipelines?max_results=100" \
+            -H "Authorization: Bearer ${DATABRICKS_TOKEN}")
+
+          PIPELINE_IDS=$(echo "$PIPELINES_JSON" | jq -c --arg prefix "${PREFIX}" \
+            '[.statuses[] | select(.name | startswith($prefix)) | {id: .pipeline_id, name: .name}]')
+
+          COUNT=$(echo "$PIPELINE_IDS" | jq 'length')
+          echo "Found ${COUNT} pipeline(s)"
+
+          if [ "$COUNT" -eq 0 ]; then
+            echo "ERROR: No pipelines found with prefix ${PREFIX}"
+            exit 1
+          fi
+
+          echo "$PIPELINE_IDS" | jq -c '.[]' | while read PIPELINE; do
+            PIPELINE_ID=$(echo "$PIPELINE" | jq -r '.id')
+            PIPELINE_NAME=$(echo "$PIPELINE" | jq -r '.name')
+
+            echo "Stopping: ${PIPELINE_NAME}"
+            curl -sf -X POST \
+              "${DATABRICKS_HOST}/api/2.0/pipelines/${PIPELINE_ID}/stop" \
+              -H "Authorization: Bearer ${DATABRICKS_TOKEN}"
+
+            echo "Waiting for ${PIPELINE_NAME} to become IDLE (timeout: ${TIMEOUT}s)..."
+            for i in $(seq 1 $MAX_ATTEMPTS); do
+              STATE=$(curl -sf "${DATABRICKS_HOST}/api/2.0/pipelines/${PIPELINE_ID}" \
+                -H "Authorization: Bearer ${DATABRICKS_TOKEN}" | jq -r '.state')
+              echo "  attempt ${i}/${MAX_ATTEMPTS}: state=${STATE}"
+              if [ "$STATE" = "IDLE" ]; then
+                echo "  Pipeline stopped."
+                break
+              fi
+              if [ "$i" -eq "$MAX_ATTEMPTS" ]; then
+                echo "ERROR: ${PIPELINE_NAME} did not stop within ${TIMEOUT}s"
+                exit 1
+              fi
+              sleep 5
+            done
+
+            echo "Starting new update for: ${PIPELINE_NAME}"
+            curl -sf -X POST \
+              "${DATABRICKS_HOST}/api/2.0/pipelines/${PIPELINE_ID}/updates" \
+              -H "Authorization: Bearer ${DATABRICKS_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d '{"full_refresh": false}'
+            echo "Update triggered for: ${PIPELINE_NAME}"
+          done
+
+          echo "All pipelines restarted."

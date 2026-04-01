@@ -2,6 +2,10 @@ name: Reusable Databricks Deploy
 
 on:
   workflow_call:
+    outputs:
+      deploy_timestamp:
+        description: 'ISO8601 timestamp of when the deployment started'
+        value: ${{ jobs.deploy.outputs.deploy_timestamp }}
     inputs:
       environment:
         description: 'Target environment (e.g., ctl-dev, ctl-stage, ctl-prod, tai-prod)'
@@ -138,6 +142,8 @@ jobs:
     needs: validate
     if: ${{ !cancelled() }}
     environment: ${{ inputs.github_environment }}
+    outputs:
+      deploy_timestamp: ${{ steps.deploy-timestamp.outputs.deploy_timestamp }}
     permissions:
       id-token: write
       contents: read
@@ -149,7 +155,11 @@ jobs:
           ref: ${{ inputs.git_ref || github.ref }}
 
       - name: Set Deployment start time
-        run: echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV   
+        id: deploy-timestamp
+        run: |
+          echo "DEPLOY_START_TIME=$(date +%s)" >> $GITHUB_ENV
+          echo "VERSION=${{ inputs.git_ref || github.ref_name }}" >> $GITHUB_ENV
+          echo "deploy_timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_OUTPUT
       
       - name: Notify Datadog deployment START
         env:
@@ -157,7 +167,7 @@ jobs:
           DD_SITE: ${{ env.DD_SITE }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
-          npx --yes @datadog/datadog-ci@latest dora deployment \
+          npx --yes @datadog/datadog-ci@5.11.0 dora deployment \
           --service "${SERVICE_NAME}" \
           --env "${{ inputs.environment }}" \
           --version "${VERSION}" \
@@ -228,11 +238,11 @@ jobs:
           environment: ${{ inputs.environment }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
-          npx --yes @datadog/datadog-ci@latest dora deployment \
+          npx --yes @datadog/datadog-ci@5.11.0 dora deployment \
           --service "${SERVICE_NAME}" \
           --env "${{ inputs.environment }}" \
           --version "${VERSION}" \
-          --started-at "${DEPLOY_START_TIME}" 
+          --started-at "${DEPLOY_START_TIME}"
 
       - name: Report Datadog Deployment Failure via npx
         if: failure()
@@ -244,7 +254,7 @@ jobs:
           environment: ${{ inputs.environment }}
           TEAM_NAME: data-engineering
           
-        run: npx --yes node .github/scripts/report_failure_events.js
+        run: node .github/scripts/report_failure_events.js
 
       - name: Summary
         run: |
