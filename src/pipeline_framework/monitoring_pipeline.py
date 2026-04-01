@@ -288,7 +288,7 @@ def push_to_datadog(
         for log in logs:
             entry = {
                 "ddsource": "databricks",
-                "service": "AlchemyTest",
+                "service": "Alchemy",
                 "env": environment,
                 "pipeline_id": log["pipeline_id"],
                 "event_type": log["event_type"],
