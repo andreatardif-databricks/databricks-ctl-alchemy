@@ -89,6 +89,7 @@ def load_last_timestamp(environment: str, spark: SparkSession = None) -> str | N
                 f"No checkpoint found for {environment}. First run will query all logs."
             )
             return None
+        return None
     except Exception as e:
         logger.warning(f"Failed to load checkpoint for {environment}: {e}")
         return None
