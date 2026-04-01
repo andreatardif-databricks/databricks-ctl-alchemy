@@ -476,27 +476,6 @@ The monitoring job uses `event_log()` table-valued function instead of querying 
 - Key: `api_key`
 - Region: `us-east-1`
 
-## Monitoring Metrics
-
-### Metrics Pushed to Datadog
-
-| Metric | Description | Tags |
-|--------|-------------|------|
-| `dlt.event_log.count` | Number of events/rows processed by pipeline | `pipeline_id`, `environment` |
-| `dlt.pipeline.duration` | Execution time of pipeline in seconds | `pipeline_id`, `environment`, `status` |
-| `dlt.pipeline.status` | Pipeline execution status (0=success, 1=failure) | `pipeline_id`, `environment` |
-| `dlt.data_quality.failures` | Count of data quality expectation failures | `pipeline_id`, `table_name`, `environment` |
-
-## Alerting Strategy
-
-Example Datadog Monitor:
-```
-Alert when dlt.event_log.count < 1000000 for last 3 hours
-  Tags: pipeline_id = "user_analytics"
-  Severity: High
-  Notification: Slack, Email
-```
-
 ## Error Handling & Resilience
 
 ### Current Implementation
