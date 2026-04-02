@@ -53,10 +53,10 @@ class MonitoringClient:
         api_key = get_secret(
             secret_scope=secret_scope,
             secret_key=secret_key,
-            # aws_secret_arn=datadog_secret_arn,
-            # aws_region=aws_region,
+            aws_secret_arn=datadog_secret_arn,
+            aws_region=aws_region,
             dbutils=dbutils,
-            # service_credential_name=service_credential_name,
+            service_credential_name=service_credential_name,
         )
         if not api_key:
             msg = (

@@ -31,9 +31,9 @@ DD_API_KEY = get_secret(
     secret_scope="datadog",  # noqa: S106
     secret_key="api-key",  # noqa: S106
     dbutils=dbutils,
-    # aws_secret_arn=_datadog_secret_arn,
-    # aws_region="us-east-1",
-    # service_credential_name=_service_credential_name,
+    aws_secret_arn=_datadog_secret_arn,
+    aws_region="us-east-1",
+    service_credential_name=_service_credential_name,
 )
 DD_LOG_URL = "https://http-intake.logs.datadoghq.com/api/v2/logs"
 
