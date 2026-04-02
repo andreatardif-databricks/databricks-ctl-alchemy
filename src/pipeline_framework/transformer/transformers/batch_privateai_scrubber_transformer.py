@@ -6,7 +6,6 @@ from multiple columns in a DataFrame using pandas UDF for true batch processing.
 """
 
 import logging
-import math
 import os
 
 # Ensure src is in sys.path for UDF workers
@@ -177,9 +176,9 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         scrub_udf = self._get_scrub_udf()
         # Repartition so each partition maps ~1 batch → parallel ECS calls
-        row_count = df.count()
-        num_partitions = math.ceil(row_count / self.batch_size)
-        df = df.repartition(num_partitions)
+        # row_count = df.count()
+        # num_partitions = math.ceil(row_count / self.batch_size)
+        df = df.repartition(70)
         # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:
