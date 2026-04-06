@@ -176,18 +176,10 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 f"Starting Private AI batch scrubbing for {len(self.scrub_columns)} columns"
             )
 
-        # PARTITIONING LOGIC
-        if self.num_partitions:
-            # Use the value from YAML (Table-wise)
-            num_partitions = int(self.num_partitions)
-            if self.enable_logging:
-                logger.info(f"Using configured partitions: {num_partitions}")
-        else:
-            # Fallback: Dynamic Cluster-Aware partitioning (cores * 4)
-            default_parallelism = df.sparkSession.sparkContext.defaultParallelism
-            num_partitions = default_parallelism * 4
-            if self.enable_logging:
-                logger.info(f"Using dynamic fallback partitions: {num_partitions}")
+        # Use the value from YAML (Table-wise)
+        num_partitions = int(self.num_partitions)
+        if self.enable_logging:
+            logger.info(f"Using configured partitions: {num_partitions}")
 
         scrub_udf = self._get_scrub_udf()
         # Repartition so each partition maps ~1 batch → parallel ECS calls
