@@ -67,7 +67,7 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
         self.phone_region = transformer_config.get("privateai_phone_region", "US")
         self.max_retries = transformer_config.get("privateai_max_retries", 3)
         self.backoff_factor = transformer_config.get("privateai_backoff_factor", 2)
-        self.batch_size = transformer_config.get("privateai_batch_size", 500)
+        self.batch_size = transformer_config.get("privateai_batch_size", 50)
         self.enable_logging = enable_logging
         self.condition = transformer_config.get("condition")
         if self.url is None or self.url == "":
