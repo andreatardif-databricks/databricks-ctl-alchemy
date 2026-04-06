@@ -99,7 +99,6 @@ class DecryptionTransformer(BaseTransformer):
         )
 
         return AES256CBCDecryptStrategy(encryption_key=encryption_key)
-        return AES256CBCDecryptStrategy(encryption_key=encryption_key)
 
     @staticmethod
     def _build_chimera_strategy(
