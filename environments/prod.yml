@@ -13,8 +13,9 @@ targets:
       user_prefix: "" # No table prefixing for production environment
       affiliate_suffix: "ctl" # Chimera production tables
       service_credential_name: "hermes-ctl-prod-aws-secrets-manager"
-      datadog_secret_arn: ""
+      datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/ctl-prod-us-east-1-datadog-api-key-RbW8NN"
       aws_region: "us-east-1"
+      redpanda_account_env: prod  # prod bucket: hermes-prod-us-east-1-ctl-prod-redpanda-ingest-raw
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})
@@ -24,5 +25,6 @@ targets:
       run_as_salesforce_sp: "4f8b9aab-70d7-4f9c-b096-349fdcfb1cc5"
       run_as_alchemer_sp: "30307b17-aa32-40df-b219-300c593fc6f5"
 
-    git:
-      branch: main
+    presets:
+      name_prefix: '[prod]'
+      artifacts_dynamic_version: true

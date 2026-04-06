@@ -1,0 +1,153 @@
+name: Wait for Pipeline Health
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      github_environment:
+        required: true
+        type: string
+      deploy_timestamp:
+        description: 'ISO8601 timestamp of deploy completion'
+        required: true
+        type: string
+      timeout_minutes:
+        required: false
+        type: number
+        default: 10
+      poll_interval_seconds:
+        required: false
+        type: number
+        default: 30
+
+jobs:
+  wait:
+    name: Wait for Pipeline Health
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+
+      - name: Install uv and dependencies
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+      - run: uv sync --group dev
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Get Databricks credentials
+        id: creds
+        run: |
+          ENV="${{ inputs.environment }}"
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "${ENV}-us-east-1/${ENV}-us-east-1-github-actions/credentials" \
+            --query SecretString --output text)
+          echo "::add-mask::$(echo $SECRET_VALUE | jq -r '.token')"
+          echo "DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$(echo $SECRET_VALUE | jq -r '.token')" >> $GITHUB_ENV
+
+      - name: Wait for pipelines to stabilize
+        env:
+          DEPLOY_TIMESTAMP: ${{ inputs.deploy_timestamp }}
+          TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
+          POLL_INTERVAL: ${{ inputs.poll_interval_seconds }}
+          DATABRICKS_WORKSPACE: ${{ inputs.environment }}
+        run: |
+          uv run python -c "
+          import os, sys, time
+          from datetime import datetime, timezone
+          from databricks.sdk import WorkspaceClient
+          from databricks.sdk.service.pipelines import PipelineState, GetPipelineResponseHealth, UpdateStateInfoState
+
+          host = os.environ['DATABRICKS_HOST']
+          token = os.environ['DATABRICKS_TOKEN']
+          deploy_ts = os.environ['DEPLOY_TIMESTAMP']
+          timeout = int(os.environ['TIMEOUT_MINUTES']) * 60
+          interval = int(os.environ['POLL_INTERVAL'])
+          env = os.environ['DATABRICKS_WORKSPACE']
+
+          # Determine environment prefix for pipeline name matching
+          parts = env.split('-', 1)
+          bundle_env = parts[1] if len(parts) > 1 else env
+          prefix = f'[{bundle_env}]'
+
+          w = WorkspaceClient(host=host, token=token)
+          deploy_time = datetime.fromisoformat(deploy_ts).replace(tzinfo=timezone.utc)
+
+          # Find our pipelines
+          pipelines = [
+              p for p in w.pipelines.list_pipelines()
+              if p.name and p.name.startswith(prefix)
+          ]
+
+          if not pipelines:
+              print(f'ERROR: No pipelines found with prefix {prefix}')
+              sys.exit(1)
+
+          print(f'Monitoring {len(pipelines)} pipelines (prefix={prefix})')
+          print(f'Deploy timestamp: {deploy_ts}')
+          print(f'Timeout: {timeout}s, Poll interval: {interval}s')
+
+          start = time.time()
+          while time.time() - start < timeout:
+              all_healthy = True
+              for p in pipelines:
+                  detail = w.pipelines.get(pipeline_id=p.pipeline_id)
+
+                  # Check for error state
+                  if detail.state == PipelineState.FAILED:
+                      print(f'FAILED: {p.name} is in FAILED state')
+                      sys.exit(1)
+                  if detail.health == GetPipelineResponseHealth.UNHEALTHY:
+                      print(f'FAILED: {p.name} is UNHEALTHY')
+                      sys.exit(1)
+
+                  # Check for a post-deploy update OR a continuously-running pipeline
+                  # that survived the deploy in-place (creation_time predates deploy).
+                  has_post_deploy_update = False
+                  if detail.latest_updates:
+                      for update in detail.latest_updates:
+                          if update.creation_time and update.state:
+                              update_time = datetime.fromisoformat(
+                                  update.creation_time.replace('Z', '+00:00')
+                              )
+                              if update.state == UpdateStateInfoState.RUNNING:
+                                  if update_time > deploy_time:
+                                      # Fresh post-deploy update is running
+                                      has_post_deploy_update = True
+                                  elif detail.health == GetPipelineResponseHealth.HEALTHY:
+                                      # Pipeline was already running through the deploy and is healthy
+                                      has_post_deploy_update = True
+                              break
+
+                  if not has_post_deploy_update:
+                      all_healthy = False
+                      print(f'WAITING: {p.name} — no post-deploy update and not continuously healthy')
+
+              if all_healthy:
+                  print('All pipelines healthy with post-deploy updates.')
+                  sys.exit(0)
+
+              print(f'Sleeping {interval}s...')
+              time.sleep(interval)
+
+          print(f'TIMEOUT: Not all pipelines stabilized within {timeout}s')
+          sys.exit(1)
+          "
