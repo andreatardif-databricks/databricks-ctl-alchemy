@@ -176,14 +176,16 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 f"Starting Private AI batch scrubbing for {len(self.scrub_columns)} columns"
             )
 
-        # Use the value from YAML (Table-wise)
-        num_partitions = int(self.num_partitions)
-        if self.enable_logging:
-            logger.info(f"Using configured partitions: {num_partitions}")
-
+        # If num_partitions is None (not in YAML), default to 200 (Spark SQL default)
+        if self.num_partitions is not None:
+            num_partitions = int(self.num_partitions)
+        else:
+            # We use 200 because it is the Spark default for shuffle partitions
+            # and is safe for both small and medium workloads.
+            num_partitions = 200
         scrub_udf = self._get_scrub_udf()
-        # Repartition so each partition maps ~1 batch → parallel ECS calls
 
+        # Repartition so each partition maps ~1 batch → parallel ECS calls
         df = df.repartition(num_partitions)
 
         # Apply pandas UDF to each column
