@@ -306,9 +306,6 @@ class PipelineConfig:
         target_catalog = merged_config.get("target_catalog", "")
         target_schema = merged_config.get("target_schema", "")
 
-        # At the very end of from_unified_yaml, right before 'return pc'
-        # raise Exception(f"DEBUG: Table {table_name} has transformers: {transformers}")
-
         # Build and return PipelineConfig
         pc = cls(
             source_catalog=source_catalog,
