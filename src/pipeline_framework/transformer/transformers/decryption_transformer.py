@@ -10,12 +10,14 @@ from pyspark.sql.functions import pandas_udf
 from transformer.base_transformer import BaseTransformer
 
 sys.path.append(os.path.abspath(".."))
+from databricks.sdk.runtime import dbutils
+
 from utils.decrypt_strategy import (
     AES256CBCDecryptStrategy,
     ChimeraEnvelopeDecryptStrategy,
     DecryptionContext,
 )
-from utils.secret_manager import get_secret_from_aws_secret_manager
+from utils.secret_manager import get_secret
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +86,15 @@ class DecryptionTransformer(BaseTransformer):
     def _build_cbc_strategy(config: PipelineConfig) -> AES256CBCDecryptStrategy:
         secret_arn = config.otherproperties.get("encryption_key_secret_arn", "")
         aws_region = config.otherproperties.get("encryption_key_aws_region", "")
-        encryption_key = get_secret_from_aws_secret_manager(secret_arn, aws_region)
+        service_credential_name = config.otherproperties.get(
+            "service_credential_name", ""
+        )
+        encryption_key = get_secret(
+            aws_secret_arn=secret_arn,
+            aws_region=aws_region,
+            dbutils=dbutils,
+            service_credential_name=service_credential_name,
+        )
         return AES256CBCDecryptStrategy(encryption_key=encryption_key)
 
     @staticmethod
