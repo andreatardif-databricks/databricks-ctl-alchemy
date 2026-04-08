@@ -188,7 +188,9 @@ def mock_config():
         "decrypt_columns": ["ssn", "credit_card"],
         "encryption_key_secret_arn": "arn:aws:secretsmanager:us-east-1:123456:secret:key",
         "encryption_key_aws_region": "us-east-1",
+        "encryption_key_service_credential": "test-credential",
     }
+    config.decrypt_config = {"decrypt_columns": ["ssn", "credit_card"]}
     return config
 
 
@@ -196,10 +198,9 @@ def mock_config():
     "transformer.transformers.decryption_transformer.pandas_udf",
     lambda *a, **k: lambda fn: fn,
 )
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
-def test_transformer_fetches_secret_on_init(mock_get_secret, mock_config):
+@patch("transformer.transformers.decryption_transformer.get_secret")
+@patch("transformer.transformers.decryption_transformer.dbutils")
+def test_transformer_fetches_secret_on_init(mock_dbutils, mock_get_secret, mock_config):
     """
     Test that transformer fetches encryption key from AWS Secrets Manager on init.
 
@@ -215,7 +216,10 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_config):
 
     # Verify AWS was called with correct arguments from config
     mock_get_secret.assert_called_once_with(
-        "arn:aws:secretsmanager:us-east-1:123456:secret:key", "us-east-1"
+        aws_secret_arn="arn:aws:secretsmanager:us-east-1:123456:secret:key",
+        aws_region="us-east-1",
+        dbutils=mock_dbutils,
+        service_credential_name="test-credential",
     )
     assert transformer.config == mock_config
 
@@ -224,9 +228,7 @@ def test_transformer_fetches_secret_on_init(mock_get_secret, mock_config):
     "transformer.transformers.decryption_transformer.pandas_udf",
     lambda *a, **k: lambda fn: fn,
 )
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
+@patch("transformer.transformers.decryption_transformer.get_secret")
 def test_transformer_secret_failure_raises(mock_get_secret, mock_config):
     """
     Test that secret fetch failure propagates as an exception.
