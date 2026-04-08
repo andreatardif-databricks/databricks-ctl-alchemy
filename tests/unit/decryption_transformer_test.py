@@ -21,11 +21,17 @@ Why These Tests Matter:
 """
 
 # ruff: noqa: S101, S105, E402
+import sys
+from unittest.mock import MagicMock
+
+mock_dbutils = MagicMock()
+sys.modules["databricks.sdk.runtime"] = MagicMock(dbutils=mock_dbutils)
+sys.modules["dbruntime"] = MagicMock()
 import dataclasses
 import logging
 import os
 import sys
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -199,8 +205,7 @@ def mock_config():
     lambda *a, **k: lambda fn: fn,
 )
 @patch("transformer.transformers.decryption_transformer.get_secret")
-@patch("transformer.transformers.decryption_transformer.dbutils")
-def test_transformer_fetches_secret_on_init(mock_dbutils, mock_get_secret, mock_config):
+def test_transformer_fetches_secret_on_init(mock_get_secret, mock_config):
     """
     Test that transformer fetches encryption key from AWS Secrets Manager on init.
 
@@ -211,6 +216,9 @@ def test_transformer_fetches_secret_on_init(mock_dbutils, mock_get_secret, mock_
     Note: Uses @patch to mock AWS Secrets Manager (can't call real AWS in tests).
     """
     mock_get_secret.return_value = TEST_KEY
+    from transformer.transformers.decryption_transformer import (
+        dbutils as test_mock_dbutils,
+    )
 
     transformer = DecryptionTransformer(config=mock_config)
 
@@ -218,7 +226,7 @@ def test_transformer_fetches_secret_on_init(mock_dbutils, mock_get_secret, mock_
     mock_get_secret.assert_called_once_with(
         aws_secret_arn="arn:aws:secretsmanager:us-east-1:123456:secret:key",
         aws_region="us-east-1",
-        dbutils=mock_dbutils,
+        dbutils=test_mock_dbutils,
         service_credential_name="test-credential",
     )
     assert transformer.config == mock_config
