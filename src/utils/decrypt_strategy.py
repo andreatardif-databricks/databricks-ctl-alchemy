@@ -183,8 +183,8 @@ class AES256CBCDecryptStrategy(DecryptStrategy):
             return ""
         try:
             key = self.__encryption_key
-            iv_b64 = base64.b64decode(iv.strip())
-            encrypted_data_b64 = base64.b64decode(encrypted_text.strip())
+            iv_b64 = base64.b64decode(iv)
+            encrypted_data_b64 = base64.b64decode(encrypted_text)
 
             cipher_decrypt = AES.new(key=key, mode=AES.MODE_CBC, iv=iv_b64)
             decrypted = cipher_decrypt.decrypt(encrypted_data_b64)
@@ -224,9 +224,7 @@ class AES256CBCDecryptStrategy(DecryptStrategy):
 
         try:
             # Parse JSON after the prefix
-            parsed_data = json.loads(
-                encrypted_payload[len(self.CIPHER_STRING) :].strip()
-            )
+            parsed_data = json.loads(encrypted_payload[len(self.CIPHER_STRING) :])
         except json.decoder.JSONDecodeError:
             return "JSONDecodeError: wrong value format"
         if "ct" in parsed_data and "iv" in parsed_data:
@@ -320,7 +318,7 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
         if not encrypted_payload:
             return ""
 
-        stripped = encrypted_payload.strip()
+        stripped = encrypted_payload
         if not stripped.startswith("{"):
             return encrypted_payload
 
