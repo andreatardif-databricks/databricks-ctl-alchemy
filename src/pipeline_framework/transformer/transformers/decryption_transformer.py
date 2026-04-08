@@ -65,7 +65,6 @@ class DecryptionTransformer(BaseTransformer):
         self.enable_logging = enable_logging
 
         strategy_name = config.otherproperties.get("decrypt_strategy", "aes256cbc")
-
         if strategy_name == "chimera_envelope":
             strategy = self._build_chimera_strategy(config)
         else:
@@ -86,9 +85,8 @@ class DecryptionTransformer(BaseTransformer):
     def _build_cbc_strategy(config: PipelineConfig) -> AES256CBCDecryptStrategy:
         secret_arn = config.otherproperties.get("encryption_key_secret_arn", "")
         aws_region = config.otherproperties.get("encryption_key_aws_region", "")
-
         service_credential_name = config.otherproperties.get(
-            "service_credential_name", ""
+            "encryption_key_service_credential", ""
         )
         # 3. Call the secret manager utility
         encryption_key = get_secret(
@@ -97,7 +95,6 @@ class DecryptionTransformer(BaseTransformer):
             dbutils=dbutils,
             service_credential_name=service_credential_name,
         )
-
         return AES256CBCDecryptStrategy(encryption_key=encryption_key)
 
     @staticmethod
@@ -120,7 +117,7 @@ class DecryptionTransformer(BaseTransformer):
         )
 
     def _transform(self, df: DataFrame) -> DataFrame:
-        columns_to_decrypt = self.config.otherproperties.get("decrypt_columns", [])
+        columns_to_decrypt = self.config.decrypt_config.get("decrypt_columns", [])
         if not columns_to_decrypt:
             if self.enable_logging:
                 logger.info("No columns configured for decryption")

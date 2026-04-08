@@ -68,6 +68,7 @@ def main(
     workspace = spark.conf.get("workspace") if spark is not None else None
     service_credential_name = spark.conf.get("service_credential_name")
     datadog_secret_arn = spark.conf.get("datadog_secret_arn")
+    encryption_key_secret_arn = spark.conf.get("encryption_key_secret_arn")
     aws_region = spark.conf.get("aws_region")
     redpanda_account_env = spark.conf.get("redpanda_account_env", "preprod")
 
@@ -81,6 +82,7 @@ def main(
             "workspace": workspace,
             "service_credential_name": service_credential_name,
             "datadog_secret_arn": datadog_secret_arn,
+            "encryption_key_secret_arn": encryption_key_secret_arn,
             "aws_region": aws_region,
             "redpanda_account_env": redpanda_account_env,
         },
@@ -113,6 +115,7 @@ def main(
             spark=spark,
             service_credential_name=service_credential_name,
             datadog_secret_arn=datadog_secret_arn,
+            encryption_key_secret_arn=encryption_key_secret_arn,
             aws_region=aws_region,
             redpanda_account_env=redpanda_account_env,
         )
