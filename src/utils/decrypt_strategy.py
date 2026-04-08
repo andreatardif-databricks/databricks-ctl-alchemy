@@ -190,7 +190,6 @@ class AES256CBCDecryptStrategy(DecryptStrategy):
             decrypted = cipher_decrypt.decrypt(encrypted_data_b64)
 
             return unpad(decrypted, self.BLOCK_SIZE).decode("utf-8")
-
         except Exception as e:
             self.__logger.exception(e)
             return f"Exception occurred: {e}"
@@ -219,9 +218,8 @@ class AES256CBCDecryptStrategy(DecryptStrategy):
         if encrypted_payload is None or encrypted_payload == "":
             return ""
         elif not encrypted_payload.startswith(self.CIPHER_STRING):
-            return encrypted_payload
             # No prefix = not encrypted, pass through unchanged
-
+            return encrypted_payload
         try:
             # Parse JSON after the prefix
             parsed_data = json.loads(encrypted_payload[len(self.CIPHER_STRING) :])
@@ -318,7 +316,7 @@ class ChimeraEnvelopeDecryptStrategy(DecryptStrategy):
         if not encrypted_payload:
             return ""
 
-        stripped = encrypted_payload
+        stripped = encrypted_payload.strip()
         if not stripped.startswith("{"):
             return encrypted_payload
 
