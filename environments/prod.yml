@@ -14,6 +14,7 @@ targets:
       affiliate_suffix: "ctl" # Chimera production tables
       service_credential_name: "hermes-ctl-prod-aws-secrets-manager"
       datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/ctl-prod-us-east-1-datadog-api-key-RbW8NN"
+      encryption_key_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:ETL/us-stage-encryption-key-bBuJdy"
       aws_region: "us-east-1"
       redpanda_account_env: prod  # prod bucket: hermes-prod-us-east-1-ctl-prod-redpanda-ingest-raw
 
