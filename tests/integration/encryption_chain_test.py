@@ -140,9 +140,7 @@ def test_int10_decrypt_encrypt_chain(
 @patch(
     "transformer.transformers.encryption_transformer.get_secret_from_aws_secret_manager"
 )
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
+@patch("transformer.transformers.decryption_transformer.get_secret")
 def test_int10_plaintext_passthrough_in_chain(
     mock_decrypt_secret,
     mock_encrypt_secret,
@@ -162,6 +160,7 @@ def test_int10_plaintext_passthrough_in_chain(
         "decrypt_columns": ["email"],
         "encryption_key_secret_arn": "arn:aws:secretsmanager:us-east-1:123:secret:key",
         "encryption_key_aws_region": "us-east-1",
+        "encryption_key_service_credential": "test-credential",
         "encrypt_columns": ["email"],
         "encryption_key_version": "v2",
     }
