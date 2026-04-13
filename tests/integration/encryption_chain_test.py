@@ -159,7 +159,6 @@ def test_int10_plaintext_passthrough_in_chain(
         "decrypt_columns": ["email"],
         "encryption_key_secret_arn": "arn:aws:secretsmanager:us-east-1:123:secret:key",
         "encryption_key_aws_region": "us-east-1",
-        "encryption_key_service_credential": "test-credential",
         "encrypt_columns": ["email"],
         "encryption_key_version": "v2",
     }
