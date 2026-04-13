@@ -69,9 +69,7 @@ def _gcm_decrypt(encrypted: str, key: bytes = GCM_KEY_BYTES) -> str:
 @patch(
     "transformer.transformers.encryption_transformer.get_secret_from_aws_secret_manager"
 )
-@patch(
-    "transformer.transformers.decryption_transformer.get_secret_from_aws_secret_manager"
-)
+@patch("transformer.transformers.decryption_transformer.get_secret")
 def test_int10_decrypt_encrypt_chain(
     mock_decrypt_secret,
     mock_encrypt_secret,
@@ -97,6 +95,7 @@ def test_int10_decrypt_encrypt_chain(
         "encryption_key_version": "v1",
     }
 
+    integration_config.decrypt_config = {"decrypt_columns": ["phone", "submission"]}
     # Input: CBC-encrypted values + one non-encrypted column
     encrypted_phone = _cbc_encrypt("555-1234")
     encrypted_submission = _cbc_encrypt("My form response with PII")
@@ -164,6 +163,7 @@ def test_int10_plaintext_passthrough_in_chain(
         "encrypt_columns": ["email"],
         "encryption_key_version": "v2",
     }
+    integration_config.decrypt_config = {"decrypt_columns": ["email"]}
 
     df = spark.createDataFrame(
         [
