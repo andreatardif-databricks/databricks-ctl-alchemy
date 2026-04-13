@@ -38,4 +38,5 @@ class AlchemerSurveyTransformer(BaseTransformer):
             F.col("data.statistics.Deleted").cast("int").alias("stat_delete"),
             F.col("data.statistics.Disqualified").cast("int").alias("stat_disqual"),
             F.current_timestamp().alias("upd_ts"),
+            F.col("_rescued_data"),
         )

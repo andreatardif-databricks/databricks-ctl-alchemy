@@ -25,6 +25,7 @@ class AlchemerQuestionTransformer(BaseTransformer):
         """
         exploded = df.select(
             F.col("survey_id"),
+            F.col("_rescued_data"),
             F.explode(F.col("data")).alias("question"),
         )
         return exploded.select(
@@ -33,4 +34,5 @@ class AlchemerQuestionTransformer(BaseTransformer):
             F.col("question.type").alias("question_type"),
             F.col("question.title.English").alias("value"),
             F.current_timestamp().alias("upd_ts"),
+            F.col("_rescued_data"),
         )

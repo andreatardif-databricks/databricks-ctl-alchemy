@@ -37,7 +37,7 @@ resources:
       schema: alchemerdb
       serverless: ${var.serverless}
       edition: ADVANCED
-      continuous: true
+      continuous: false
       run_as:
         service_principal_name: ${var.run_as_alchemer_sp}
       permissions:
@@ -61,7 +61,7 @@ resources:
       schema: alchemerdb
       serverless: ${var.serverless}
       edition: ADVANCED
-      continuous: true
+      continuous: false
       run_as:
         service_principal_name: ${var.run_as_alchemer_sp}
       permissions:
@@ -75,3 +75,30 @@ resources:
       configuration:
         <<: *base_configuration
         layer: silver
+
+  jobs:
+    # =========================================================================
+    # DAILY JOB: Runs bronze then silver at 6 AM CST
+    # =========================================================================
+    alchemer_daily_job:
+      name: alchemer-daily-job
+      run_as:
+        service_principal_name: ${var.run_as_alchemer_sp}
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+        - service_principal_name: ${var.run_as_alchemer_sp}
+          level: CAN_MANAGE_RUN
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: America/Chicago
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: bronze
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.alchemer_bronze_dlt_pipeline.id}
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.alchemer_silver_dlt_pipeline.id}

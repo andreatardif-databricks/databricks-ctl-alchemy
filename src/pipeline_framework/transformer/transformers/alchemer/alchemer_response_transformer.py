@@ -27,6 +27,7 @@ class AlchemerResponseTransformer(BaseTransformer):
         """
         exploded = df.select(
             F.col("survey_id"),
+            F.col("_rescued_data"),
             F.explode(F.col("data")).alias("response"),
         )
         return exploded.select(
@@ -41,4 +42,5 @@ class AlchemerResponseTransformer(BaseTransformer):
                 F.col("response.date_submitted"), "yyyy-MM-dd HH:mm:ss z"
             ).alias("datesubmitted"),
             F.current_timestamp().alias("upd_ts"),
+            F.col("_rescued_data"),
         )

@@ -39,6 +39,7 @@ class AlchemerResponseDetailTransformer(BaseTransformer):
         # Step 1: explode the responses array
         responses = df.select(
             F.col("survey_id"),
+            F.col("_rescued_data"),
             F.explode(F.col("data")).alias("response"),
         )
 
@@ -75,16 +76,20 @@ class AlchemerResponseDetailTransformer(BaseTransformer):
         details = responses.select(
             F.col("survey_id"),
             F.col("response.id").alias("response_id"),
+            F.col("_rescued_data"),
             F.explode(F.col("survey_data_map")),  # produces 'key' and 'value' columns
         )
 
         # Step 4: project to final schema
         return details.select(
-            F.monotonically_increasing_id().alias("id"),
+            F.xxhash64(F.col("survey_id"), F.col("response_id"), F.col("key")).alias(
+                "id"
+            ),
             F.col("survey_id"),
             F.col("response_id"),
             F.col("key").alias("question_id"),
             F.col("value.type").alias("question_type"),
             F.col("value.answer").alias("value"),
             F.current_timestamp().alias("upd_ts"),
+            F.col("_rescued_data"),
         )
