@@ -15,6 +15,7 @@ targets:
       service_credential_name: "hermes-ctl-dev-aws-secrets-manager"
       datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/ctl-dev-us-east-1-datadog-api-key-oSACHt"
       aws_region: "us-east-1"
+      privateai_url: "https://private-ai.private.ctl-dev.ctlinternal.org:443"
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})

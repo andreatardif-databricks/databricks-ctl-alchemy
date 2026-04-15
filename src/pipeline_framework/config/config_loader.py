@@ -87,3 +87,56 @@ class ConfigLoader:
 
         # Parse YAML
         return yaml.safe_load(substituted_content)
+
+    @staticmethod
+    def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+        """
+        Deep merge override into base.
+
+        Scalars and lists: override wins.
+        Dicts: recursively merged so only conflicting keys are overridden.
+
+        Args:
+            base: Base configuration dictionary
+            override: Dictionary whose values take precedence
+
+        Returns:
+            Merged configuration dictionary
+        """
+        result = base.copy()
+        for key, value in override.items():
+            if (
+                key in result
+                and isinstance(result[key], dict)
+                and isinstance(value, dict)
+            ):
+                result[key] = ConfigLoader.deep_merge(result[key], value)
+            else:
+                result[key] = value
+        return result
+
+    def load_merged(
+        self,
+        global_config_path: str | None,
+        pipeline_config_path: str,
+        substitutions: dict[str, str],
+    ) -> dict[str, Any]:
+        """
+        Load a pipeline config with an optional shared global config as base.
+
+        When global_config_path is provided, the global config is loaded first and
+        the pipeline-specific config is deep-merged on top (pipeline wins on conflict).
+
+        Args:
+            global_config_path: Path to shared global config, or None/empty to skip
+            pipeline_config_path: Path to pipeline-specific tables.conf
+            substitutions: Dict mapping variable names to values
+
+        Returns:
+            Merged configuration dictionary
+        """
+        pipeline_config = self.load_and_substitute(pipeline_config_path, substitutions)
+        if not global_config_path:
+            return pipeline_config
+        global_config = self.load_and_substitute(global_config_path, substitutions)
+        return self.deep_merge(global_config, pipeline_config)

@@ -71,22 +71,30 @@ def main(
     encryption_key_secret_arn = spark.conf.get("encryption_key_secret_arn")
     aws_region = spark.conf.get("aws_region")
     redpanda_account_env = spark.conf.get("redpanda_account_env", "preprod")
+    global_config_path = (
+        spark.conf.get("global_config_path", "") if spark is not None else ""
+    )
+    privateai_url = spark.conf.get("privateai_url", "") if spark is not None else ""
+    privateai_batch_size = (
+        spark.conf.get("privateai_batch_size", "100") if spark is not None else "100"
+    )
+
+    substitutions = {
+        "env": env,
+        "bundle_env": bundle_env,
+        "affiliate_suffix": affiliate_suffix,
+        "workspace": workspace,
+        "service_credential_name": service_credential_name,
+        "datadog_secret_arn": datadog_secret_arn,
+        "encryption_key_secret_arn": encryption_key_secret_arn,
+        "aws_region": aws_region,
+        "redpanda_account_env": redpanda_account_env,
+        "privateai_url": privateai_url,
+        "privateai_batch_size": privateai_batch_size,
+    }
 
     loader = ConfigLoader()
-    config = loader.load_and_substitute(
-        config_path,
-        {
-            "env": env,
-            "bundle_env": bundle_env,
-            "affiliate_suffix": affiliate_suffix,
-            "workspace": workspace,
-            "service_credential_name": service_credential_name,
-            "datadog_secret_arn": datadog_secret_arn,
-            "encryption_key_secret_arn": encryption_key_secret_arn,
-            "aws_region": aws_region,
-            "redpanda_account_env": redpanda_account_env,
-        },
-    )
+    config = loader.load_merged(global_config_path, config_path, substitutions)
     tables = config.get("tables", [])
 
     logger.info("Found %d tables to process for %s layer", len(tables), layer)
@@ -105,6 +113,7 @@ def main(
         # Build PipelineConfig directly from unified YAML
         pipeline_config = PipelineConfig.from_unified_yaml(
             yaml_path=config_path,
+            global_config_path=global_config_path,
             table_name=table_name,
             layer=layer,
             env=env,
@@ -118,6 +127,7 @@ def main(
             encryption_key_secret_arn=encryption_key_secret_arn,
             aws_region=aws_region,
             redpanda_account_env=redpanda_account_env,
+            privateai_url=privateai_url,
         )
 
         logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)
