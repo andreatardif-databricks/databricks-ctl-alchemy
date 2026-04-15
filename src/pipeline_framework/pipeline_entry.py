@@ -128,6 +128,7 @@ def main(
             aws_region=aws_region,
             redpanda_account_env=redpanda_account_env,
             privateai_url=privateai_url,
+            privateai_batch_size=privateai_batch_size,
         )
 
         logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)
