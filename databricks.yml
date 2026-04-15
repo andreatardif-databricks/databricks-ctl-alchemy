@@ -99,6 +99,18 @@ variables:
     description: "UC Service Credential name for AWS Secrets Manager access on DLT classic compute. Set per environment when serverless: false. Leave empty for serverless environments."
     default: ""
 
+  privateai_url:
+    description: "Base URL of the PrivateAI REST API endpoint. Must be set per environment — there is no safe cross-environment default."
+    default: ""
+
+  privateai_batch_size:
+    description: "Number of records per PrivateAI API request. Tune per environment based on capacity (e.g. 100 for dev, 500 for prod)."
+    default: "100"
+
+  global_config_path:
+    description: "Workspace path to the shared pipeline config (global.conf) merged as base before each pipeline's tables.conf."
+    default: ""
+
   alchemy_version:
     description: "Alchemy wheel version deployed to commons volume. Must match the built wheel filename."
     default: "0.0.1"

@@ -26,6 +26,9 @@ _shared:
     encryption_key_secret_arn: ${var.encryption_key_secret_arn}
     aws_region: ${var.aws_region}
     redpanda_account_env: ${var.redpanda_account_env}
+    privateai_url: ${var.privateai_url}
+    privateai_batch_size: ${var.privateai_batch_size}
+    global_config_path: ${workspace.file_path}/src/pipeline_framework/pipelines/global.conf
 
 resources:
   pipelines:

@@ -149,6 +149,9 @@ class PipelineConfig:
         encryption_key_secret_arn: str | None = None,
         aws_region: str | None = None,
         redpanda_account_env: str = "preprod",
+        global_config_path: str | None = None,
+        privateai_url: str | None = None,
+        privateai_batch_size: str | None = None,
     ) -> "PipelineConfig":
         """
         Create PipelineConfig from unified multi-table YAML configuration.
@@ -195,8 +198,12 @@ class PipelineConfig:
         if aws_region is not None:
             substitutions["aws_region"] = aws_region
         substitutions["redpanda_account_env"] = redpanda_account_env
+        if privateai_url is not None:
+            substitutions["privateai_url"] = privateai_url
+        if privateai_batch_size is not None:
+            substitutions["privateai_batch_size"] = privateai_batch_size
 
-        config = loader.load_and_substitute(yaml_path, substitutions)
+        config = loader.load_merged(global_config_path, yaml_path, substitutions)
 
         # Find the table definition
         tables = config.get("tables", [])
