@@ -5,6 +5,7 @@ Factory for creating reader instances
 from config.pipeline_config import PipelineConfig
 from reader.base_reader import BaseReader
 from reader.readers.json_cloudfiles_reader import JSONCloudFilesReader
+from reader.readers.parquet_cloudfiles_reader import ParquetCloudFilesReader
 from reader.readers.streaming_table_reader import StreamingTableReader
 
 
@@ -23,6 +24,7 @@ def create_reader(config: PipelineConfig) -> BaseReader:
     # Map reader types to classes
     reader_map = {
         "json": JSONCloudFilesReader,
+        "parquet": ParquetCloudFilesReader,
         "streaming_table": StreamingTableReader,
     }
 

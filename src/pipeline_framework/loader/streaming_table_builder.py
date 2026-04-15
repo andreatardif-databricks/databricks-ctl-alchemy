@@ -79,6 +79,8 @@ class StreamingTableBuilder:
         config: PipelineConfig,
         reader: BaseReader,
         transformer: BaseTransformer = None,
+        flow_name: str | None = None,
+        once: bool = False,
     ):
         """
         Build an append flow for streaming data
@@ -87,6 +89,9 @@ class StreamingTableBuilder:
             config: PipelineConfig object containing table settings
             reader: Reader instance to get data
             transformer: Optional transformer to apply
+            flow_name: Optional custom flow name (defaults to {table}_append_flow)
+            once: If True, the flow runs only once (backfill). Passed directly
+                  to the dp.append_flow decorator.
         """
         # Construct full table name if catalog/schema are provided
         if config.target_catalog and config.target_schema:
@@ -96,11 +101,11 @@ class StreamingTableBuilder:
         else:
             target_table = config.table
 
-        @dp.append_flow(
-            name=f"{target_table}_append_flow".replace(".", "_"), target=target_table
-        )
+        resolved_flow_name = flow_name or f"{target_table}_append_flow"
+        resolved_flow_name = resolved_flow_name.replace(".", "_")
+
+        @dp.append_flow(name=resolved_flow_name, target=target_table, once=once)
         def append_flow():
-            # Read data
             df = reader.read()
 
             # Apply transformation if provided
@@ -122,6 +127,7 @@ class StreamingTableBuilder:
         stored_as_scd_type: int = 1,
         flow_name: str | None = None,
         layer: str = None,
+        once: bool = False,
         **kwargs,
     ):
         """
@@ -191,6 +197,9 @@ class StreamingTableBuilder:
             )
 
         cdc_params["except_column_list"] = exclude_cols
+
+        if once:
+            cdc_params["once"] = True
 
         # Use dp.create_auto_cdc_flow() - this is the AUTO CDC API
         # It automatically detects and processes CDF from the source

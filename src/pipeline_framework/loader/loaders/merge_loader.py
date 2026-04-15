@@ -34,14 +34,14 @@ class MergeLoader(BaseLoader):
         """
         self.config = config
 
-    def build_and_register(self, reader, transformer):
+    def build_and_register(self, reader, transformer, hist_reader=None):
         """
         Build and register streaming table, view, and CDC flow for merging
 
         Args:
             reader: Reader instance to get data
             transformer: Optional transformer to apply
-            quarantine_name: Name of the quarantine table
+            hist_reader: Optional history reader for initial parquet load
         """
         layer = getattr(self.config, "metadata", {}).get("layer")
         # Construct clean view name once
@@ -179,6 +179,34 @@ class MergeLoader(BaseLoader):
                     config=self.config,
                     condition="error_details IS NOT NULL",
                     flow_name=f"{target_quarantine_table}_quarantine_merge",
+                )
+
+            # History (initial load) CDC flow — bronze only
+            # Registers a separate view + apply_changes flow pointing at the same
+            # target table as the incremental CDC flow. DLT merges both by primary
+            # key, so history and incremental data coexist without duplicates.
+            if layer != "silver" and hist_reader is not None:
+                hist_view_name = f"{self.config.table}_history_view"
+                StreamingTableBuilder.register_view(
+                    self.config,
+                    hist_reader,
+                    view_name=hist_view_name,
+                )
+                StreamingTableBuilder.register_cdc_flow(
+                    target=target_table,
+                    source=hist_view_name,
+                    primary_keys=self.config.primary_keys,
+                    sequence_by=["last_modified_time"] + self.config.sequence_by,
+                    layer="bronze",
+                    apply_as_deletes="false",
+                    except_column_list=getattr(self.config, "except_column_list", None),
+                    stored_as_scd_type=getattr(self.config, "stored_as_scd_type", 1),
+                    flow_name=f"{self.config.table}_history_cdc_flow",
+                    once=True,
+                )
+                logger.info(
+                    "Registered history CDC flow for table %s",
+                    self.config.table,
                 )
 
             success = True

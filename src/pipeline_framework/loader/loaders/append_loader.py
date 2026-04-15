@@ -33,13 +33,14 @@ class AppendLoader(BaseLoader):
         """
         self.config = config
 
-    def build_and_register(self, reader, transformer):
+    def build_and_register(self, reader, transformer, hist_reader=None):
         """
         Build and register streaming table with append flow
 
         Args:
             reader: Reader instance to get data
             transformer: Optional transformer to apply
+            hist_reader: Optional history reader for initial parquet load
         """
         start_time = time.time()
         metric_table_name = f"{self.config.target_catalog}.{self.config.target_schema}.{self.config.table}"
@@ -55,6 +56,26 @@ class AppendLoader(BaseLoader):
 
             # Then build append flow to it
             StreamingTableBuilder.build_append_flow(self.config, reader, transformer)
+
+            # History (initial load) append flow
+            # Registers a separate view + append flow pointing at the same target table.
+            if hist_reader is not None:
+                hist_view_name = f"{self.config.table}_history_view"
+                StreamingTableBuilder.register_view(
+                    self.config,
+                    hist_reader,
+                    view_name=hist_view_name,
+                )
+                StreamingTableBuilder.build_append_flow(
+                    config=self.config,
+                    reader=hist_reader,
+                    flow_name=f"{self.config.table}_history_flow",
+                    once=True,
+                )
+                logger.info(
+                    "Registered history append flow for table %s",
+                    self.config.table,
+                )
 
             success = True
         except Exception as exc:

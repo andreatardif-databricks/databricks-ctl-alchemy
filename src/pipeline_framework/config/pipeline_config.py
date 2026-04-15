@@ -19,6 +19,7 @@ try:
     from config.source_path_builder import SourcePathBuilder
     from config.spec_factory import create_spec
     from config.specs.json_spec import JSONSpec
+    from config.specs.parquet_spec import ParquetSpec
     from config.table_name_resolver import TableNameResolver
 except ImportError:
     # When imported as a package
@@ -31,6 +32,7 @@ except ImportError:
     from .source_path_builder import SourcePathBuilder
     from .spec_factory import create_spec
     from .specs.json_spec import JSONSpec
+    from .specs.parquet_spec import ParquetSpec
     from .table_name_resolver import TableNameResolver
 
 
@@ -71,6 +73,14 @@ class PipelineConfig:
 
     # JSON-specific configuration (derived from otherproperties)
     json_spec: JSONSpec | None = None
+
+    # Parquet-specific configuration (derived from otherproperties)
+    parquet_spec: ParquetSpec | None = None
+
+    # History (initial load) configuration
+    use_history: bool = False
+    hist_path: str = ""
+    hist_reader: str = "parquet"
 
     # Transformer configuration
     transformers: list[str] = field(default_factory=list)
@@ -300,6 +310,12 @@ class PipelineConfig:
 
         # Maintain backward compatibility with old json_spec field
         json_spec = source_spec if isinstance(source_spec, JSONSpec) else None
+        parquet_spec = source_spec if isinstance(source_spec, ParquetSpec) else None
+
+        # History (initial load) configuration
+        use_history = merged_config.get("use_history", False)
+        hist_path = merged_config.get("hist_path", None)
+        hist_reader = merged_config.get("hist_reader", None)
 
         source_catalog = merged_config.get("source_catalog", "")
         source_schema = merged_config.get("source_schema", "")
@@ -323,6 +339,10 @@ class PipelineConfig:
             otherproperties=otherproperties,
             decrypt_config=merged_config.get("decryption", ""),
             json_spec=json_spec,
+            parquet_spec=parquet_spec,
+            use_history=use_history,
+            hist_path=hist_path,
+            hist_reader=hist_reader,
             transformers=transformers,
             type_cast_config=merged_config.get("type_cast", {}),
             batch_privateai_scrubber=batch_privateai_scrubber,

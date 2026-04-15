@@ -124,12 +124,12 @@ sync:
 # =============================================================================
 include:
   # Production-ready pipelines — add explicit path here when promoting to stage/prod
-  - src/pipeline_framework/pipelines/chimera/*.yml
+  # - src/pipeline_framework/pipelines/chimera/*.yml
 
   # WIP pipelines — uncomment on feature branches to deploy to dev only
   # - src/pipeline_framework/pipelines/salesforce/**/*.yml
   # - src/pipeline_framework/pipelines/alchemer/**/*.yml
-  # - src/pipeline_framework/pipelines/platform/*.yml
+  - src/pipeline_framework/pipelines/platform/*.yml
   # - src/pipeline_framework/pipelines/salesforce/*.yml
   # - src/pipeline_framework/pipelines/alchemer/*.yml
 

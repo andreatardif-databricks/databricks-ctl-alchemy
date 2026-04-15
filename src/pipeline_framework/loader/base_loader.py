@@ -23,7 +23,12 @@ class BaseLoader(ABC):
         pass
 
     @abstractmethod
-    def build_and_register(self, reader: BaseReader, transformer: BaseTransformer):
+    def build_and_register(
+        self,
+        reader: BaseReader,
+        transformer: BaseTransformer,
+        hist_reader: BaseReader | None = None,
+    ):
         """
         Build and register streaming tables using reader and optional transformer
 
