@@ -25,7 +25,10 @@ targets:
       # UC credential registered in hermes: terraform/accounts/us-staging/ctl-stage/unity_catalog.tf
       service_credential_name: "hermes-ctl-stage-aws-secrets-manager"
       datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:092841053073:secret:datadog/ctl-stage-us-east-1-datadog-api-key-IvVTp7"
+      encryption_key_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:ETL/us-stage-encryption-key-bBuJdy"
       aws_region: "us-east-1"
+      privateai_url: "" # TODO: set the correct PrivateAI endpoint for stage
+      privateai_batch_size: "500"
 
     presets:
       artifacts_dynamic_version: true

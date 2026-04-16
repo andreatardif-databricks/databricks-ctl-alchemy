@@ -60,14 +60,16 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
 
         # Extract each setting with defaults
         self.scrub_columns = transformer_config.get("scrub_columns", [])
+        # Get table-specific num_partitions
+        self.num_partitions = transformer_config.get("num_partitions")
         self.url = transformer_config.get("privateai_url")
         self.privateai_config = transformer_config.get("privateai_config", {})
         self.phone_region = transformer_config.get("privateai_phone_region", "US")
         self.max_retries = transformer_config.get("privateai_max_retries", 3)
         self.backoff_factor = transformer_config.get("privateai_backoff_factor", 2)
-        self.batch_size = transformer_config.get("privateai_batch_size", 500)
+        self.batch_size = int(transformer_config.get("privateai_batch_size", 100))
         self.enable_logging = enable_logging
-
+        self.condition = transformer_config.get("condition")
         if self.url is None or self.url == "":
             raise ValueError("privateai_url is required")
         self._scrub_batch_udf = None
@@ -174,13 +176,32 @@ class BatchPrivateAIScrubberTransformer(BaseTransformer):
                 f"Starting Private AI batch scrubbing for {len(self.scrub_columns)} columns"
             )
 
+        # If num_partitions is None (not in YAML), default to 200 (Spark SQL default)
+        if self.num_partitions is not None:
+            num_partitions = int(self.num_partitions)
+        else:
+            # We use 200 because it is the Spark default for shuffle partitions
+            # and is safe for both small and medium workloads.
+            num_partitions = 200
         scrub_udf = self._get_scrub_udf()
+
+        # Repartition so each partition maps ~1 batch → parallel ECS calls
+        df = df.repartition(num_partitions)
 
         # Apply pandas UDF to each column
         for column in self.scrub_columns:
             if self.enable_logging:
-                logger.info(f"Scrubbing column (Private AI batch): {column}")
-            if column in df.columns:
+                logger.info(f"Scrubbing column: {column} (Condition: {self.condition})")
+            if self.condition:
+                # Apply UDF ONLY where condition is true, keep original otherwise
+                df = df.withColumn(
+                    column,
+                    F.when(F.expr(self.condition), scrub_udf(F.col(column))).otherwise(
+                        F.col(column)
+                    ),
+                )
+            else:
+                # No condition provided, scrub everything
                 df = df.withColumn(column, scrub_udf(F.col(column)))
 
         if self.enable_logging:
