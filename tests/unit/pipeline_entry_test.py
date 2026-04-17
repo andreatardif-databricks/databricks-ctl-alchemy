@@ -218,3 +218,138 @@ tables:
             assert config.loader == "append"
         finally:
             Path(temp_path).unlink()
+
+
+# =============================================================================
+# main() entry-point tests
+# =============================================================================
+
+
+import sys
+from unittest.mock import MagicMock, patch
+
+# pipeline_entry transitively imports utils.datadog_event_hook, which calls
+# SparkSession.builder.getOrCreate() at module level.  Pre-empt it before
+# pipeline_entry is imported so no Spark session is ever attempted.
+sys.modules.setdefault("pyspark.pipelines", MagicMock())
+sys.modules.setdefault("databricks.sdk.core", MagicMock())
+sys.modules.setdefault(
+    "utils.datadog_event_hook", MagicMock(name="utils.datadog_event_hook")
+)
+
+from pipeline_framework.pipeline_entry import main  # noqa: E402
+
+_ENTRY_MOD = "pipeline_framework.pipeline_entry"
+
+SINGLE_TABLE_YAML = """
+layer_defaults:
+  bronze:
+    reader: json
+    loader: append
+    source_prefix: s3://bucket/
+    identity: [id]
+    transformers: [load_timestamp]
+tables:
+  - table: callers
+    bronze: {}
+"""
+
+THREE_TABLE_YAML = """
+layer_defaults:
+  bronze:
+    reader: json
+    loader: append
+    source_prefix: s3://bucket/
+    identity: [id]
+    transformers: [load_timestamp]
+tables:
+  - table: callers
+    bronze: {}
+  - table: counselors
+    bronze: {}
+  - table: sessions
+    bronze: {}
+"""
+
+
+def _mock_spark():
+    """Returns a MagicMock that satisfies spark.conf.get() calls in main()."""
+    spark = MagicMock()
+    spark.conf.get.return_value = ""
+    return spark
+
+
+class TestMainEntryPoint:
+    def test_single_table_runs_coordinator_once(self, tmp_path):
+        """main() with 1 table must call StreamingPipelineCoordinator exactly once."""
+        p = tmp_path / "tables.yml"
+        p.write_text(SINGLE_TABLE_YAML)
+
+        with patch(f"{_ENTRY_MOD}.StreamingPipelineCoordinator") as mock_coord:
+            mock_coord.return_value.run.return_value = MagicMock()
+            main(str(p), layer="bronze", affiliate_suffix="", spark=_mock_spark())
+
+        assert mock_coord.call_count == 1
+        mock_coord.return_value.run.assert_called_once()
+
+    def test_three_tables_runs_coordinator_three_times(self, tmp_path):
+        """main() iterates all tables — coordinator must be instantiated per table."""
+        p = tmp_path / "tables.yml"
+        p.write_text(THREE_TABLE_YAML)
+
+        with patch(f"{_ENTRY_MOD}.StreamingPipelineCoordinator") as mock_coord:
+            mock_coord.return_value.run.return_value = MagicMock()
+            main(str(p), layer="bronze", affiliate_suffix="", spark=_mock_spark())
+
+        assert mock_coord.call_count == 3
+        assert mock_coord.return_value.run.call_count == 3
+
+    def test_empty_tables_list_no_coordinator_calls(self, tmp_path):
+        """main() with an empty tables list must not instantiate the coordinator."""
+        p = tmp_path / "tables.yml"
+        p.write_text("layer_defaults:\n  bronze: {}\ntables: []\n")
+
+        with patch(f"{_ENTRY_MOD}.StreamingPipelineCoordinator") as mock_coord:
+            main(str(p), layer="bronze", affiliate_suffix="", spark=_mock_spark())
+
+        mock_coord.assert_not_called()
+
+    def test_propagates_layer_to_pipeline_config(self, tmp_path):
+        """main() must forward the layer argument to PipelineConfig.from_unified_yaml()."""
+        p = tmp_path / "tables.yml"
+        p.write_text(SINGLE_TABLE_YAML)
+
+        with (
+            patch(f"{_ENTRY_MOD}.PipelineConfig") as mock_pc,
+            patch(f"{_ENTRY_MOD}.StreamingPipelineCoordinator"),
+        ):
+            mock_pc.from_unified_yaml.return_value = MagicMock(
+                table="callers", transformers=[], primary_keys=["id"]
+            )
+            main(str(p), layer="silver", affiliate_suffix="", spark=_mock_spark())
+
+        call_kwargs = mock_pc.from_unified_yaml.call_args.kwargs
+        assert call_kwargs["layer"] == "silver"
+
+    def test_propagates_user_prefix_to_pipeline_config(self, tmp_path):
+        """main() must forward user_prefix to PipelineConfig.from_unified_yaml()."""
+        p = tmp_path / "tables.yml"
+        p.write_text(SINGLE_TABLE_YAML)
+
+        with (
+            patch(f"{_ENTRY_MOD}.PipelineConfig") as mock_pc,
+            patch(f"{_ENTRY_MOD}.StreamingPipelineCoordinator"),
+        ):
+            mock_pc.from_unified_yaml.return_value = MagicMock(
+                table="callers", transformers=[], primary_keys=["id"]
+            )
+            main(
+                str(p),
+                layer="bronze",
+                affiliate_suffix="",
+                user_prefix="john_",
+                spark=_mock_spark(),
+            )
+
+        call_kwargs = mock_pc.from_unified_yaml.call_args.kwargs
+        assert call_kwargs["user_prefix"] == "john_"

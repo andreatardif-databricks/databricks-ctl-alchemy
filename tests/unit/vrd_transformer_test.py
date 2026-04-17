@@ -235,3 +235,58 @@ def test_vrd_transformer_100_records_multiple_filters(
     # Verify no filtered records remain using DataFrame operations
     assert result_df.filter("email LIKE '%vrd_delete%'").count() == 0
     assert result_df.filter("status = 'deleted'").count() == 0
+
+
+# =============================================================================
+# Section 7 (P0): Security / eval() tests
+# VRDTransformer does NOT catch eval() errors — they propagate raw.
+# This is a known behavioral gap vs FieldRedactionTransformer.
+# These tests lock in the current behaviour so any fix is a deliberate change.
+# =============================================================================
+
+
+def test_vrd_eval_os_raises_name_error_propagates(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    `os` is not in the VRD eval namespace, so NameError propagates.
+    BEHAVIORAL GAP: unlike FieldRedactionTransformer, VRD has no error handling.
+    """
+    df = spark.createDataFrame([("user_1",)], ["user_id"])
+    sample_config.vrd_filter_config = [{"user_id": "os.getcwd()"}]
+    transformer = VRDTransformer(sample_config, enable_logging=False)
+
+    with pytest.raises(NameError):
+        transformer._transform(df)
+
+
+def test_vrd_eval_open_raises_name_error_propagates(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    `open` is not in the VRD eval namespace({F, df} only), so NameError propagates.
+    """
+    df = spark.createDataFrame([("user_1",)], ["user_id"])
+    sample_config.vrd_filter_config = [{"user_id": "open('/etc/passwd').read()"}]
+    transformer = VRDTransformer(sample_config, enable_logging=False)
+
+    with pytest.raises(NameError):
+        transformer._transform(df)
+
+
+def test_vrd_eval_valid_expression_works(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    A well-formed PySpark expression using F.col() must filter correctly
+    with no exception raised.
+    """
+    data = [("del_1",), ("keep_1",), ("del_2",)]
+    df = spark.createDataFrame(data, ["user_id"])
+    sample_config.vrd_filter_config = [
+        {"user_id": "F.col('user_id').isin(['del_1', 'del_2'])"}
+    ]
+    transformer = VRDTransformer(sample_config, enable_logging=False)
+    result = transformer._transform(df)
+    remaining = {r.user_id for r in result.collect()}
+    assert remaining == {"keep_1"}

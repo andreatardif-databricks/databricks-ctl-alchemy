@@ -67,6 +67,16 @@ class TestTableNameResolver:
         result = resolver.apply_user_prefix("callers", "")
         assert result == "callers"
 
+    def test_extract_firstname_email_with_hyphen_in_local_part(self):
+        """Hyphen is not a separator; 'john-doe' is a single segment before @."""
+        resolver = TableNameResolver()
+        assert resolver.extract_firstname("john-doe@example.com") == "john-doe"
+
+    def test_extract_firstname_email_with_numbers(self):
+        """Digits in the local part are preserved in the firstname."""
+        resolver = TableNameResolver()
+        assert resolver.extract_firstname("john123@example.com") == "john123"
+
     def test_apply_user_prefix_preserves_table_name(self):
         """Test that table name is preserved in output"""
         resolver = TableNameResolver()

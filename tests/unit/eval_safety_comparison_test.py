@@ -18,6 +18,9 @@ pipeline_framework_path = os.path.join(
 sys.path.insert(0, pipeline_framework_path)
 
 from config.pipeline_config import PipelineConfig
+from transformer.transformers.field_redaction_transformer import (
+    FieldRedactionTransformer,
+)
 from transformer.transformers.vrd_transformer import VRDTransformer
 
 
@@ -86,3 +89,53 @@ def test_vrd_transformer_with_restricted_eval(spark: SparkSession):
 
     with pytest.raises(NameError):
         dangerous_transformer._transform(df)
+
+
+# ── P0: Behavioral contrast – VRD propagates, FieldRedaction absorbs ──────────
+
+
+def test_field_redaction_transformer_absorbs_eval_error(spark: SparkSession):
+    """
+    FieldRedactionTransformer catches eval() errors and records them in
+    error_details rather than propagating.  This contrasts with VRDTransformer,
+    which lets the exception escape.
+    """
+    df = spark.createDataFrame([("alice", "alice@example.com")], ["name", "email"])
+    # Seed the error_details column expected by append_errors helper
+    df = df.withColumn(
+        "error_details",
+        F.lit(None).cast(
+            "array<struct<error_code:string,transformer:string,field:string,"
+            "error_message:string,exception:string,timestamp:string>>"
+        ),
+    )
+
+    bad_config = PipelineConfig(table="t", reader="json", loader="append")
+    bad_config.redaction_config = [
+        {
+            "email": {
+                "condition": "__import__('os').system('id')",
+                "redaction_value": "[REDACTED]",
+            }
+        }
+    ]
+
+    transformer = FieldRedactionTransformer(bad_config, enable_logging=False)
+    # Should NOT raise – error is absorbed and recorded
+    result = transformer._transform(df)
+    assert result is not None
+
+
+def test_vrd_transformer_propagates_eval_error(spark: SparkSession):
+    """
+    VRDTransformer does NOT catch eval() errors; the exception propagates.
+    This is an existing known behavioral gap documented in the QA plan.
+    Tests lock in current behaviour so any fix is a deliberate change.
+    """
+    df = spark.createDataFrame([("alice",)], ["name"])
+    config = PipelineConfig(table="t", reader="json", loader="append")
+    config.vrd_filter_config = [{"name": "__import__('os').getcwd()"}]
+
+    transformer = VRDTransformer(config, enable_logging=False)
+    with pytest.raises((NameError, Exception)):
+        transformer._transform(df)
