@@ -156,3 +156,121 @@ class TestConfigMerger:
         result = merger.resolve_sequence_by(table_def)
 
         assert result == []
+
+    # ── Additional P0: all skip-keys verified ─────────────────────────────────
+
+    def test_merge_with_defaults_primary_keys_skipped(self):
+        """primary_keys from layer_config must not leak into the merged dict."""
+        merger = ConfigMerger()
+        result = merger.merge_with_defaults(
+            layer_config={"primary_keys": ["id", "ts"], "reader": "json"},
+            layer_defaults={},
+        )
+        assert "primary_keys" not in result
+        assert result["reader"] == "json"
+
+    def test_merge_with_defaults_sequence_by_skipped(self):
+        """sequence_by from layer_config must not leak into the merged dict."""
+        merger = ConfigMerger()
+        result = merger.merge_with_defaults(
+            layer_config={"sequence_by": ["updated_at"], "loader": "merge"},
+            layer_defaults={},
+        )
+        assert "sequence_by" not in result
+        assert result["loader"] == "merge"
+
+    # ── P0: transformers direct-key replaces defaults ─────────────────────────
+
+    def test_direct_transformers_key_replaces_defaults(self):
+        """
+        When layer_config specifies 'transformers' directly (not transformers_extend),
+        merge_with_defaults replaces the default list entirely.
+        This is the contract that prevents accidental merging.
+        """
+        merger = ConfigMerger()
+        result = merger.merge_with_defaults(
+            layer_config={"transformers": ["redaction"]},
+            layer_defaults={"transformers": ["load_timestamp", "type_cast"]},
+        )
+        # The layer override wins outright
+        assert result["transformers"] == ["redaction"]
+        assert "load_timestamp" not in result["transformers"]
+        assert "type_cast" not in result["transformers"]
+
+    def test_transformers_extend_not_in_merged_result(self):
+        """transformers_extend is a skip-key; it must never appear in merged dict."""
+        merger = ConfigMerger()
+        result = merger.merge_with_defaults(
+            layer_config={"transformers_extend": ["redaction"]},
+            layer_defaults={"transformers": ["load_timestamp"]},
+        )
+        assert "transformers_extend" not in result
+        # Default transformers survive because the extend key was skipped
+        assert result["transformers"] == ["load_timestamp"]
+
+    # ── P1: merge_transformers edge cases ─────────────────────────────────────
+
+    def test_merge_transformers_empty_base(self):
+        """When base is empty, extend list is returned as-is."""
+        merger = ConfigMerger()
+        result = merger.merge_transformers([], ["load_timestamp", "redaction"])
+        assert result == ["load_timestamp", "redaction"]
+
+    def test_merge_transformers_empty_extend(self):
+        """When extend is empty, base is returned unchanged."""
+        merger = ConfigMerger()
+        result = merger.merge_transformers(["load_timestamp"], [])
+        assert result == ["load_timestamp"]
+
+    def test_merge_transformers_both_empty(self):
+        merger = ConfigMerger()
+        assert merger.merge_transformers([], []) == []
+
+    def test_merge_transformers_extend_all_duplicates_of_base(self):
+        """Extending with only duplicates produces no new entries."""
+        merger = ConfigMerger()
+        base = ["load_timestamp", "type_cast", "redaction"]
+        extend = ["load_timestamp", "type_cast", "redaction"]
+        result = merger.merge_transformers(base, extend)
+        assert result == base
+
+    def test_merge_transformers_duplicates_within_extend_list(self):
+        """Duplicates inside the extend list itself are collapsed."""
+        merger = ConfigMerger()
+        result = merger.merge_transformers(
+            ["load_timestamp"], ["redaction", "redaction", "type_cast"]
+        )
+        assert result == ["load_timestamp", "redaction", "type_cast"]
+
+    # ── P1: merge_with_defaults empty-input edge cases ────────────────────────
+
+    def test_merge_with_defaults_empty_layer_config(self):
+        """Empty layer_config returns layer_defaults verbatim."""
+        merger = ConfigMerger()
+        defaults = {
+            "reader": "json",
+            "loader": "merge",
+            "transformers": ["load_timestamp"],
+        }
+        result = merger.merge_with_defaults({}, defaults)
+        assert result == defaults
+
+    def test_merge_with_defaults_empty_layer_defaults(self):
+        """Empty layer_defaults returns only the non-skip keys from layer_config."""
+        merger = ConfigMerger()
+        result = merger.merge_with_defaults({"reader": "kafka", "loader": "append"}, {})
+        assert result == {"reader": "kafka", "loader": "append"}
+
+    # ── P1: merge_transformer_config edge case ────────────────────────────────
+
+    def test_merge_transformer_config_empty_table_config_returns_global(self):
+        """When table-level config is empty, global config is returned unchanged."""
+        merger = ConfigMerger()
+        global_config = {
+            "privateai_url": "https://api.example.com",
+            "privateai_batch_size": 500,
+        }
+        result = merger.merge_transformer_config(
+            global_config, {}, "batch_privateai_scrubber", "silver"
+        )
+        assert result == global_config

@@ -251,3 +251,78 @@ def test_transformer_secret_failure_raises(mock_get_secret, mock_config):
 
     with pytest.raises(RuntimeError):
         DecryptionTransformer(config=mock_config)
+
+
+@patch(
+    "transformer.transformers.decryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: fn,
+)
+@patch("transformer.transformers.decryption_transformer.get_secret")
+def test_decryption_secret_not_logged(mock_get_secret, mock_config):
+    """
+    The encryption key must never appear in any log output.
+    SECURITY: Secrets surfacing in logs would expose them to monitoring dashboards.
+    """
+    secret_value = TEST_KEY
+    mock_get_secret.return_value = secret_value
+
+    with patch("transformer.transformers.decryption_transformer.logger") as mock_log:  # noqa: F401
+        DecryptionTransformer(config=mock_config)
+        all_log_calls = str(mock_log.mock_calls)
+        assert secret_value not in all_log_calls, (
+            "Encryption key must never appear in log output"
+        )
+
+
+@patch(
+    "transformer.transformers.decryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: (lambda col: col),
+)
+@patch("transformer.transformers.decryption_transformer.get_secret")
+def test_aws_key_fetched_exactly_once_across_multiple_transforms(
+    mock_get_secret, mock_config, spark
+):
+    """
+    get_secret() must be called exactly once at __init__, not per transform call.
+    REGRESSION: Calling AWS per-row is a catastrophic performance regression.
+    """
+    mock_get_secret.return_value = TEST_KEY
+
+    transformer = DecryptionTransformer(config=mock_config)
+    # Simulate multiple micro-batch calls
+    df = spark.createDataFrame([("dummy",)], ["col"])
+    transformer._transform(df)
+    transformer._transform(df)
+
+    assert mock_get_secret.call_count == 1, (
+        "AWS Secrets Manager must be called only once (at init), not per transform"
+    )
+
+
+@patch(
+    "transformer.transformers.decryption_transformer.pandas_udf",
+    lambda *a, **k: lambda fn: (lambda col: col),
+)
+@patch("transformer.transformers.decryption_transformer.get_secret")
+def test_empty_decrypt_columns_returns_df_unchanged(
+    mock_get_secret, mock_config, spark
+):
+    """
+    When decrypt_columns is empty, _transform() must return the DataFrame unmodified.
+    """
+    mock_get_secret.return_value = TEST_KEY
+    mock_config.decrypt_config = {"decrypt_columns": []}
+    mock_config.otherproperties = {
+        "encryption_key_secret_arn": "arn:aws:secretsmanager:us-east-1:123456:secret:key",
+        "encryption_key_aws_region": "us-east-1",
+        "encryption_key_service_credential": "test-credential",
+    }
+
+    transformer = DecryptionTransformer(config=mock_config)
+    df = spark.createDataFrame([("hello",)], ["payload"])
+    result = transformer._transform(df)
+
+    # Schema and row count must be unchanged
+    assert result.schema == df.schema
+    assert result.count() == df.count()
+    assert result.collect()[0]["payload"] == "hello"

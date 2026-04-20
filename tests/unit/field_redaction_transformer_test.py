@@ -317,7 +317,129 @@ def test_conditional_redaction_with_string_redaction_value_for_integer_column_(
         assert_df_equality(out, expected)
 
 
-def test_multiple_rules_same_column(spark: SparkSession, sample_config: PipelineConfig):
+# =============================================================================
+# Section 7: Security / eval() sandbox tests
+# These tests verify that FieldRedactionTransformer's eval() sandbox correctly
+# blocks code injection while still capturing the error in error_details.
+# =============================================================================
+
+
+def _df_with_error_col(spark, data, columns):
+    """Helper: build a DataFrame with the error_details column pre-seeded."""
+    from pyspark.sql.functions import lit
+
+    df = spark.createDataFrame(data, columns)
+    return df.withColumn(
+        "error_details",
+        lit(None).cast(
+            "array<struct<error_code:string,transformer:string,field:string,"
+            "error_message:string,exception:string,timestamp:string>>"
+        ),
+    )
+
+
+def test_eval_os_expression_captured_in_error_details(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    `os.getcwd()` in a condition must be captured in error_details, NOT redact the column.
+    `os` is not in the eval namespace, so a NameError is expected; the transformer
+    must absorb it rather than crashing the pipeline.
+    """
+    df = _df_with_error_col(spark, [("alice@example.com",)], ["email"])
+    sample_config.redaction_config = [
+        {"email": {"condition": "os.getcwd()", "redaction_value": "[REDACTED]"}}
+    ]
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    result = tr._transform(df)
+    # Transformer must NOT raise
+    assert result is not None
+    # error_details must be non-null for the affected row
+    row = result.collect()[0]
+    assert row["error_details"] is not None, (
+        "NameError must be captured in error_details"
+    )
+    assert row["error_details"][0]["error_code"] == "REDACTION_CONFIG_ERROR"
+    assert row["error_details"][0]["transformer"] == "FieldRedactionTransformer"
+    assert row["error_details"][0]["field"] == "email"
+    # Column must NOT have been redacted
+    assert row["email"] == "alice@example.com"
+
+
+def test_eval_open_builtin_captured_in_error_details(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    `open('/etc/passwd').read()` must be blocked: `open` is not in the sandbox.
+    Error must be captured in error_details; column must be left unchanged.
+    """
+    df = _df_with_error_col(spark, [("bob@example.com",)], ["email"])
+    sample_config.redaction_config = [
+        {
+            "email": {
+                "condition": "open('/etc/passwd').read()",
+                "redaction_value": "[REDACTED]",
+            }
+        }
+    ]
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    result = tr._transform(df)
+    assert result is not None
+    row = result.collect()[0]
+    assert row["error_details"] is not None
+    assert row["error_details"][0]["error_code"] == "REDACTION_CONFIG_ERROR"
+    assert row["email"] == "bob@example.com"
+
+
+def test_eval_import_blocked_captured_in_error_details(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    `__import__('os')` in a condition must be blocked: `__builtins__` is {}.
+    Error captured in error_details; column unchanged.
+    """
+    df = _df_with_error_col(spark, [("carol@example.com",)], ["email"])
+    sample_config.redaction_config = [
+        {
+            "email": {
+                "condition": "__import__('os').system('id')",
+                "redaction_value": "[REDACTED]",
+            }
+        }
+    ]
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    result = tr._transform(df)
+    assert result is not None
+    row = result.collect()[0]
+    assert row["error_details"] is not None
+    assert row["email"] == "carol@example.com"
+
+
+def test_eval_valid_F_and_df_expression_works(
+    spark: SparkSession, sample_config: PipelineConfig
+):
+    """
+    A well-formed PySpark condition using F.col() must redact correctly
+    with no errors captured.
+    """
+    df = _df_with_error_col(spark, [("US",), ("IN",)], ["country"])
+    sample_config.redaction_config = [
+        {
+            "country": {
+                "condition": "F.col('country') == 'US'",
+                "redaction_value": "[REDACTED]",
+            }
+        }
+    ]
+    sample_config.default_redaction_value = "[REDACTED]"
+    tr = FieldRedactionTransformer(config=sample_config, enable_logging=False)
+    result = tr._transform(df)
+    rows = {r["country"] for r in result.collect()}
+    assert "[REDACTED]" in rows
+    assert "IN" in rows
+    # No rows should have error_details set
+    error_rows = [r for r in result.collect() if r["error_details"] is not None]
+    assert len(error_rows) == 0
     sample_config.redaction_config = [
         {
             "name": {

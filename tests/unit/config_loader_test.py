@@ -7,6 +7,9 @@ import textwrap
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
+import yaml
+
 # Add src directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "src"))
 
@@ -43,6 +46,60 @@ class TestConfigLoader:
         result = loader.apply_environment_substitution(content, {"env": "stage"})
         assert "ctl_stage_bronze" in result
         assert "stage_schema" in result
+
+    # ── P0: Negative tests ─────────────────────────────────────────────────────
+
+    def test_load_yaml_raises_file_not_found_when_path_missing(self, tmp_path):
+        """load_yaml must raise FileNotFoundError for a non-existent path."""
+        loader = ConfigLoader()
+        with pytest.raises(FileNotFoundError):
+            loader.load_yaml(str(tmp_path / "does_not_exist.yml"))
+
+    def test_load_yaml_raises_yaml_error_on_malformed_content(self, tmp_path):
+        """load_yaml must raise yaml.YAMLError for malformed YAML content."""
+        bad_yaml = tmp_path / "bad.yml"
+        bad_yaml.write_text("key: [unclosed bracket\n  nested: value")
+        loader = ConfigLoader()
+        with pytest.raises(yaml.YAMLError):
+            loader.load_yaml(str(bad_yaml))
+
+    # ── P1: Substitution edge cases ────────────────────────────────────────────
+
+    def test_apply_environment_substitution_variable_appears_multiple_times_same_string(
+        self,
+    ):
+        """A placeholder appearing 3 times in the same string must all be replaced."""
+        loader = ConfigLoader()
+        content = "a: ${env}, b: ${env}, c: ${env}"
+        result = loader.apply_environment_substitution(content, {"env": "dev"})
+        assert result == "a: dev, b: dev, c: dev"
+
+    def test_apply_environment_substitution_no_matching_variable_leaves_placeholder(
+        self,
+    ):
+        """A placeholder with no matching substitution key is left unchanged."""
+        loader = ConfigLoader()
+        content = "catalog: ${other_var}"
+        result = loader.apply_environment_substitution(content, {"env": "dev"})
+        assert result == "catalog: ${other_var}"
+
+    def test_load_and_substitute_with_empty_substitutions_dict(self, tmp_path):
+        """An empty substitutions dict must return the parsed YAML unchanged."""
+        loader = ConfigLoader()
+        p = tmp_path / "plain.yml"
+        p.write_text("key: value\n")
+        result = loader.load_and_substitute(str(p), {})
+        assert result == {"key": "value"}
+
+    def test_load_and_substitute_variable_not_in_substitutions_left_as_is(
+        self, tmp_path
+    ):
+        """Unresolved ${env} placeholder survives yaml.safe_load as a plain string."""
+        loader = ConfigLoader()
+        p = tmp_path / "unresolved.yml"
+        p.write_text("catalog: ${env}_bronze\n")
+        result = loader.load_and_substitute(str(p), {})
+        assert result["catalog"] == "${env}_bronze"
 
 
 class TestDeepMerge:
