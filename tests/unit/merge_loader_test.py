@@ -191,8 +191,12 @@ def test_merge_loader_registers_cdc_flow_correctly(
         "Target must be fully qualified table name from layer defaults"
     )
     assert call_kwargs["primary_keys"] == ["id"], "Primary keys must match config"
-    assert call_kwargs["sequence_by"] == ["last_modified_time", "enqueue_time"], (
-        "Sequence column must match config"
+    # Source event time MUST come before last_modified_time. Auto CDC compares
+    # the list lexicographically as a struct, so prepending an ingestion-time
+    # column would let replays overwrite newer source data. See:
+    # vault/data-eng/debug/auto-cdc-sequence-by-ordering.md
+    assert call_kwargs["sequence_by"] == ["enqueue_time", "last_modified_time"], (
+        "Source event column must dominate; last_modified_time is tiebreaker only"
     )
     assert call_kwargs["source"] == "silver_catalog_silver_schema_test_table_view", (
         f"Source must be the view name with dots replaced {call_kwargs['source']}"
@@ -369,3 +373,162 @@ def test_merge_loader_passes_optional_cdc_parameters(
     assert call_kwargs["apply_as_truncates"] == "operation = 'TRUNCATE'"
     assert call_kwargs["except_column_list"] == ["_rescued_data", "_metadata"]
     assert call_kwargs["stored_as_scd_type"] == 2, "Should support SCD Type 2"
+
+
+# =============================================================================
+# Regression tests for the `sequence_by` column-order bug.
+#
+# Auto CDC compares a multi-column `sequence_by` as a struct, lexicographically.
+# `last_modified_time` is wall-clock ingestion time stamped inside the view
+# (current_timestamp). If it comes BEFORE the source event-time column,
+# replays and late arrivals silently overwrite newer source data.
+#
+# These tests pin the contract: source columns dominate, `last_modified_time`
+# is appended only as a deterministic tiebreaker.
+#
+# See: vault/data-eng/debug/auto-cdc-sequence-by-ordering.md
+# =============================================================================
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.quarantine_merge_flow")
+def test_sequence_by_source_column_dominates_for_silver(
+    mock_quarantine, mock_cdc, mock_view, mock_streaming
+):
+    """Silver CDC flow must list source column FIRST, last_modified_time LAST."""
+    mock_spark = MagicMock()
+    config = PipelineConfig(
+        table="users",
+        spark=mock_spark,
+        primary_keys=["id"],
+        sequence_by=["updated_at"],
+        loader="merge",
+        metadata={"layer": "silver"},
+        source_catalog="ctl_dev_silver",
+        source_schema="chimeradb",
+        target_catalog="ctl_dev_silver",
+        target_schema="chimeradb",
+    )
+
+    MergeLoader(config).build_and_register(reader=Mock(), transformer=None)
+
+    sequence_by = mock_cdc.call_args.kwargs["sequence_by"]
+    assert sequence_by[0] == "updated_at", (
+        f"Source event column must be first (dominant). Got: {sequence_by}"
+    )
+    assert sequence_by[-1] == "last_modified_time", (
+        f"last_modified_time must be last (tiebreaker only). Got: {sequence_by}"
+    )
+    assert sequence_by == ["updated_at", "last_modified_time"]
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+def test_sequence_by_source_column_dominates_for_bronze(
+    mock_cdc, mock_view, mock_streaming
+):
+    """Bronze CDC flow must also list source column FIRST."""
+    mock_spark = MagicMock()
+    config = PipelineConfig(
+        table="follow_ups",
+        spark=mock_spark,
+        primary_keys=["id"],
+        sequence_by=["updated_at"],
+        loader="merge",
+        metadata={"layer": "bronze"},
+    )
+
+    MergeLoader(config).build_and_register(reader=Mock(), transformer=None)
+
+    sequence_by = mock_cdc.call_args.kwargs["sequence_by"]
+    assert sequence_by[0] == "updated_at", (
+        f"Bronze must also have source column first. Got: {sequence_by}"
+    )
+    assert sequence_by == ["updated_at", "last_modified_time"]
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+def test_sequence_by_preserves_multi_column_source_order(
+    mock_cdc, mock_view, mock_streaming
+):
+    """Multi-column source sequence_by must keep its order, with last_modified_time appended."""
+    mock_spark = MagicMock()
+    config = PipelineConfig(
+        table="events",
+        spark=mock_spark,
+        primary_keys=["event_id"],
+        sequence_by=["event_time", "source_seq"],
+        loader="merge",
+        metadata={"layer": "bronze"},
+    )
+
+    MergeLoader(config).build_and_register(reader=Mock(), transformer=None)
+
+    sequence_by = mock_cdc.call_args.kwargs["sequence_by"]
+    assert sequence_by == ["event_time", "source_seq", "last_modified_time"], (
+        "Source columns must keep declared order; last_modified_time appended at end. "
+        f"Got: {sequence_by}"
+    )
+
+
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_streaming_table")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_view")
+@patch("loader.loaders.merge_loader.StreamingTableBuilder.register_cdc_flow")
+@patch(
+    "loader.loaders.merge_loader.StreamingTableBuilder.register_reprocessing_ready_view"
+)
+@patch("loader.loaders.merge_loader.is_table_exist", return_value=True)
+def test_sequence_by_source_column_dominates_for_replay_flow(
+    mock_table_exists,
+    mock_replay_view,
+    mock_cdc,
+    mock_view,
+    mock_streaming,
+):
+    """The quarantine replay flow must also order source column first.
+
+    This is the most important case: replays are EXACTLY when the bug fires —
+    a row sat in quarantine for days, then gets re-emitted with today's
+    last_modified_time. If last_modified_time dominated, the replayed (older)
+    row would overwrite a newer source row in Silver.
+    """
+    mock_spark = MagicMock()
+    # Make the reprocessing-staging existence path register the replay flow:
+    # the loader checks `is_table_exist` (mocked True) and that the filtered
+    # df is non-empty.
+    mock_df = MagicMock()
+    filtered_df = MagicMock()
+    filtered_df.isEmpty.return_value = False
+    mock_df.filter.return_value = filtered_df
+    mock_spark.table.return_value = mock_df
+
+    config = PipelineConfig(
+        table="users",
+        spark=mock_spark,
+        primary_keys=["id"],
+        sequence_by=["updated_at"],
+        loader="merge",
+        metadata={"layer": "bronze"},
+        target_catalog="ctl_dev_bronze",
+        target_schema="chimeradb",
+    )
+
+    MergeLoader(config).build_and_register(reader=Mock(), transformer=None)
+
+    # Two CDC flows registered: replay flow first, then main bronze CDC flow.
+    # Both must satisfy the ordering invariant.
+    assert mock_cdc.call_count == 2, (
+        f"Expected replay flow + main CDC flow. Got {mock_cdc.call_count} calls."
+    )
+
+    replay_call_kwargs = mock_cdc.call_args_list[0].kwargs
+    assert replay_call_kwargs["flow_name"] == "users_replay_flow"
+    assert replay_call_kwargs["sequence_by"] == ["updated_at", "last_modified_time"], (
+        "Replay flow must put source column first — this is exactly the path "
+        f"where the bug causes silent data loss. Got: {replay_call_kwargs['sequence_by']}"
+    )
