@@ -63,6 +63,9 @@ class PipelineConfig:
     # Source path for readers that need it
     source_path: str = ""
 
+    # Decryption Configuration
+    decrypt_config: dict[str, Any] = field(default_factory=dict)
+
     # Additional properties for specific sources
     otherproperties: dict[str, Any] = field(default_factory=dict)
 
@@ -133,7 +136,12 @@ class PipelineConfig:
         spark: Any = None,
         service_credential_name: str | None = None,
         datadog_secret_arn: str | None = None,
+        encryption_key_secret_arn: str | None = None,
         aws_region: str | None = None,
+        redpanda_account_env: str = "preprod",
+        global_config_path: str | None = None,
+        privateai_url: str | None = None,
+        privateai_batch_size: str | None = None,
     ) -> "PipelineConfig":
         """
         Create PipelineConfig from unified multi-table YAML configuration.
@@ -175,10 +183,17 @@ class PipelineConfig:
             substitutions["service_credential_name"] = service_credential_name
         if datadog_secret_arn is not None:
             substitutions["datadog_secret_arn"] = datadog_secret_arn
+        if encryption_key_secret_arn is not None:
+            substitutions["encryption_key_secret_arn"] = encryption_key_secret_arn
         if aws_region is not None:
             substitutions["aws_region"] = aws_region
+        substitutions["redpanda_account_env"] = redpanda_account_env
+        if privateai_url is not None:
+            substitutions["privateai_url"] = privateai_url
+        if privateai_batch_size is not None:
+            substitutions["privateai_batch_size"] = privateai_batch_size
 
-        config = loader.load_and_substitute(yaml_path, substitutions)
+        config = loader.load_merged(global_config_path, yaml_path, substitutions)
 
         # Find the table definition
         tables = config.get("tables", [])
@@ -313,6 +328,7 @@ class PipelineConfig:
             source_path=source_path,
             default_redaction_value=merged_config.get("default_redaction_value", ""),
             otherproperties=otherproperties,
+            decrypt_config=merged_config.get("decryption", ""),
             json_spec=json_spec,
             transformers=transformers,
             type_cast_config=merged_config.get("type_cast", {}),

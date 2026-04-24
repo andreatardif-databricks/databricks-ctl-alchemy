@@ -10,12 +10,14 @@ targets:
       # warehouse_id: c3e95da9d3a5fac5 # Set the warehouse ID for the FinOps dashboard in the local environment
       bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}/files
       workspace: ${workspace.host}
-      serverless: true # Controls DLT 'serverless' pipeline setting (true/false)
+      serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
       user_prefix: ${workspace.current_user.short_name}_ # Enable isolated development with user-specific table names
       affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
       service_credential_name: "hermes-ctl-dev-aws-secrets-manager"
       datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/ctl-dev-us-east-1-datadog-api-key-oSACHt"
+      encryption_key_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:ETL/us-stage-encryption-key-bBuJdy"
       aws_region: "us-east-1"
+      privateai_url: "https://private-ai.private.ctl-dev.ctlinternal.org:443"
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})

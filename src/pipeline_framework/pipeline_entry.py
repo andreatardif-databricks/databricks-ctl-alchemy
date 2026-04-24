@@ -41,6 +41,7 @@ def main(
     affiliate_suffix: str | None = None,
     user_prefix: str = None,
     spark: SparkSession = None,
+    redpanda_account_env: str = "preprod",
 ):
     """
     Main entry point for pipeline execution
@@ -67,21 +68,33 @@ def main(
     workspace = spark.conf.get("workspace") if spark is not None else None
     service_credential_name = spark.conf.get("service_credential_name")
     datadog_secret_arn = spark.conf.get("datadog_secret_arn")
+    encryption_key_secret_arn = spark.conf.get("encryption_key_secret_arn")
     aws_region = spark.conf.get("aws_region")
+    redpanda_account_env = spark.conf.get("redpanda_account_env", "preprod")
+    global_config_path = (
+        spark.conf.get("global_config_path", "") if spark is not None else ""
+    )
+    privateai_url = spark.conf.get("privateai_url", "") if spark is not None else ""
+    privateai_batch_size = (
+        spark.conf.get("privateai_batch_size", "100") if spark is not None else "100"
+    )
+
+    substitutions = {
+        "env": env,
+        "bundle_env": bundle_env,
+        "affiliate_suffix": affiliate_suffix,
+        "workspace": workspace,
+        "service_credential_name": service_credential_name,
+        "datadog_secret_arn": datadog_secret_arn,
+        "encryption_key_secret_arn": encryption_key_secret_arn,
+        "aws_region": aws_region,
+        "redpanda_account_env": redpanda_account_env,
+        "privateai_url": privateai_url,
+        "privateai_batch_size": privateai_batch_size,
+    }
 
     loader = ConfigLoader()
-    config = loader.load_and_substitute(
-        config_path,
-        {
-            "env": env,
-            "bundle_env": bundle_env,
-            "affiliate_suffix": affiliate_suffix,
-            "workspace": workspace,
-            "service_credential_name": service_credential_name,
-            "datadog_secret_arn": datadog_secret_arn,
-            "aws_region": aws_region,
-        },
-    )
+    config = loader.load_merged(global_config_path, config_path, substitutions)
     tables = config.get("tables", [])
 
     logger.info("Found %d tables to process for %s layer", len(tables), layer)
@@ -100,6 +113,7 @@ def main(
         # Build PipelineConfig directly from unified YAML
         pipeline_config = PipelineConfig.from_unified_yaml(
             yaml_path=config_path,
+            global_config_path=global_config_path,
             table_name=table_name,
             layer=layer,
             env=env,
@@ -110,7 +124,11 @@ def main(
             spark=spark,
             service_credential_name=service_credential_name,
             datadog_secret_arn=datadog_secret_arn,
+            encryption_key_secret_arn=encryption_key_secret_arn,
             aws_region=aws_region,
+            redpanda_account_env=redpanda_account_env,
+            privateai_url=privateai_url,
+            privateai_batch_size=privateai_batch_size,
         )
 
         logger.info("Table config primary_keys: %s", pipeline_config.primary_keys)
@@ -149,6 +167,8 @@ if __name__ == "__main__":
         # Keep only the part before @ (e.g., "surya.test@v4c.ai" -> "surya.test")
         user_prefix = user_prefix.split("@")[0]
 
+    redpanda_account_env = spark.conf.get("redpanda_account_env", "preprod")
+
     if not config_path:
         raise RuntimeError(
             "Config path not provided. Set 'config_path' in Spark configuration"
@@ -162,4 +182,13 @@ if __name__ == "__main__":
         "Using user_prefix: %s (firstname will be prefixed to tables for local deployments)",
         user_prefix,
     )
-    main(config_path, layer, env, bundle_env, affiliate_suffix, user_prefix, spark)
+    main(
+        config_path,
+        layer,
+        env,
+        bundle_env,
+        affiliate_suffix,
+        user_prefix,
+        spark,
+        redpanda_account_env,
+    )

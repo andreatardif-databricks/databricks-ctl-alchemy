@@ -132,8 +132,11 @@ class MergeLoader(BaseLoader):
                             target=target_table,
                             source=full_replay_view_name,
                             primary_keys=self.config.primary_keys,
-                            sequence_by=["last_modified_time"]
-                            + self.config.sequence_by,
+                            # Source event time dominates; ingestion time is a
+                            # deterministic tiebreaker only. Reversing this order
+                            # lets replays overwrite newer source data.
+                            sequence_by=self.config.sequence_by
+                            + ["last_modified_time"],
                             flow_name=f"{self.config.table}_replay_flow",
                             layer="bronze",
                         )
@@ -147,12 +150,17 @@ class MergeLoader(BaseLoader):
             # The view serves as the source for the CDC flow
             # AUTO CDC automatically detects and processes CDF from source tables
             # CRITICAL: Always suppress deletes. Data is never destroyed in any layer.
+            # Source event time dominates; ingestion time is a deterministic
+            # tiebreaker only. Auto CDC compares the sequence_by list as a
+            # struct (lexicographic), so the source column must come first —
+            # otherwise replays and late arrivals overwrite newer source data.
+            sequence_by_cols = self.config.sequence_by + ["last_modified_time"]
             if layer == "silver":
                 StreamingTableBuilder.register_cdc_flow(
                     target=target_table,
                     source=full_view_name,
                     primary_keys=self.config.primary_keys,
-                    sequence_by=["last_modified_time"] + self.config.sequence_by,
+                    sequence_by=sequence_by_cols,
                     apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
                     apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver
                     except_column_list=getattr(self.config, "except_column_list", None),
@@ -163,7 +171,7 @@ class MergeLoader(BaseLoader):
                     target=target_table,
                     source=full_view_name,
                     primary_keys=self.config.primary_keys,
-                    sequence_by=["last_modified_time"] + self.config.sequence_by,
+                    sequence_by=sequence_by_cols,
                     layer="bronze",
                     apply_as_truncates=getattr(self.config, "apply_as_truncates", None),
                     apply_as_deletes="false",  # Hardcoded safety for both Bronze & Silver

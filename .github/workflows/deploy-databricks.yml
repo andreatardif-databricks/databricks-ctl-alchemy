@@ -167,7 +167,7 @@ jobs:
           DD_SITE: ${{ env.DD_SITE }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
-          npx --yes @datadog/datadog-ci@latest dora deployment \
+          npx --yes @datadog/datadog-ci@5.11.0 dora deployment \
           --service "${SERVICE_NAME}" \
           --env "${{ inputs.environment }}" \
           --version "${VERSION}" \
@@ -238,11 +238,11 @@ jobs:
           environment: ${{ inputs.environment }}
           DD_BETA_COMMAND_ENABLED: true
         run: |
-          npx --yes @datadog/datadog-ci@latest dora deployment \
+          npx --yes @datadog/datadog-ci@5.11.0 dora deployment \
           --service "${SERVICE_NAME}" \
           --env "${{ inputs.environment }}" \
           --version "${VERSION}" \
-          --started-at "${DEPLOY_START_TIME}" 
+          --started-at "${DEPLOY_START_TIME}"
 
       - name: Report Datadog Deployment Failure via npx
         if: failure()
@@ -254,7 +254,7 @@ jobs:
           environment: ${{ inputs.environment }}
           TEAM_NAME: data-engineering
           
-        run: npx --yes node .github/scripts/report_failure_events.js
+        run: node .github/scripts/report_failure_events.js
 
       - name: Summary
         run: |

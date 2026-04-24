@@ -15,7 +15,9 @@ targets:
       affiliate_suffix: "dedryrun" # Chimera dry-run tables used in dev
       service_credential_name: "hermes-ctl-external-contractors-aws-secrets-manager"
       datadog_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:datadog/databricks-integrations-api-key-ctl-dev-us-east-1-MPD41D"
+      encryption_key_secret_arn: "arn:aws:secretsmanager:us-east-1:135624721198:secret:ETL/us-stage-encryption-key-bBuJdy"
       aws_region: "us-east-1"
+      privateai_url: "https://private-ai.private.ctl-dev.ctlinternal.org:443"
 
       # =========================================================================
       # Identity Definitions (define once, reference everywhere with ${var.*})

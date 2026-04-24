@@ -41,6 +41,10 @@ variables:
     description: "ARN of the Datadog API key stored in AWS Secrets Manager. Override per environment when using AWS Secrets Manager."
     default: ""
 
+  encryption_key_secret_arn:
+    description: "ARN of the encryption key stored in AWS Secrets Manager. Override per environment when using AWS Secrets Manager"
+    default: ""
+
   aws_region:
     description: "AWS region where the Datadog API key secret is stored. Override per environment when using AWS Secrets Manager."
     default: "us-east-1"
@@ -48,6 +52,10 @@ variables:
   affiliate_suffix:
     description: "Environment-specific suffix appended to Chimera source table names. Set per environment (e.g. dedryrun for dev, ctl for stage/prod)."
     default: "ctl"
+
+  redpanda_account_env:
+    description: "AWS account tier used in the Redpanda S3 bucket name. 'preprod' for dev/stage, 'prod' for production."
+    default: "preprod"
 
   # Identity variables (overridden per target)
   admin_group:
@@ -94,6 +102,18 @@ variables:
     description: "UC Service Credential name for AWS Secrets Manager access on DLT classic compute. Set per environment when serverless: false. Leave empty for serverless environments."
     default: ""
 
+  privateai_url:
+    description: "Base URL of the PrivateAI REST API endpoint. Must be set per environment — there is no safe cross-environment default."
+    default: ""
+
+  privateai_batch_size:
+    description: "Number of records per PrivateAI API request. Tune per environment based on capacity (e.g. 100 for dev, 500 for prod)."
+    default: "100"
+
+  global_config_path:
+    description: "Workspace path to the shared pipeline config (global.conf) merged as base before each pipeline's tables.conf."
+    default: ""
+
   alchemy_version:
     description: "Alchemy wheel version deployed to commons volume. Must match the built wheel filename."
     default: "0.0.1"
@@ -122,6 +142,9 @@ include:
   - src/pipeline_framework/pipelines/chimera/*.yml
 
   # WIP pipelines — uncomment on feature branches to deploy to dev only
+  # - src/pipeline_framework/pipelines/salesforce/**/*.yml
+  # - src/pipeline_framework/pipelines/alchemer/**/*.yml
+  # - src/pipeline_framework/pipelines/platform/*.yml
   # - src/pipeline_framework/pipelines/salesforce/*.yml
   # - src/pipeline_framework/pipelines/alchemer/*.yml
 

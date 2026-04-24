@@ -118,7 +118,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: smoke-results
+          name: smoke-results-${{ inputs.environment }}
           path: smoke-results.xml
           retention-days: 30
 
@@ -129,4 +129,4 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "- **Environment**: ${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Git Ref**: ${{ inputs.git_ref }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Results artifact**: smoke-results.xml" >> $GITHUB_STEP_SUMMARY
+          echo "- **Results artifact**: smoke-results-${{ inputs.environment }}" >> $GITHUB_STEP_SUMMARY
