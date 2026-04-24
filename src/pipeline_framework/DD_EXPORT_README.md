@@ -15,29 +15,34 @@ Event Log Tables (log_<pipeline_name>)
     ↓
 Dynamic Table Discovery (SHOW TABLES)
     ↓
-Unified Streaming Table (unified_event_logs)
+Stream Union (in route_to_datadog)
     ↓
 foreach_batch_sink (datadog_sink)
     ↓
 Datadog API
 ```
 
+**Key Design Decision**: No intermediate DLT table is created. Discovery and streaming happen directly within the `route_to_datadog()` function, which feeds the `datadog_sink`.
+
 ## Key Components
 
-### 1. Dynamic Table Discovery (`unified_event_logs_flow()`)
+### 1. Dynamic Table Discovery & Stream Union (`route_to_datadog()`)
 
-**Purpose**: Discovers all event log tables dynamically without hardcoding table names.
+**Purpose**: Discovers all event log tables dynamically and streams directly to Datadog sink.
 
 **How it works**:
 - Queries `SHOW TABLES IN {catalog}.{schema}` to list all tables in the `monitoring_logs` schema
 - Filters tables starting with `log_` prefix (DLT event log naming convention)
 - Creates individual streaming DataFrames for each discovered table using SQL `STREAM()` function
-- Unions all streams into a single `unified_event_logs` table
+- Unions all streams into a single unified stream (no intermediate table)
+- Returns the unified stream to `@dlt.append_flow(target="datadog_sink")`
 
 **Key Features**:
 - **Dynamic**: Automatically picks up new pipelines as they publish events
+- **No intermediate table**: Reduces latency and storage overhead
 - **No hardcoding**: Table names are discovered at runtime
 - **Handles special characters**: Uses backticks for table names with hyphens (e.g., `log_chimeradb-bronze-dlt-pipeline`)
+- **Source tracking**: Adds `source_table` column to identify origin pipeline
 
 ```python
 # Example discovery
@@ -46,31 +51,32 @@ SHOW TABLES IN ctl_dev_silver.monitoring_logs
 → log_pipeline_2
 → log_chimeradb-bronze-dlt-pipeline
 
-# Result: Union of all three streams into unified_event_logs
+# Result: Union of all three streams, returned to datadog_sink
 ```
 
-### 2. Event Log Unification
+### 2. Stream Union Strategy
 
-**Stream Union Strategy**:
 - Uses `unionByName()` with `allowMissingColumns=True` to safely merge streams with different schemas
-- Adds `source_table` column to each row to track which pipeline it originated from
+- Adds `source_table` column via `lit()` to each row to track which pipeline it originated from
 - Handles schema evolution gracefully (new fields added later won't break the pipeline)
 
-### 3. Datadog Export Sink (`push_to_datadog()`)
+### 3. Datadog Export Sink (`push_to_datadog()` & `datadog_sink`)
 
-**Pattern**: `@dlt.foreach_batch_sink(name="datadog_sink")`
+**Pattern**: `@dlt.foreach_batch_sink(name="datadog_sink")` with `@dlt.append_flow(target="datadog_sink")`
 
 **How it works**:
-1. DLT triggers this function for every micro-batch arriving at `unified_event_logs`
-2. Receives a standard Batch DataFrame (not streaming)
-3. Checks if batch is empty to avoid unnecessary processing
-4. Transforms rows to Datadog-compatible format
-5. Pushes entries to Datadog via `MonitoringClient`
+1. `route_to_datadog()` discovers tables and returns unified stream
+2. `@dlt.append_flow(target="datadog_sink")` routes this stream to the sink
+3. DLT triggers `datadog_sink()` for every micro-batch from the unified stream
+4. Receives a standard Batch DataFrame (not streaming)
+5. Checks if batch is empty to avoid unnecessary processing
+6. Calls `push_to_datadog_batch()` to transform and push to Datadog
 
 **Micro-batch Processing**:
 - Events are batched automatically by DLT (typically every 5-10 seconds)
 - Each batch gets a unique `batch_id` for tracking and debugging
 - Failed batches raise exceptions and are visible in pipeline logs
+- Source pipeline is tracked via `source_table` column
 
 ### 4. Event Transformation (`push_to_datadog_batch()`)
 
@@ -174,17 +180,17 @@ Tables:   log_{pipeline_name}       (e.g., log_chimeradb-bronze-dlt-pipeline)
 │  ├── log_chimeradb-bronze-dlt-pipeline                  │
 │  └── ... (one table per pipeline)                       │
 └───────────────────┬─────────────────────────────────────┘
-                    │ Discovered & unified by
+                    │ Discovered & unified in
                     ↓
          ┌──────────────────────────┐
-         │  unified_event_logs      │ ← DLT Streaming Table
-         │  (bronze quality)        │
+         │  route_to_datadog()      │ ← Discovers & unions
+         │  (no intermediate table) │    (fed to datadog_sink)
          └──────────────┬───────────┘
                         │ Exported by
                         ↓
             ┌──────────────────────────┐
             │   Datadog                │ ← External Monitoring
-            │
+            │   (Real-time dashboard)  │
             └──────────────────────────┘
 ```
 
@@ -220,18 +226,17 @@ SELECT * FROM ctl_dev_silver.monitoring_logs.log_pipeline_2
 UNION ALL
 SELECT * FROM ctl_dev_silver.monitoring_logs.log_pipeline_3
 
--- After: Single unified view
-SELECT * FROM ctl_dev_silver.monitoring_logs.unified_event_logs
--- Returns events from ALL pipelines in chronological order
--- WITH source_table column to identify origin
+-- Now: Dynamically discovered and streamed without creating intermediate table
+-- route_to_datadog() discovers and unions all tables
+-- Results go directly to datadog_sink for Datadog export
 ```
 
 #### Querying Event Logs
 
 ```sql
--- Find all errors across all pipelines
+-- Find all errors across all pipelines from source tables
 SELECT 
-    source_table,
+    table_name,
     event_type,
     message,
     timestamp,
@@ -241,15 +246,15 @@ WHERE event_type IN ('RUN_FAILURE', 'TASK_FAILURE')
   AND timestamp > CURRENT_TIMESTAMP - INTERVAL 24 HOURS
 ORDER BY timestamp DESC
 
--- Pipeline health summary
+-- Pipeline health summary from individual tables
 SELECT 
-    source_table,
+    'log_bronze_pipeline' as source_table,
     DATE(timestamp) as run_date,
     COUNT(*) as total_events,
     COUNTIF(event_type = 'RUN_FAILURE') as failures,
     COUNTIF(event_type = 'RUN_SUCCESS') as successes
-FROM ctl_dev_silver.monitoring_logs.unified_event_logs
-GROUP BY source_table, run_date
+FROM ctl_dev_silver.monitoring_logs.log_bronze_pipeline
+GROUP BY run_date
 ORDER BY run_date DESC
 ```
 
@@ -260,8 +265,37 @@ ORDER BY run_date DESC
 - **Retention**: Configure based on business needs (not auto-managed)
 - **Optimization**: DLT automatically optimizes Z-order on `timestamp` column
 
-## Event Log Table Structure
+## Data Flow Example
 
+```python
+# 1. DLT pipeline writes events to event log
+event_log_table: log_chimeradb-bronze-dlt-pipeline
+├── event_type: "RUN_FAILURE"
+├── message: "Bronze pipeline run failed"
+├── timestamp: "2026-04-24T10:30:45Z"
+├── pipeline_id: "chimeradb-bronze-dlt-pipeline"
+└── details: {...error details...}
+
+# 2. dd_export discovers and streams this table
+route_to_datadog() discovers: log_chimeradb-bronze-dlt-pipeline
+└── STREAM(`log_chimeradb-bronze-dlt-pipeline`)
+    + withColumn("source_table", lit("log_chimeradb-bronze-dlt-pipeline"))
+
+# 3. foreach_batch_sink processes micro-batches directly to Datadog
+Batch 0: 25 events
+→ datadog_sink receives batch
+→ Transform to Datadog format
+→ Push to Datadog API
+→ Success: 25 events exported
+
+Batch 1: 13 events
+→ datadog_sink receives batch
+→ Transform to Datadog format
+→ Push to Datadog API
+→ Success: 13 events exported
+```
+
+## Event Log Table Structure
 
 DLT automatically creates event log tables with naming convention:
 

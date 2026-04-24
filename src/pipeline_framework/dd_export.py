@@ -29,6 +29,7 @@ import dlt
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import (
     col,
+    lit,
 )
 
 # Add parent directory to path for imports
@@ -231,34 +232,57 @@ def push_to_datadog_batch(
         ) from e
 
 
-# Declare the streaming table
-dlt.create_streaming_table(
-    name="unified_event_logs",
-    comment="Real-time unified stream of all DLT pipeline event logs",
-    partition_cols=None,
-    table_properties={
-        "quality": "bronze",
-        "description": "Combines event logs from all active DLT pipelines",
-    },
-)
+# =============================================================================
+# DATADOG EXPORT (foreach_batch_sink)
+# =============================================================================
+# This sink is triggered for each micro-batch of discovered event log tables
+# and pushes events to Datadog via MonitoringClient.
+# =============================================================================
 
 
-# Define the data flow for the streaming table
-@dlt.append_flow(
-    target="unified_event_logs",
-)
-def unified_event_logs_flow() -> DataFrame:
+@dlt.foreach_batch_sink(name="datadog_sink")
+def push_to_datadog(batch_df: DataFrame, batch_id: int) -> None:
     """
-    Main DLT streaming table that combines all pipeline event logs.
+    DLT sink that pushes events to Datadog.
 
-    This table:
-    - Discovers event log tables dynamically
-    - Streams events from all pipelines in real-time
-    - Transforms data for Datadog integration
-    - Handles late-arriving events and schema evolution
+    This function is triggered for every micro-batch appended to the
+    streaming data from route_to_datadog. foreach_batch_sink receives a
+    standard Batch DataFrame and writes to an external system (Datadog).
     """
-    logger.info("Starting unified_event_logs streaming table")
+    # Check if batch is empty before processing
+    if batch_df.isEmpty():
+        logger.info(f"Batch {batch_id}: Empty batch, skipping Datadog push")
+        return
 
+    logger.info(f"Batch {batch_id}: Processing micro-batch for Datadog export")
+
+    try:
+        spark = SparkSession.getActiveSession()
+        environment = spark.conf.get("bundle_env", "dev")
+
+        # Reuse existing batch logic
+        push_to_datadog_batch(batch_df, batch_id=batch_id, environment=environment)
+
+    except Exception as e:
+        logger.error(
+            f"Batch {batch_id}: CRITICAL - Failed to push to Datadog: {e}",
+            exc_info=True,
+        )
+        raise
+
+
+# Flow that discovers event log tables and routes data to the datadog_sink
+@dlt.append_flow(name="route_to_datadog", target="datadog_sink")
+def route_to_datadog() -> DataFrame:
+    """
+    Discovers all event log tables, streams from each, and routes to Datadog sink.
+
+    This function:
+    1. Discovers all event log tables in monitoring_logs schema
+    2. Creates a streaming query for each table
+    3. Unions all streams together
+    4. Returns the unified stream for Datadog export
+    """
     spark = SparkSession.getActiveSession()
     env = spark.conf.get("bundle_env", "dev")
     catalog = f"ctl_{env}_silver"
@@ -288,74 +312,20 @@ def unified_event_logs_flow() -> DataFrame:
         f"Discovered {len(event_log_tables)} event log tables: {event_log_tables}"
     )
 
-    if not event_log_tables:
-        raise ValueError(
-            f"No event log tables found in {catalog}.{schema}. "
-            f"Ensure DLT pipelines have been created with event_log configuration."
-        )
-
-    # Create streaming DataFrames using spark.readStream (recommended for DLT)
-    # This ensures proper streaming semantics and micro-batch handling
+    # Create streaming DataFrames from each discovered table
     streaming_dfs = []
     for table_name in event_log_tables:
         # Use SQL STREAM() function to handle table names with special characters
         # Table name is already validated to start with 'log_' and is backtick-escaped
         query = f"SELECT * FROM STREAM(`{table_name}`)"  # noqa: S608
-        df = spark.sql(query).withColumn("source_table", col(table_name))
+        df = spark.sql(query).withColumn("source_table", lit(table_name))
         streaming_dfs.append(df)
+        logger.info(f"Added stream for {table_name}")
 
     # Union all discovered streams
     unified_df = streaming_dfs[0]
     for df in streaming_dfs[1:]:
         unified_df = unified_df.unionByName(df, allowMissingColumns=True)
 
-    logger.info("unified_event_logs table created successfully")
+    logger.info(f"Unified {len(streaming_dfs)} event log streams for Datadog export")
     return unified_df
-
-
-# =============================================================================
-# DATADOG EXPORT (foreach_batch_sink)
-# =============================================================================
-# This sink is triggered for each micro-batch of unified_event_logs
-# and pushes events to Datadog via MonitoringClient.
-# =============================================================================
-
-
-@dlt.foreach_batch_sink(name="datadog_sink")
-def push_to_datadog(batch_df: DataFrame, batch_id: int) -> None:
-    """
-    DLT sink that pushes events to Datadog.
-
-    This function is triggered for every micro-batch appended to the
-    unified_event_logs table. foreach_batch_sink receives a standard Batch DataFrame
-    and writes to an external system (Datadog in this case).
-    """
-    # Check if batch is empty before processing
-    if batch_df.isEmpty():
-        logger.info(f"Batch {batch_id}: Empty batch, skipping Datadog push")
-        return
-
-    logger.info(f"Batch {batch_id}: Processing micro-batch for Datadog export")
-
-    try:
-        spark = SparkSession.getActiveSession()
-        environment = spark.conf.get("bundle_env", "dev")
-
-        # Reuse existing batch logic
-        push_to_datadog_batch(batch_df, batch_id=batch_id, environment=environment)
-
-    except Exception as e:
-        logger.error(
-            f"Batch {batch_id}: CRITICAL - Failed to push to Datadog: {e}",
-            exc_info=True,
-        )
-        raise
-
-
-# Flow that routes data to the datadog_sink
-@dlt.append_flow(name="route_to_datadog", target="datadog_sink")
-def route_to_datadog() -> DataFrame:
-    """
-    Routes unified event logs to the Datadog sink.
-    """
-    return dlt.read_stream("unified_event_logs")
