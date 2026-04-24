@@ -32,6 +32,10 @@ resources:
       name: salesforce-bronze-dlt-pipeline
       catalog: ctl_${var.bundle_env}_bronze
       schema: salesforcedb
+      event_log:
+        catalog: ctl_${var.bundle_env}_silver
+        schema: monitoring_logs
+        name: log_salesforce-bronze-dlt-pipeline_${bundle.target}
       run_as:
         service_principal_name: ${var.run_as_salesforce_sp}
       permissions:
@@ -149,6 +153,10 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      event_log:
+        catalog: ctl_${var.bundle_env}_silver
+        schema: monitoring_logs
+        name: log_salesforce-silver-dlt-pipeline_${bundle.target}
       run_as:
         service_principal_name: ${var.run_as_salesforce_sp}
       permissions:

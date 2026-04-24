@@ -42,6 +42,10 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      event_log:
+        catalog: ctl_${var.bundle_env}_silver
+        schema: monitoring_logs
+        name: log_platform-bronze-dlt-pipeline
       run_as:
         service_principal_name: ${var.run_as_chimera_sp}
       permissions:
@@ -66,6 +70,10 @@ resources:
       serverless: ${var.serverless}
       edition: ADVANCED
       continuous: true
+      event_log:
+        catalog: ctl_${var.bundle_env}_silver
+        schema: monitoring_logs
+        name: log_platform-silver-dlt-pipeline_${bundle.target}
       run_as:
         service_principal_name: ${var.run_as_chimera_sp}
       permissions:

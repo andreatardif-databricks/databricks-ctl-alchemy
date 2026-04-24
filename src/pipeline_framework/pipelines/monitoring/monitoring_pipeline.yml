@@ -1,0 +1,28 @@
+# DLT Monitoring Pipeline for Datadog Integration
+# This pipeline dynamically discovers and unions all event logs from active pipelines
+# and exports them to Datadog in real-time
+
+resources:
+  pipelines:
+    # =========================================================================
+    # MONITORING PIPELINE: Real-time Event Log Streaming to Datadog
+    # =========================================================================
+    datadog_monitor_pipeline:
+      name: datadog-monitoring-dlt-pipeline
+      catalog: ctl_${var.bundle_env}_silver
+      schema: monitoring_logs
+      serverless: ${var.serverless}
+      edition: ADVANCED
+      continuous: true
+      permissions:
+        - group_name: ${var.admin_group}
+          level: CAN_MANAGE
+      libraries:
+        - file:
+            path: ${workspace.file_path}/src/pipeline_framework/dd_export.py
+      configuration:
+        bundle_env: ${var.bundle_env}
+        datadog_secret_arn: ${var.datadog_secret_arn}
+        aws_region: ${var.aws_region}
+        service_credential_name: ${var.service_credential_name}
+        workspace: ${var.workspace}
