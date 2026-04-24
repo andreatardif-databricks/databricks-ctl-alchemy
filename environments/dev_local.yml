@@ -7,6 +7,7 @@ targets:
     
     variables:
       bundle_env: dev   # This is actually used as the target for deployment
+      # warehouse_id: c3e95da9d3a5fac5 # Set the warehouse ID for the FinOps dashboard in the local environment
       bundle_source_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${var.bundle_env}/files
       workspace: ${workspace.host}
       serverless: false # Controls DLT 'serverless' pipeline setting (true/false)
