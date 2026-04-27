@@ -25,4 +25,3 @@ resources:
         datadog_secret_arn: ${var.datadog_secret_arn}
         aws_region: ${var.aws_region}
         service_credential_name: ${var.service_credential_name}
-        workspace: ${var.workspace}
