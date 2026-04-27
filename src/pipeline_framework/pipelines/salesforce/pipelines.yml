@@ -45,7 +45,7 @@ resources:
         catalog: ctl_${var.bundle_env}_bronze
         schema: salesforcedb
       ingestion_definition:
-        connection_name: ctl-dbx-lfc-poc
+        connection_name: ${var.salesforce_connection_name}
         objects:
           # An array of objects to ingest from Salesforce. This example
           # ingests the AccountShare and AccountPartner objects.

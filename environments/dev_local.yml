@@ -26,3 +26,4 @@ targets:
       run_as_chimera_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
       run_as_salesforce_sp: 97658637-38e6-4dd8-a891-af56d1c3c91c
       run_as_alchemer_sp: 8810a5a3-5c81-488a-978f-e15bf6cf93b0
+      salesforce_connection_name: ctl-dev-salesforce

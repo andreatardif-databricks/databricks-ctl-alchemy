@@ -86,6 +86,10 @@ variables:
     description: "Service principal to run Salesforce pipelines as"
     default: ""
 
+  salesforce_connection_name:
+    description: "Unity Catalog connection name for Salesforce Lakeflow Connect. Set per environment (e.g. ctl-dev-salesforce, ctl-stage-salesforce, ctl-prod-salesforce)."
+    default: ""
+
   run_as_alchemer_sp:
     description: "Service principal to run Alchemer pipelines as"
     default: ""
@@ -140,12 +144,11 @@ sync:
 include:
   # Production-ready pipelines — add explicit path here when promoting to stage/prod
   - src/pipeline_framework/pipelines/chimera/*.yml
+  - src/pipeline_framework/pipelines/salesforce/*.yml
 
   # WIP pipelines — uncomment on feature branches to deploy to dev only
-  # - src/pipeline_framework/pipelines/salesforce/**/*.yml
   # - src/pipeline_framework/pipelines/alchemer/**/*.yml
   # - src/pipeline_framework/pipelines/platform/*.yml
-  # - src/pipeline_framework/pipelines/salesforce/*.yml
   # - src/pipeline_framework/pipelines/alchemer/*.yml
 
   # Environment-specific configurations (dev, stage, prod, etc.)
