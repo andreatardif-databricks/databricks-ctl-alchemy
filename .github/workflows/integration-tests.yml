@@ -108,3 +108,71 @@ jobs:
           name: integration-test-results-${{ env.TARGET_ENV }}
           path: integration-results.xml
           retention-days: 30
+
+  uat-test:
+    name: Run UAT Data Quality Tests
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.github_environment || 'ctl-databricks/ctl-dev-tests' }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.GH_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-UATTests
+
+      - name: Get Databricks credentials
+        id: get-databricks-creds
+        run: |
+          SECRET_ID="${{ env.TARGET_ENV }}-us-east-1/${{ env.TARGET_ENV }}-us-east-1-github-actions/credentials"
+          
+          SECRET_VALUE=$(aws secretsmanager get-secret-value \
+            --secret-id "$SECRET_ID" \
+            --query SecretString \
+            --output text)
+
+          DATABRICKS_HOST=$(echo $SECRET_VALUE | jq -r '.host')
+          TOKEN=$(echo $SECRET_VALUE | jq -r '.token')
+          
+          echo "::add-mask::$TOKEN"
+          echo "DATABRICKS_HOST=$DATABRICKS_HOST" >> $GITHUB_ENV
+          echo "DATABRICKS_TOKEN=$TOKEN" >> $GITHUB_ENV
+
+      - name: Run UAT data quality tests
+        env:
+          DATABRICKS_SERVERLESS_COMPUTE_ID: auto
+          DATABRICKS_WORKSPACE: ${{ inputs.environment || 'ctl-dev' }}
+        run: |
+          echo "Running UAT data quality tests against: $DATABRICKS_WORKSPACE"
+          uv run pytest tests/uat/uat_nightly_test.py \
+            -v \
+            --tb=long \
+            --junitxml=uat-results.xml
+
+      - name: Upload UAT test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uat-test-results-${{ env.TARGET_ENV }}
+          path: uat-results.xml
+          retention-days: 30

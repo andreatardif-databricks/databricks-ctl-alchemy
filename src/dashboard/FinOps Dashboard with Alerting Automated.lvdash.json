@@ -1,0 +1,5421 @@
+{
+  "datasets": [
+    {
+      "name": "1620ef3c",
+      "displayName": "Jobs Detailed Data",
+      "queryLines": [
+        "with job_details as (\r\n",
+        "select workspace_id, job_id,run_id,period_start_time as Start_Time,period_end_time as End_Time,trigger_type as Trigger,result_state as Status,termination_code as Closing_State \r\n",
+        "from ctl_external_contractors_v4c_silver.monitoring_poc.v_job_run_timeline\r\n",
+        "),\r\n",
+        "job_metadata as (\r\n",
+        "  select workspace_id,run_id,name as Job_Name,created_by,change_time as Last_Modified_Datetime,Category,\r\n",
+        "  case \r\n",
+        "  when workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then '' end as Workspace_Name from (\r\n",
+        "select *,row_number() over(partition by run_id order by change_time desc) as rn,case when name like '%COSMOS%' then 'V4C Owned' else 'Other' end as Category  \r\n",
+        "from system.lakeflow.jobs\r\n",
+        "where delete_time is null\r\n",
+        ") where rn = 1\r\n",
+        "),\r\n",
+        "billing_data as (\r\n",
+        "  select workspace_id, sku_name,cloud,usage_date,usage_unit,usage_quantity,usage_metadata,product_features,usage_metadata.cluster_id,product_features.is_serverless,\r\n",
+        "  case when product_features.is_serverless = true then 'Serverless' else 'Interatcive Cluster' end as Cluster_Type\r\n",
+        "  from ctl_external_contractors_v4c_silver.monitoring_poc.v_billing_usage where billing_origin_product = 'DLT'\r\n",
+        "),\r\n",
+        "pricing_data as (\r\n",
+        "  select *,pricing.default as price_per_unit from ctl_external_contractors_v4c_silver.monitoring_poc.v_list_prices\r\n",
+        "QUALIFY\r\n",
+        "  row_number() OVER (PARTITION BY sku_name,account_id ORDER BY price_start_time DESC) = 1\r\n",
+        ")\r\n",
+        "select \r\n",
+        "R.*,\r\n",
+        "L.*except(job_id,workspace_id) ,datediff(HOUR,Start_Time,End_Time) as Job_RunTime,\r\n",
+        "usage.*except(workspace_id),\r\n",
+        "pricing.price_per_unit* usage_quantity as Cost,pricing.currency_code\r\n",
+        "from job_details L \r\n",
+        "left join job_metadata R on L.job_id = R.run_id and L.workspace_id = R.workspace_id\r\n",
+        "left join billing_data usage on usage.usage_metadata.job_id = L.job_id AND usage.usage_metadata.job_run_id = L.run_id and usage.workspace_id = L.workspace_id\r\n",
+        "left join pricing_data pricing on pricing.sku_name = usage.sku_name\r\n",
+        "where Start_Time >= current_timestamp() - Interval 90 days"
+      ]
+    },
+    {
+      "name": "cc9f6241",
+      "displayName": "Usage Details",
+      "queryLines": [
+        " with pricing_data as (\r\n",
+        "  select *,pricing.default as price_per_unit from ctl_external_contractors_v4c_silver.monitoring_poc.v_list_prices\r\n",
+        "QUALIFY\r\n",
+        "  row_number() OVER (PARTITION BY sku_name,account_id ORDER BY price_start_time DESC) = 1\r\n",
+        ")\r\n",
+        " select a.*,pricing.*except(sku_name,account_id,cloud,usage_unit),\r\n",
+        "  case \r\n",
+        "  when workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then '' end as Workspace_Name,\r\n",
+        "  case when coalesce(a.product_features.is_serverless, false) then 'Serverless' else 'Interatcive Cluster/Non Cluster Entity' end as Cluster_Type,\r\n",
+        "  price_per_unit * usage_quantity as cost\r\n",
+        "  from ctl_external_contractors_v4c_silver.monitoring_poc.v_billing_usage a\r\n",
+        "  left join pricing_data pricing on a.sku_name = pricing.sku_name and a.account_id = pricing.account_id\r\n",
+        "  where usage_start_time >= current_timestamp() - Interval 90 days;\r\n",
+        "  "
+      ]
+    },
+    {
+      "name": "2be9e1e1",
+      "displayName": "Predictive Optimization Details",
+      "queryLines": [
+        " with pricing_data as (\r\n",
+        "  select *,pricing.default as price_per_unit from ctl_external_contractors_v4c_silver.monitoring_poc.v_list_prices\r\n",
+        "QUALIFY\r\n",
+        "  row_number() OVER (PARTITION BY account_id ORDER BY price_start_time DESC) = 1\r\n",
+        ")\r\n",
+        "select a.*,pricing.*except(sku_name,account_id,cloud,usage_unit),\r\n",
+        "  case \r\n",
+        "  when workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then '' end as Workspace_Name,\r\n",
+        "  price_per_unit * usage_quantity as cost   \r\n",
+        "  from ctl_external_contractors_v4c_silver.monitoring_poc.v_predictive_optimization a\r\n",
+        "  left join pricing_data pricing on  a.account_id = pricing.account_id\r\n",
+        "  and  (case when a.usage_unit = 'ESTIMATED_DBU' then 'DBU'\r\n",
+        "  else a.usage_unit end) = pricing.usage_unit\r\n",
+        "  where start_time >= current_timestamp - Interval 90 days;"
+      ]
+    },
+    {
+      "name": "f9d55fe2",
+      "displayName": "EndPoint Usage",
+      "queryLines": [
+        "with endpoint_usage as (\r\n",
+        "select *except(client_request_id,databricks_request_id,usage_context) from ctl_external_contractors_v4c_silver.monitoring_poc.v_endpoint_usage\r\n",
+        ")\r\n",
+        "select a.*,b.*except(workspace_id,account_id,served_entity_id),\r\n",
+        "   case \r\n",
+        "  when a.workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when a.workspace_id = '' then ''\r\n",
+        "  when a.workspace_id = '' then ''\r\n",
+        "  when a.workspace_id = '' then ''\r\n",
+        "  when a.workspace_id = '' then '' end as Workspace_Name,\r\n",
+        "  usage.sku_name,\r\n",
+        "    -- Labeling the strategy for your report\r\n",
+        "    CASE \r\n",
+        "        WHEN usage.sku_name LIKE '%PROVISIONED%' THEN 'Provisioned Throughput'\r\n",
+        "        WHEN usage.sku_name LIKE '%PAY_PER_TOKEN%' THEN 'Pay-Per-Token'\r\n",
+        "        ELSE 'Standard/Custom Serving'\r\n",
+        "    END AS Billing_Strategy\r\n",
+        "from ctl_external_contractors_v4c_silver.monitoring_poc.v_served_entities a\r\n",
+        "left join ctl_external_contractors_v4c_silver.monitoring_poc.v_endpoint_usage b\r\n",
+        "on a.served_entity_id=b.served_entity_id and a.workspace_id=b.workspace_id and a.account_id=b.account_id\r\n",
+        "left join ctl_external_contractors_v4c_silver.monitoring_poc.v_billing_usage usage\r\n",
+        "on a.workspace_id=usage.workspace_id and a.account_id=usage.account_id\r\n",
+        "where b.request_time>= current_timestamp() - Interval 90 days"
+      ]
+    },
+    {
+      "name": "1326931b",
+      "displayName": "SQL Query History",
+      "queryLines": [
+        "select *, compute.type,\r\n",
+        "  case \r\n",
+        "  when L.workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when L.workspace_id = '' then ''\r\n",
+        "  when L.workspace_id = '' then ''\r\n",
+        "  when L.workspace_id = '' then ''\r\n",
+        "  when L.workspace_id = '' then '' end as Workspace_Name\r\n",
+        "   from ctl_external_contractors_v4c_silver.monitoring_poc.v_query_history as L\r\n",
+        "     left join (select cluster_id,cluster_name,workspace_id, explode_outer(tags) as (tag_key, tag_value) from ctl_external_contractors_v4c_silver.monitoring_poc.v_compute_clusters QUALIFY row_number() OVER (PARTITION BY cluster_id ORDER BY change_time DESC) = 1)Clus\r\n",
+        "  on L.workspace_id = Clus.workspace_id\r\n",
+        "where start_time>= current_timestamp() - Interval 90 days\r\n"
+      ]
+    },
+    {
+      "name": "3fd90bc9",
+      "displayName": "Cluster Costing",
+      "queryLines": [
+        "with pricing_data as (\r\n",
+        "  select *,pricing.default as price_per_unit from ctl_external_contractors_v4c_silver.monitoring_poc.v_list_prices\r\n",
+        "QUALIFY\r\n",
+        "  row_number() OVER (PARTITION BY sku_name,account_id ORDER BY price_start_time DESC) = 1\r\n",
+        ")\r\n",
+        "select Clus.cluster_name,R.Job_Name, L.sku_name,L.cloud,usage_start_time as Start_Time,usage_end_time as End_Time,usage_date,L.usage_unit,L.usage_quantity,usage_metadata.cluster_id,usage_metadata\r\n",
+        ",billing_origin_product as Cluster_Type,datediff(MINUTE,Start_Time,End_Time) as Cluster_UpTime,\r\n",
+        "price_per_unit * usage_quantity as cost,explode_outer(Clus.tags) as (tag_key, tag_value),\r\n",
+        "  case \r\n",
+        "  when L.workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when L.workspace_id = '' then ''\r\n",
+        "  when L.workspace_id = '' then ''\r\n",
+        "  when L.workspace_id = '' then ''\r\n",
+        "  when L.workspace_id = '' then '' end as Workspace_Name FROM\r\n",
+        "  ctl_external_contractors_v4c_silver.monitoring_poc.v_billing_usage AS  L\r\n",
+        "  left join (select pipeline_id,name as Job_Name  from  ctl_external_contractors_v4c_silver.monitoring_poc.v_lakeflow_pipelines QUALIFY row_number() OVER (PARTITION BY pipeline_id ORDER BY change_time DESC) = 1) R\r\n",
+        "  on L.usage_metadata.job_id = R.pipeline_id\r\n",
+        "  left join (select cluster_id,cluster_name, tags from ctl_external_contractors_v4c_silver.monitoring_poc.v_compute_clusters QUALIFY row_number() OVER (PARTITION BY cluster_id ORDER BY change_time DESC) = 1)Clus\r\n",
+        "  on L.usage_metadata.cluster_id = Clus.cluster_id\r\n",
+        "  left join pricing_data P on P.sku_name = L.sku_name\r\n",
+        "WHERE\r\n",
+        "  usage_metadata.cluster_id is not null and\r\n",
+        "  usage_start_time >= current_timestamp() - Interval 90 days;"
+      ]
+    },
+    {
+      "name": "51e1a992",
+      "displayName": "Pipeline Costing",
+      "queryLines": [
+        "with pricing_data as (\r\n",
+        "  select *,pricing.default as price_per_unit from ctl_external_contractors_v4c_silver.monitoring_poc.v_list_prices\r\n",
+        "QUALIFY\r\n",
+        "  row_number() OVER (PARTITION BY sku_name,account_id ORDER BY price_start_time DESC) = 1\r\n",
+        "), pipeline_details as (\r\n",
+        "select distinct workspace_id, pipeline_id,pipeline_type,name, explode_outer(tags) as (tag_key, tag_value) from ctl_external_contractors_v4c_silver.monitoring_poc.v_lakeflow_pipelines where delete_time is null)\r\n",
+        ", \r\n",
+        "usage_data as (\r\n",
+        "select sku_name,cloud,usage_start_time as Start_Time,usage_end_time as End_Time,usage_date,usage_unit,usage_quantity,usage_metadata from ctl_external_contractors_v4c_silver.monitoring_poc.v_billing_usage where billing_origin_product = 'DLT'\r\n",
+        ")\r\n",
+        "\r\n",
+        "select L.*,usage.*,datediff(MINUTE,Start_Time,End_Time) as Job_RunTime,price_per_unit * usage_quantity as cost,\r\n",
+        " case \r\n",
+        "  when workspace_id = '3962263658962859' then 'DEV Workspace'\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then ''\r\n",
+        "  when workspace_id = '' then '' end as Workspace_Name\r\n",
+        "from pipeline_details L \r\n",
+        "left join usage_data usage on usage.usage_metadata.dlt_pipeline_id = L.pipeline_id\r\n",
+        "left join pricing_data P on P.sku_name = usage.sku_name\r\n",
+        "where Start_Time >= current_timestamp() - Interval 90 days"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "b26d6bd3",
+      "displayName": "Overall Costing",
+      "layout": [
+        {
+          "widget": {
+            "name": "ceee3742",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Overall Cost Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "32ec5e4d",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks operations and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into performance, health, and cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "operation-date",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_usage_start_time",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "usage_start_time",
+                      "expression": "`usage_start_time`"
+                    },
+                    {
+                      "name": "usage_start_time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_start_time",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_usage_start_time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "workspace",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_Workspace_Name",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Workspace"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "billing-product",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_billing_origin_product",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "billing_origin_product_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "billing_origin_product",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_billing_origin_product"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Billing Product"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "total-dbx-units-consumed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "sum(usage_quantity)",
+                      "expression": "SUM(`usage_quantity`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(usage_quantity)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total DBX Units Consumed"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "total-cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(cost)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Cost - USD"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "usage-unit",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_currency_code",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "currency_code",
+                      "expression": "`currency_code`"
+                    },
+                    {
+                      "name": "currency_code_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "currency_code",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_currency_code"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Usage Unit"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "USD"
+                      }
+                    ]
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "entity-name",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_sku_name",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "sku_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "sku_name",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_sku_name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Entity Name"
+              },
+              "version": 2,
+              "widgetType": "filter-multi-select"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "cluster-type",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_Cluster_Type",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "Cluster_Type",
+                      "expression": "`Cluster_Type`"
+                    },
+                    {
+                      "name": "Cluster_Type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Cluster_Type",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1af89081f32ba96463e2463f065_Cluster_Type"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cluster Type"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "daywise-cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(usage_start_time)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_start_time`)"
+                    },
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "x": {
+                  "displayName": "RunDate",
+                  "fieldName": "daily(usage_start_time)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "displayName": "Cost",
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Daywise Cost"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "cost-product-wise",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    },
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "displayName": "Cost",
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "displayName": "Billing Product",
+                  "fieldName": "billing_origin_product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Cost Product Wise"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 2,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "b6919539",
+      "displayName": "Cluster Costing",
+      "layout": [
+        {
+          "widget": {
+            "name": "8722e74d",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks Cluster Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "82e4943f",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks Cluster operations and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into Cluster cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "rundate",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b990461ee0b9e1ae92574b7737_Start_Time",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "Start_Time",
+                      "expression": "`Start_Time`"
+                    },
+                    {
+                      "name": "Start_Time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Start_Time",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b990461ee0b9e1ae92574b7737_Start_Time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "workspace-name",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b990461ee0b9e1ae92574b7737_Workspace_Name",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b990461ee0b9e1ae92574b7737_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Workspace Name"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "total-activities",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Activities"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "cost-in-usd",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(cost)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Cost in USD"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "dbx-units-consumed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "sum(usage_quantity)",
+                      "expression": "SUM(`usage_quantity`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(usage_quantity)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "DBX Units Consumed"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "workspace-wise-costing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    },
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Workspace wise costing"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "sku-wise-costing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "SKU wise costing"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "daywise-costing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
+                    },
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "daily(usage_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Daywise Costing"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 9,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "4464c140",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b990461ee0b9e1ae92574b7737_Cluster_Type",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "Cluster_Type",
+                      "expression": "`Cluster_Type`"
+                    },
+                    {
+                      "name": "Cluster_Type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Cluster_Type",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b990461ee0b9e1ae92574b7737_Cluster_Type"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "7b6c0f80",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e84ab278e7287be23e7_tag_key",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "tag_key",
+                      "expression": "`tag_key`"
+                    },
+                    {
+                      "name": "tag_key_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Tags"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "tag_key",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e84ab278e7287be23e7_tag_key"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "3339a162",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e84ab278e7287be23e7_tag_value",
+                "query": {
+                  "datasetName": "3fd90bc9",
+                  "fields": [
+                    {
+                      "name": "tag_value",
+                      "expression": "`tag_value`"
+                    },
+                    {
+                      "name": "tag_value_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Tags_user"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "tag_value",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e84ab278e7287be23e7_tag_value"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "1e9c7682",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "9807994a",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e6aa4a01ce4e1715e8e_Workspace_Name",
+                "query": {
+                  "datasetName": "cc9f6241",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e6aa4a01ce4e1715e8e_Workspace_Name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "dc823d12",
+      "displayName": "Pipeline Tracking",
+      "layout": [
+        {
+          "widget": {
+            "name": "c19a1202",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks Pipelines Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "dbbd9b4a",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks DLT pipeline operations and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into DLT pipelines performance, health, and cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "238c21c1",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b9965212cab5bf9e63a5869093_Start_Time",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "Start_Time",
+                      "expression": "`Start_Time`"
+                    },
+                    {
+                      "name": "Start_Time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Start_Time",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b9965212cab5bf9e63a5869093_Start_Time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATETIME",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "e7389b6c",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b9965212cab5bf9e63a5869093_Workspace_Name",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b9965212cab5bf9e63a5869093_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "total-distinct-pipelines",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "countdistinct(name)",
+                      "expression": "COUNT(DISTINCT `name`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(name)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Distinct Pipelines"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "total-number-of-pipeline-runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Number of Pipeline Runs"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "total-cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(cost)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Cost"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline-details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "pipeline_id",
+                      "expression": "`pipeline_id`"
+                    },
+                    {
+                      "name": "name",
+                      "expression": "`name`"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "cloud",
+                      "expression": "`cloud`"
+                    },
+                    {
+                      "name": "Start_Time",
+                      "expression": "`Start_Time`"
+                    },
+                    {
+                      "name": "End_Time",
+                      "expression": "`End_Time`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "usage_unit",
+                      "expression": "`usage_unit`"
+                    },
+                    {
+                      "name": "usage_quantity",
+                      "expression": "`usage_quantity`"
+                    },
+                    {
+                      "name": "Job_RunTime",
+                      "expression": "`Job_RunTime`"
+                    },
+                    {
+                      "name": "cost",
+                      "expression": "`cost`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "encodings": {
+                "columns": [
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Workspace_Name",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 0,
+                    "preserveWhitespace": false,
+                    "title": "Workspace_Name",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "pipeline_id",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 2,
+                    "preserveWhitespace": false,
+                    "title": "pipeline_id",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "name",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 4,
+                    "preserveWhitespace": false,
+                    "title": "name",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "sku_name",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 6,
+                    "preserveWhitespace": false,
+                    "title": "sku_name",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "cloud",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 7,
+                    "preserveWhitespace": false,
+                    "title": "cloud",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "dateTimeFormat": "DD/MM/YYYY HH:mm:ss.SSS",
+                    "displayAs": "datetime",
+                    "fieldName": "Start_Time",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 8,
+                    "preserveWhitespace": false,
+                    "title": "Start_Time",
+                    "type": "datetime",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "dateTimeFormat": "DD/MM/YYYY HH:mm:ss.SSS",
+                    "displayAs": "datetime",
+                    "fieldName": "End_Time",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 9,
+                    "preserveWhitespace": false,
+                    "title": "End_Time",
+                    "type": "datetime",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "dateTimeFormat": "DD/MM/YYYY",
+                    "displayAs": "datetime",
+                    "fieldName": "usage_date",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 10,
+                    "preserveWhitespace": false,
+                    "title": "usage_date",
+                    "type": "date",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "usage_unit",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 11,
+                    "preserveWhitespace": false,
+                    "title": "usage_unit",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "fieldName": "usage_quantity",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 12,
+                    "preserveWhitespace": false,
+                    "title": "usage_quantity",
+                    "type": "decimal",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "fieldName": "Job_RunTime",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0",
+                    "order": 14,
+                    "preserveWhitespace": false,
+                    "title": "Job_RunTime",
+                    "type": "integer",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "fieldName": "cost",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 15,
+                    "preserveWhitespace": false,
+                    "title": "cost",
+                    "type": "decimal",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  }
+                ]
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Pipeline Details"
+              },
+              "invisibleColumns": [
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "workspace_id",
+                  "order": 1,
+                  "preserveWhitespace": false,
+                  "title": "workspace_id",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "pipeline_type",
+                  "order": 3,
+                  "preserveWhitespace": false,
+                  "title": "pipeline_type",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "dateTimeFormat": "DD/MM/YYYY HH:mm:ss.SSS",
+                  "displayAs": "datetime",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "Last_Modified_Timestamp",
+                  "order": 5,
+                  "preserveWhitespace": false,
+                  "title": "Last_Modified_Timestamp",
+                  "type": "datetime",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "json",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "usage_metadata",
+                  "order": 13,
+                  "preserveWhitespace": false,
+                  "title": "usage_metadata",
+                  "type": "complex",
+                  "useMonospaceFont": false
+                }
+              ],
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "version": 1,
+              "widgetType": "table",
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "pipeline-run-count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "name",
+                      "expression": "`name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "displayName": "Run Count",
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Pipeline Run Count"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "cd3d9557",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e8a8456413b9350dc23_tag_key",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "tag_key",
+                      "expression": "`tag_key`"
+                    },
+                    {
+                      "name": "tag_key_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "tags"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "tag_key",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e8a8456413b9350dc23_tag_key"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "07028001",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e8a8456413b9350dc23_tag_value",
+                "query": {
+                  "datasetName": "51e1a992",
+                  "fields": [
+                    {
+                      "name": "tag_value",
+                      "expression": "`tag_value`"
+                    },
+                    {
+                      "name": "tag_value_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "tag_user"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "tag_value",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e8a8456413b9350dc23_tag_value"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "baa305bc",
+      "displayName": "Jobs Tracking",
+      "layout": [
+        {
+          "widget": {
+            "name": "0fb7abaf",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks Jobs Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "1aba8e70",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks job operations and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into job performance, health, and cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "rundate",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Start_Time",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Start_Time",
+                      "expression": "`Start_Time`"
+                    },
+                    {
+                      "name": "Start_Time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Start_Time",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Start_Time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "33f34944",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Workspace_Name",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c0f6da36",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Trigger",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Trigger",
+                      "expression": "`Trigger`"
+                    },
+                    {
+                      "name": "Trigger_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Trigger",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Trigger"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "total-distinct-jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "countdistinct(Job_Name)",
+                      "expression": "COUNT(DISTINCT `Job_Name`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(Job_Name)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Distinct Jobs"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "total-number-of-job-runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Number of Job Runs"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "1afc6bdf",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "Status",
+                      "expression": "`Status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 3,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "failed-job-runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`Status` IN ('ERROR')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Failed Job Runs"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "total-cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "sum(Cost)",
+                      "expression": "SUM(`Cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(Cost)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Cost"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 6,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "job-runs-billing-available",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`Cost` IS NOT NULL"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Job runs for which billing available"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 9,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "58293099",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 2,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "fe6accd5",
+      "displayName": "Job Details",
+      "layout": [
+        {
+          "widget": {
+            "name": "f4942ad1",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks Jobs Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "4bdfa168",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks job operations and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into job performance, health, and cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "efb18152",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Start_Time",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Start_Time",
+                      "expression": "`Start_Time`"
+                    },
+                    {
+                      "name": "Start_Time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Start_Time",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Start_Time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "642a368c",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Workspace_Name",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "fdb9379d",
+            "queries": [
+              {
+                "name": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Trigger",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Trigger",
+                      "expression": "`Trigger`"
+                    },
+                    {
+                      "name": "Trigger_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Trigger",
+                    "queryName": "dashboards/01f0d1aebada1be78c38805a5e6f8476/datasets/01f0d1aeded816ef998cdf0bffdf0c1e_Trigger"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "failed-jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(Start_Time)",
+                      "expression": "DATE_TRUNC(\"DAY\", `Start_Time`)"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`Status` IN ('ERROR')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "displayName": "RunDate",
+                  "fieldName": "daily(Start_Time)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "displayName": "Count of Jobs",
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Failed Jobs"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 2,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "all-jobs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(Start_Time)",
+                      "expression": "DATE_TRUNC(\"DAY\", `Start_Time`)"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "displayName": "RunDate",
+                  "fieldName": "daily(Start_Time)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "displayName": "Count of Jobs",
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "All Jobs"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "failed-jobs-details",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1620ef3c",
+                  "fields": [
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    },
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Job_Name",
+                      "expression": "`Job_Name`"
+                    },
+                    {
+                      "name": "created_by",
+                      "expression": "`created_by`"
+                    },
+                    {
+                      "name": "Start_Time",
+                      "expression": "`Start_Time`"
+                    },
+                    {
+                      "name": "End_Time",
+                      "expression": "`End_Time`"
+                    },
+                    {
+                      "name": "Trigger",
+                      "expression": "`Trigger`"
+                    },
+                    {
+                      "name": "Status",
+                      "expression": "`Status`"
+                    },
+                    {
+                      "name": "Closing_State",
+                      "expression": "`Closing_State`"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "usage_unit",
+                      "expression": "`usage_unit`"
+                    },
+                    {
+                      "name": "usage_quantity",
+                      "expression": "`usage_quantity`"
+                    },
+                    {
+                      "name": "Cluster_Type",
+                      "expression": "`Cluster_Type`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`Status` IN ('ERROR')"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "encodings": {
+                "columns": [
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "workspace_id",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 0,
+                    "preserveWhitespace": false,
+                    "title": "workspace_id",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Workspace_Name",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 1,
+                    "preserveWhitespace": false,
+                    "title": "Workspace_Name",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Job_Name",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 3,
+                    "preserveWhitespace": false,
+                    "title": "Job_Name",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "created_by",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 4,
+                    "preserveWhitespace": false,
+                    "title": "created_by",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "dateTimeFormat": "DD/MM/YYYY HH:mm:ss.SSS",
+                    "displayAs": "datetime",
+                    "fieldName": "Start_Time",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 8,
+                    "preserveWhitespace": false,
+                    "title": "Start_Time",
+                    "type": "datetime",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "dateTimeFormat": "DD/MM/YYYY HH:mm:ss.SSS",
+                    "displayAs": "datetime",
+                    "fieldName": "End_Time",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 9,
+                    "preserveWhitespace": false,
+                    "title": "End_Time",
+                    "type": "datetime",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Trigger",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 10,
+                    "preserveWhitespace": false,
+                    "title": "Trigger",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Status",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 11,
+                    "preserveWhitespace": false,
+                    "title": "Status",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Closing_State",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 12,
+                    "preserveWhitespace": false,
+                    "title": "Closing_State",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "sku_name",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 14,
+                    "preserveWhitespace": false,
+                    "title": "sku_name",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "dateTimeFormat": "DD/MM/YYYY",
+                    "displayAs": "datetime",
+                    "fieldName": "usage_date",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 16,
+                    "preserveWhitespace": false,
+                    "title": "usage_date",
+                    "type": "date",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "usage_unit",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 17,
+                    "preserveWhitespace": false,
+                    "title": "usage_unit",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "fieldName": "usage_quantity",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 18,
+                    "preserveWhitespace": false,
+                    "title": "usage_quantity",
+                    "type": "decimal",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "fieldName": "Cluster_Type",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 23,
+                    "preserveWhitespace": false,
+                    "title": "Cluster_Type",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  }
+                ]
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Failed Jobs Details"
+              },
+              "invisibleColumns": [
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "job_id",
+                  "order": 2,
+                  "preserveWhitespace": false,
+                  "title": "job_id",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "dateTimeFormat": "DD/MM/YYYY HH:mm:ss.SSS",
+                  "displayAs": "datetime",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "Last_Modified_Datetime",
+                  "order": 5,
+                  "preserveWhitespace": false,
+                  "title": "Last_Modified_Datetime",
+                  "type": "datetime",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "Category",
+                  "order": 6,
+                  "preserveWhitespace": false,
+                  "title": "Category",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "run_id",
+                  "order": 7,
+                  "preserveWhitespace": false,
+                  "title": "run_id",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "number",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "Job_RunTime",
+                  "numberFormat": "0",
+                  "order": 13,
+                  "preserveWhitespace": false,
+                  "title": "Job_RunTime",
+                  "type": "integer",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "cloud",
+                  "order": 15,
+                  "preserveWhitespace": false,
+                  "title": "cloud",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "json",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "usage_metadata",
+                  "order": 19,
+                  "preserveWhitespace": false,
+                  "title": "usage_metadata",
+                  "type": "complex",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "json",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "product_features",
+                  "order": 20,
+                  "preserveWhitespace": false,
+                  "title": "product_features",
+                  "type": "complex",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "cluster_id",
+                  "order": 21,
+                  "preserveWhitespace": false,
+                  "title": "cluster_id",
+                  "type": "string",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "boolean",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "is_serverless",
+                  "order": 22,
+                  "preserveWhitespace": false,
+                  "title": "is_serverless",
+                  "type": "boolean",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "number",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "Cost",
+                  "order": 24,
+                  "preserveWhitespace": false,
+                  "title": "Cost",
+                  "type": "decimal",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "left",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "string",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "currency_code",
+                  "order": 25,
+                  "preserveWhitespace": false,
+                  "title": "currency_code",
+                  "type": "string",
+                  "useMonospaceFont": false
+                }
+              ],
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "version": 1,
+              "widgetType": "table",
+              "withRowNumber": false
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "7e10be85",
+      "displayName": "DBX Optimization Cost",
+      "layout": [
+        {
+          "widget": {
+            "name": "7de558a2",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks Predictive Optimization Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "583a38f9",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks Optimizations operations and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into auto mode cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "b9c42b60",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4aa0cd319c68690eab09e858148_start_time",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "start_time",
+                      "expression": "`start_time`"
+                    },
+                    {
+                      "name": "start_time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "start_time",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4aa0cd319c68690eab09e858148_start_time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "90cedabe",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4aa0cd319c68690eab09e858148_Workspace_Name",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4aa0cd319c68690eab09e858148_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Workspace Name"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "b8c43141",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Activities"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "523d2aa6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(cost)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Cost in USD"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "132649c7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "sum(usage_quantity)",
+                      "expression": "SUM(`usage_quantity`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(usage_quantity)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "DBX Units Consumed"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "15f7d158",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    },
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Workspace wise costing"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 3,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "cfba8727",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    },
+                    {
+                      "name": "operation_type",
+                      "expression": "`operation_type`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "operation_type",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Operation wise costing"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "daywise-costing",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2be9e1e1",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(start_time)",
+                      "expression": "DATE_TRUNC(\"DAY\", `start_time`)"
+                    },
+                    {
+                      "name": "sum(cost)",
+                      "expression": "SUM(`cost`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "daily(start_time)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(cost)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Daywise costing"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 8,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "5c63a437",
+            "multilineTextboxSpec": {
+              "lines": [
+                "  "
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 1,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "3bbf05db",
+      "displayName": "SQL Queries Usage",
+      "layout": [
+        {
+          "widget": {
+            "name": "f013fe60",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks SQL Queries Cost Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "5859993d",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks SQL Queries and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "04041258",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b4b25d199b84cc3f8f1cba509e_start_time",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "start_time",
+                      "expression": "`start_time`"
+                    },
+                    {
+                      "name": "start_time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "start_time",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b4b25d199b84cc3f8f1cba509e_start_time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATE",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "05c46376",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b4b25d199b84cc3f8f1cba509e_Workspace_Name",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b4b25d199b84cc3f8f1cba509e_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Workspace Name"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "4ceb7c42",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Activities"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "0337a5fd",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "countdistinct(executed_by)",
+                      "expression": "COUNT(DISTINCT `executed_by`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(executed_by)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Unique Users"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "989c717c",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`execution_status` IN ('FAILED')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Failed Queries"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "d6f1715a",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Workspace wise queries"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "83e05517",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "executed_by",
+                      "expression": "`executed_by`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "User wise count",
+                "showDescription": false
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "executed_by",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true,
+                  "text": {
+                    "fieldName": "count(*)"
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "daywise-query-count",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(start_time)",
+                      "expression": "DATE_TRUNC(\"DAY\", `start_time`)"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "daily(start_time)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Daywise Query Count"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 8,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "51b54120",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e7e8d0ef05123c062d4_tag_key",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "tag_key",
+                      "expression": "`tag_key`"
+                    },
+                    {
+                      "name": "tag_key_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Tags"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "tag_key",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e7e8d0ef05123c062d4_tag_key"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "bf21711c",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e7e8d0ef05123c062d4_tag_value",
+                "query": {
+                  "datasetName": "1326931b",
+                  "fields": [
+                    {
+                      "name": "tag_value",
+                      "expression": "`tag_value`"
+                    },
+                    {
+                      "name": "tag_value_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Tag_user"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "tag_value",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e7e8d0ef05123c062d4_tag_value"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "6a17c319",
+      "displayName": "End Point Usage - LLM",
+      "layout": [
+        {
+          "widget": {
+            "name": "0d887dfe",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Databricks End Point Monitor"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "16ccc52a",
+            "multilineTextboxSpec": {
+              "lines": [
+                "This dashboard provides a comprehensive, at-a-glance view of your Databricks LLM Endpoints and associated costs. By leveraging the Databricks system tables, it goes beyond the standard UI to deliver deep insights into cost efficiency."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "8bc98766",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b229701b928a663d3e1bee4934_request_time",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "request_time",
+                      "expression": "`request_time`"
+                    },
+                    {
+                      "name": "request_time_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "request_time",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b229701b928a663d3e1bee4934_request_time"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RunDate"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "range": {
+                    "dataType": "DATETIME",
+                    "max": {
+                      "value": "now/d"
+                    },
+                    "min": {
+                      "value": "now-7d/d"
+                    }
+                  }
+                }
+              },
+              "version": 2,
+              "widgetType": "filter-date-range-picker"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "e0e72a64",
+            "queries": [
+              {
+                "name": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b229701b928a663d3e1bee4934_Workspace_Name",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "Workspace_Name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Workspace_Name",
+                    "queryName": "dashboards/01f0d5d8d92c1efc9ffd35c835e76cb3/datasets/01f0e4b229701b928a663d3e1bee4934_Workspace_Name"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Workspace Name"
+              },
+              "version": 2,
+              "widgetType": "filter-single-select"
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "d7e29d6c",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Total Activities"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "7b676ccf",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "countdistinct(input_token_count)",
+                      "expression": "COUNT(DISTINCT `input_token_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(input_token_count)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Input Token used"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "537e84a3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`status_code` IS NULL OR `status_code` NOT IN (200)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "fieldName": "count(*)"
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Failed Queries"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "16c19a36",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "sum(input_token_count)",
+                      "expression": "SUM(`input_token_count`)"
+                    },
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(input_token_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Workspace wise Token Usage"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "4f5acfd8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "sum(input_token_count)",
+                      "expression": "SUM(`input_token_count`)"
+                    },
+                    {
+                      "name": "requester",
+                      "expression": "`requester`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(input_token_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "requester",
+                  "legend": {
+                    "position": "bottom"
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "User wise Token Usage"
+              },
+              "version": 3,
+              "widgetType": "pie"
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "402086da",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "Workspace_Name",
+                      "expression": "`Workspace_Name`"
+                    },
+                    {
+                      "name": "daily(request_time)",
+                      "expression": "DATE_TRUNC(\"DAY\", `request_time`)"
+                    },
+                    {
+                      "name": "sum(input_token_count)",
+                      "expression": "SUM(`input_token_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "fieldName": "Workspace_Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "fieldName": "daily(request_time)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(input_token_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "headerAlignment": "center",
+                "showTitle": true,
+                "title": "Daywise Token Usage"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 8,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "8b8683a0",
+            "queries": [
+              {
+                "name": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e78a3bbae9e2e51238a_Billing_Strategy",
+                "query": {
+                  "datasetName": "f9d55fe2",
+                  "fields": [
+                    {
+                      "name": "Billing_Strategy",
+                      "expression": "`Billing_Strategy`"
+                    },
+                    {
+                      "name": "Billing_Strategy_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Billing Strategy"
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "Billing_Strategy",
+                    "queryName": "dashboards/01f11085523f1f828785ecaf154abdbb/datasets/01f1165b76521e78a3bbae9e2e51238a_Billing_Strategy"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#1F1B2E",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#2A2442",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#5E5A80"
+      },
+      "fontColor": {
+        "light": "#FDFDFD",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#FF6EC7",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#077A9D",
+        "#FFAB00",
+        "#00A972",
+        "#FF3621",
+        "#8BCAE7",
+        "#AB4057",
+        "#99DDB4",
+        "#FCA4A1",
+        "#919191",
+        "#BF7080"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    },
+    "applyModeEnabled": false
+  }
+}
