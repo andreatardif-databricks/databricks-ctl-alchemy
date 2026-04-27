@@ -28,7 +28,6 @@ import sys
 import dlt
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import (
-    col,
     lit,
 )
 
@@ -39,107 +38,6 @@ from utils.monitoring.monitoring_client import MonitoringClient  # noqa: F401
 # Configure logging
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
-
-
-def read_event_log_streams() -> list[DataFrame]:
-    """
-    Read streaming DataFrames from all discovered event log tables.
-
-    Discovers tables from the specified catalog.schema and streams from each.
-    Each event log table is streamed independently and will be unioned together.
-
-    Args:
-        catalog: Catalog name where event logs are stored (default: main)
-        schema: Schema name where event logs are stored (default: monitoring_logs)
-
-    Returns:
-        List of streaming DataFrames, one per event log table
-    """
-    spark = SparkSession.getActiveSession()
-
-    env = spark.conf.get("bundle_env", "dev")
-    catalog = f"ctl_{env}_silver"
-    schema = "monitoring_logs"
-
-    try:
-        # Use spark.sql to list all tables in the specified schema
-        # Filter for tables matching the log_* pattern
-        tables_df = spark.sql(f"SHOW TABLES IN {catalog}.{schema}")
-        event_log_tables = [
-            row.tableName
-            for row in tables_df.collect()
-            if row.tableName.startswith("log_")
-        ]
-
-        if not event_log_tables:
-            logger.warning(f"No event log tables found in {catalog}.{schema} schema.")
-            return []
-
-        logger.info(
-            f"Discovered {len(event_log_tables)} event log tables in {catalog}.{schema}: {event_log_tables}"
-        )
-
-    except Exception as e:
-        logger.error(
-            f"Failed to discover event log tables in {catalog}.{schema}: {e}",
-            exc_info=True,
-        )
-        return []
-
-    streaming_dfs = []
-
-    for table_name in event_log_tables:
-        try:
-            full_table_name = f"{catalog}.{schema}.{table_name}"
-            logger.info(f"Reading stream from {full_table_name}")
-
-            # Use spark.readStream for continuous reading
-            df = spark.readStream.table(full_table_name)
-
-            # Add metadata column to track source pipeline
-            df_with_source = df.withColumn("source_table", col(f"'{table_name}'"))
-            streaming_dfs.append(df_with_source)
-
-        except Exception as e:
-            logger.warning(
-                f"Failed to read stream from {table_name}: {e}. Continuing..."
-            )
-
-    return streaming_dfs
-
-
-def union_event_logs(streaming_dfs: list[DataFrame]) -> DataFrame:
-    """
-    Union all event log DataFrames into a single stream.
-
-    Handles schema alignment by selecting common columns across all tables.
-
-    Args:
-        streaming_dfs: List of streaming DataFrames to union
-
-    Returns:
-        Single unified streaming DataFrame
-    """
-    if not streaming_dfs:
-        logger.error("No streaming DataFrames to union")
-        return None
-
-    if len(streaming_dfs) == 1:
-        logger.info("Only one event log table found, no union needed")
-        return streaming_dfs[0]
-
-    try:
-        # Union all DataFrames (schema alignment happens automatically)
-        unioned_df = streaming_dfs[0]
-        for df in streaming_dfs[1:]:
-            unioned_df = unioned_df.unionByName(df, allowMissingColumns=True)
-
-        logger.info(f"Successfully unioned {len(streaming_dfs)} event log streams")
-        return unioned_df
-
-    except Exception as e:
-        logger.error(f"Failed to union event log streams: {e}", exc_info=True)
-        raise
 
 
 def push_to_datadog_batch(
