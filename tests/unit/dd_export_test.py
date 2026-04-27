@@ -158,8 +158,11 @@ def test_row_collection_failure(mock_spark):
         return_value=mock_spark,
     ):
         with patch("pipeline_framework.dd_export.logger"):
-            with pytest.raises(RuntimeError):
+            with pytest.raises(Exception) as exc_info:  # noqa: B017
                 push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
+
+            # Verify the exception message contains the expected error context
+            assert "Failed to push batch 1 to Datadog" in str(exc_info.value)
 
 
 def test_missing_row_fields_handled(mock_spark):
@@ -251,8 +254,12 @@ def test_row_transformation_exception_handling(mock_spark):
         return_value=mock_spark,
     ):
         with patch("pipeline_framework.dd_export.logger"):
-            with pytest.raises(AttributeError):
+            with pytest.raises(Exception) as exc_info:  # noqa: B017
                 push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
+
+            # Verify the exception wraps the transformation error
+            assert "Failed to push batch 1 to Datadog" in str(exc_info.value)
+            assert "pipeline_id" in str(exc_info.value)
 
 
 if __name__ == "__main__":
