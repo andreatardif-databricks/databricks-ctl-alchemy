@@ -26,7 +26,7 @@ from pyspark.sql.types import (
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../src"))
 
-from pipeline_framework.dd_export import (
+from utils.monitoring.dd_export import (
     push_to_datadog_batch,
 )
 
@@ -99,10 +99,10 @@ def test_empty_batch_handling(mock_spark):
     mock_df.collect.return_value = []
 
     with patch(
-        "pipeline_framework.dd_export.SparkSession.getActiveSession",
+        "utils.monitoring.dd_export.SparkSession.getActiveSession",
         return_value=mock_spark,
     ):
-        with patch("pipeline_framework.dd_export.logger"):
+        with patch("utils.monitoring.dd_export.logger"):
             push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
 
     # Should complete without error
@@ -122,14 +122,14 @@ def test_row_transformation_to_datadog_format(mock_spark, sample_event_rows):
     mock_client.push_metrics = MagicMock()
 
     with patch(
-        "pipeline_framework.dd_export.SparkSession.getActiveSession",
+        "utils.monitoring.dd_export.SparkSession.getActiveSession",
         return_value=mock_spark,
     ):
         with patch(
-            "pipeline_framework.dd_export.MonitoringClient.from_secret_scope",
+            "utils.monitoring.dd_export.MonitoringClient.from_secret_scope",
             return_value=mock_client,
         ):
-            with patch("pipeline_framework.dd_export.logger"):
+            with patch("utils.monitoring.dd_export.logger"):
                 push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
 
     # Verify push_metrics was called with entries
@@ -154,10 +154,10 @@ def test_row_collection_failure(mock_spark):
     mock_df.collect.side_effect = RuntimeError("Collection failed")
 
     with patch(
-        "pipeline_framework.dd_export.SparkSession.getActiveSession",
+        "utils.monitoring.dd_export.SparkSession.getActiveSession",
         return_value=mock_spark,
     ):
-        with patch("pipeline_framework.dd_export.logger"):
+        with patch("utils.monitoring.dd_export.logger"):
             with pytest.raises(Exception) as exc_info:  # noqa: B017
                 push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
 
@@ -188,14 +188,14 @@ def test_missing_row_fields_handled(mock_spark):
     mock_client = MagicMock()
 
     with patch(
-        "pipeline_framework.dd_export.SparkSession.getActiveSession",
+        "utils.monitoring.dd_export.SparkSession.getActiveSession",
         return_value=mock_spark,
     ):
         with patch(
-            "pipeline_framework.dd_export.MonitoringClient.from_secret_scope",
+            "utils.monitoring.dd_export.MonitoringClient.from_secret_scope",
             return_value=mock_client,
         ):
-            with patch("pipeline_framework.dd_export.logger"):
+            with patch("utils.monitoring.dd_export.logger"):
                 push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
 
     # Should handle None values gracefully
@@ -215,14 +215,14 @@ def test_push_metrics_failure(mock_spark, sample_event_rows):
     mock_client.push_metrics.side_effect = Exception("API error")
 
     with patch(
-        "pipeline_framework.dd_export.SparkSession.getActiveSession",
+        "utils.monitoring.dd_export.SparkSession.getActiveSession",
         return_value=mock_spark,
     ):
         with patch(
-            "pipeline_framework.dd_export.MonitoringClient.from_secret_scope",
+            "utils.monitoring.dd_export.MonitoringClient.from_secret_scope",
             return_value=mock_client,
         ):
-            with patch("pipeline_framework.dd_export.logger"):
+            with patch("utils.monitoring.dd_export.logger"):
                 with pytest.raises(Exception) as exc_info:
                     push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
 
@@ -250,10 +250,10 @@ def test_row_transformation_exception_handling(mock_spark):
     mock_df.collect.return_value = [bad_row]
 
     with patch(
-        "pipeline_framework.dd_export.SparkSession.getActiveSession",
+        "utils.monitoring.dd_export.SparkSession.getActiveSession",
         return_value=mock_spark,
     ):
-        with patch("pipeline_framework.dd_export.logger"):
+        with patch("utils.monitoring.dd_export.logger"):
             with pytest.raises(Exception) as exc_info:  # noqa: B017
                 push_to_datadog_batch(mock_df, batch_id=1, environment="dev")
 

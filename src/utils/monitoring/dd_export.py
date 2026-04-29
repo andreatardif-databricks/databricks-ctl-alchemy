@@ -22,13 +22,25 @@ This notebook discovers all such tables and creates a unified stream.
 """
 
 import logging
+import os
+import sys
 
 import dlt
-from monitoring_client import MonitoringClient  # noqa: E402, F401
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import (
     lit,
 )
+
+# Ensure local `utils` package is importable (e.g., when running in environments
+# where the repo root isn't automatically on sys.path or a conflicting `utils`
+# package is installed in the runtime).
+try:
+    src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    if src_path not in sys.path:
+        sys.path.insert(0, src_path)
+    from utils.monitoring.monitoring_client import MonitoringClient  # noqa: E402, F401
+except NameError:
+    from monitoring_client import MonitoringClient
 
 # Configure logging
 logger = logging.getLogger(__name__)
