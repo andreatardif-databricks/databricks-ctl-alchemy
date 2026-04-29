@@ -43,7 +43,7 @@ resources:
       event_log:
         catalog: ctl_${var.bundle_env}_silver
         schema: monitoring_logs
-        name: log_alchemer-bronze-dlt-pipeline
+        name: alchemer-bronze-dlt-pipeline
       run_as:
         service_principal_name: ${var.run_as_alchemer_sp}
       permissions:
@@ -71,7 +71,7 @@ resources:
       event_log:
         catalog: ctl_${var.bundle_env}_silver
         schema: monitoring_logs
-        name: log_alchemer-silver-dlt-pipeline_${bundle.target}
+        name: alchemer-silver-dlt-pipeline_${bundle.target}
       run_as:
         service_principal_name: ${var.run_as_alchemer_sp}
       permissions:

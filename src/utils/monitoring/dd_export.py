@@ -22,18 +22,13 @@ This notebook discovers all such tables and creates a unified stream.
 """
 
 import logging
-import os
-import sys
 
 import dlt
+from monitoring_client import MonitoringClient  # noqa: E402, F401
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql.functions import (
     lit,
 )
-
-# Add parent directory to path for imports
-sys.path.append(os.path.abspath(".."))
-from utils.monitoring.monitoring_client import MonitoringClient  # noqa: F401
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -189,11 +184,7 @@ def route_to_datadog() -> DataFrame:
     try:
         # List tables from the catalog and schema
         tables_df = spark.sql(f"SHOW TABLES IN {catalog}.{schema}")
-        event_log_tables = [
-            row.tableName
-            for row in tables_df.collect()
-            if row.tableName.startswith("log_")
-        ]
+        event_log_tables = [row.tableName for row in tables_df.collect()]
     except Exception as e:
         raise ValueError(
             f"Failed to list tables in {catalog}.{schema}: {e}. "

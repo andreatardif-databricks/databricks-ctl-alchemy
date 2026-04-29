@@ -35,7 +35,7 @@ resources:
       event_log:
         catalog: ctl_${var.bundle_env}_silver
         schema: monitoring_logs
-        name: log_salesforce-bronze-dlt-pipeline_${bundle.target}
+        name: salesforce-bronze-dlt-pipeline_${bundle.target}
       run_as:
         service_principal_name: ${var.run_as_salesforce_sp}
       permissions:
@@ -156,7 +156,7 @@ resources:
       event_log:
         catalog: ctl_${var.bundle_env}_silver
         schema: monitoring_logs
-        name: log_salesforce-silver-dlt-pipeline_${bundle.target}
+        name: salesforce-silver-dlt-pipeline_${bundle.target}
       run_as:
         service_principal_name: ${var.run_as_salesforce_sp}
       permissions:

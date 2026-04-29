@@ -19,7 +19,7 @@ resources:
           level: CAN_MANAGE
       libraries:
         - file:
-            path: ${workspace.file_path}/src/pipeline_framework/dd_export.py
+            path: ${workspace.file_path}/src/utils/monitoring/dd_export.py
       configuration:
         bundle_env: ${var.bundle_env}
         datadog_secret_arn: ${var.datadog_secret_arn}
